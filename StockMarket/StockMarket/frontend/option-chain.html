@@ -132,10 +132,35 @@
      (nested) scrollbar under the chain. There is exactly one scroll now: the
      page. The header still sticks because the panel is no longer a scroll
      container. */
+  /* A full column set (All Columns + Greeks = 29 columns) cannot fit a laptop
+     width, so the TABLE scrolls horizontally -- but only the table, and with a
+     slim dark bar instead of the browser's chunky light one. The page itself
+     never scrolls sideways. */
   .oc-panel {
     border: 1px solid var(--oc-border); border-radius: 10px; background: #0b0c0f;
-    overflow: visible;
+    overflow-x: auto;
+    overflow-y: visible;
+    color-scheme: dark;                 /* dark native scrollbars */
+    scrollbar-width: thin;              /* Firefox */
+    scrollbar-color: #2f3540 #0b0c0f;
   }
+  .oc-panel::-webkit-scrollbar { height: 7px; }
+  .oc-panel::-webkit-scrollbar-track { background: #0b0c0f; border-radius: 4px; }
+  .oc-panel::-webkit-scrollbar-thumb {
+    background: #2f3540; border-radius: 4px; border: 1px solid #0b0c0f;
+  }
+  .oc-panel::-webkit-scrollbar-thumb:hover { background: #3c444f; }
+  /* Tighter cells in the dense layouts so the table usually fits without any
+     horizontal scroll at all (Greeks view adds eight narrow numeric columns). */
+  .oc-panel table.oc-table.is-wide th,
+  .oc-panel table.oc-table.is-wide td,
+  .oc-panel table.oc-table.is-greeks th,
+  .oc-panel table.oc-table.is-greeks td {
+    padding-left: 3px; padding-right: 3px; font-size: 0.72rem;
+  }
+  /* the empty OI-buildup marker column costs width and carries one glyph */
+  .oc-panel table.oc-table.is-greeks td.oc-dot-col,
+  .oc-panel table.oc-table.is-greeks th.oc-dot-col { padding-left: 1px; padding-right: 1px; }
   table.oc-table { border-collapse: collapse; width: 100%; min-width: 0; table-layout: auto; }
   table.oc-table.is-narrow { min-width: 0; }
   .oc-table thead { position: sticky; top: 0; z-index: 2; background: #0b0c0f; }
@@ -210,8 +235,11 @@
   @media (max-width: 1100px) {
     .oc-col-wide { display: none; }        /* Bid/Ask/Vol/Intrinsic/M'ness first */
   }
-  @media (max-width: 900px) {
-    .oc-col-mid { display: none; }         /* Time Value / greeks next */
+  /* Time Value / greeks stay visible on a laptop width -- dropping them would
+     make "Greeks View" show nothing, which is worse than a slim scrollbar. They
+     only disappear on a phone-sized screen. */
+  @media (max-width: 760px) {
+    .oc-col-mid { display: none; }
     .oc-table td, .oc-table th { padding: 4px 6px; font-size: 0.72rem; }
   }
   @media (max-width: 640px) {
@@ -534,13 +562,15 @@
     ch.forEach(function (h) {
       var wide = (h === 'Bid' || h === 'Ask' || h === 'Vol' || h === 'Intrinsic' || h === "M'ness");
       var mid = (h === 'Time Val' || h === 'Delta' || h === 'Gamma' || h === 'Theta' || h === 'Vega' || h === 'POP');
-      html += '<th class="oc-colhdr ce' + (wide ? ' oc-col-wide' : '') + (mid ? ' oc-col-mid' : '') + '">' + h + '</th>';
+      var dot = (h === '');
+      html += '<th class="oc-colhdr ce' + (wide ? ' oc-col-wide' : '') + (mid ? ' oc-col-mid' : '') + (dot ? ' oc-dot-col' : '') + '">' + h + '</th>';
     });
     html += '<th class="oc-colhdr strike">Strike</th>';
     ph.forEach(function (h) {
       var wide = (h === 'Bid' || h === 'Ask' || h === 'Vol' || h === 'Intrinsic' || h === "M'ness");
       var mid2 = (h === 'Time Val' || h === 'Delta' || h === 'Gamma' || h === 'Theta' || h === 'Vega' || h === 'POP');
-      html += '<th class="oc-colhdr pe' + (wide ? ' oc-col-wide' : '') + (mid2 ? ' oc-col-mid' : '') + '">' + h + '</th>';
+      var dot2 = (h === '');
+      html += '<th class="oc-colhdr pe' + (wide ? ' oc-col-wide' : '') + (mid2 ? ' oc-col-mid' : '') + (dot2 ? ' oc-dot-col' : '') + '">' + h + '</th>';
     });
     el('colHead').innerHTML = html;
   }
@@ -620,7 +650,7 @@
       }
       html += cell(ce, strike, 'ce', chgHtml(ce), { isAtm: isAtm });
       html += oiBarCell(ce, 'ce', maxCe);
-      html += cell(ce, strike, 'ce', dotHtml(ce), { isAtm: isAtm });
+      html += cell(ce, strike, 'ce oc-dot-col', dotHtml(ce), { isAtm: isAtm });
       html += cell(ce, strike, 'ce', num(ce && ce.iv) === null ? '<span class="oc-na">&#8212;</span>' : Number(ce.iv).toFixed(2) + '%', { isAtm: isAtm });
       html += greeksCells(ce, 'ce');
       if (state.allColumns) {
@@ -640,7 +670,7 @@
       }
       html += greeksCells(pe, 'pe');
       html += cell(pe, strike, 'pe', num(pe && pe.iv) === null ? '<span class="oc-na">&#8212;</span>' : Number(pe.iv).toFixed(2) + '%', { isAtm: isAtm });
-      html += cell(pe, strike, 'pe', dotHtml(pe), { isAtm: isAtm });
+      html += cell(pe, strike, 'pe oc-dot-col', dotHtml(pe), { isAtm: isAtm });
       html += oiBarCell(pe, 'pe', maxPe);
       html += cell(pe, strike, 'pe', chgHtml(pe), { isAtm: isAtm });
       if (state.allColumns) {
@@ -652,7 +682,9 @@
     });
 
     el('chainBody').innerHTML = html;
-    el('chainTable').className = 'oc-table' + (state.narrow ? ' is-narrow' : '');
+    el('chainTable').className = 'oc-table' + (state.narrow ? ' is-narrow' : '') +
+                                (state.allColumns ? ' is-wide' : '') +
+                                (greeksShown() && !state.allColumns ? ' is-greeks' : '');
     state.maxCe = maxCe;
     state.maxPe = maxPe;
 
