@@ -3194,6 +3194,12 @@ async function initBigChart() {
   // (bounded, not called for an intentional AbortError, and only when this
   // is still the most recently requested load) closes that gap without
   // changing behavior for the already-common success path.
+  // Phase 2C.2B: expose the renderer so option-stock-bridge.js can draw an
+  // option-contract series with the EXACT same axis/volume/drawing behaviour as
+  // an equity. Additive only: nothing in this file reads it, and equity renders
+  // continue to go through loadData -> _renderChartData unchanged.
+  window._renderChartData = _renderChartData;
+
   window.loadData = async function (range, _retryAttempt) {
     _retryAttempt = _retryAttempt || 0;
     window._pendingRange = range;

@@ -6,6 +6,9 @@
   /* ===================== CONFIG ===================== */
   var NAV_ITEMS = [
     { id: 'home', label: 'Home', href: 'home.html' },
+    // Phase 2B: hidden by default and revealed only when the backend says the
+    // feature is enabled (see revealOptionsNavIfEnabled below). Fails closed.
+    { id: 'options', label: 'Option Chain', href: 'option-chain.html', gated: true },
     { id: 'markets', label: 'Markets', href: 'markets.html' },
     { id: 'stocks', label: 'Stocks', href: 'stocks.html' },
 
@@ -48,6 +51,7 @@
       'news.html': 'news', 'watchlist.html': 'watchlist',
       'screener.html': 'screener', 'portfolio.html': 'portfolio',
       'index.html': 'home', 'stock.html': 'stocks', 'stock.html': 'markets',
+      'option-chain.html': 'options',
     };
     return map[path] || 'home';
   }
@@ -77,7 +81,8 @@
           item.label + ' <span class="nav-dropdown-arrow">\u25BE</span></a>' +
           '<div class="nav-dropdown-menu">' + subItems + '</div></div>';
       }
-      return '<a href="' + item.href + '" class="nav-link ' + (currentPage === item.id ? 'active' : '') + '">' + item.label + '</a>';
+      var gatedAttrs = item.gated ? ' data-options-gated="1" style="display:none"' : '';
+      return '<a href="' + item.href + '" class="nav-link ' + (currentPage === item.id ? 'active' : '') + '"' + gatedAttrs + '>' + item.label + '</a>';
     }).join('');
 
     var marketStatusHTML = isDashboardPage()
@@ -762,6 +767,27 @@
       var r = ev && ev.reason;
       report("unhandled rejection", (r && (r.message || r)) || "unknown", "");
     });
+
+    // ── Phase 2B: reveal the gated "Option Chain" nav item ──────────────────
+    // The item ships hidden (inline display:none) and is revealed only when the
+    // backend reports OPTIONS_ENABLED=1. Fail closed: any error leaves it hidden.
+    function revealOptionsNavIfEnabled() {
+      var nodes = document.querySelectorAll('[data-options-gated="1"]');
+      if (!nodes.length) return;
+      fetch('/api/options/status', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (s) {
+          if (!s || !s.enabled) return;
+          for (var i = 0; i < nodes.length; i++) { nodes[i].style.display = ''; }
+        })
+        .catch(function () { /* stays hidden */ });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', revealOptionsNavIfEnabled);
+    } else {
+      revealOptionsNavIfEnabled();
+    }
   })();
 })();
 

@@ -128,6 +128,11 @@ class AngelOneService:
         self._instruments_loaded = False        # True once load_instruments() succeeds
         self._sym_idx: dict = {}               # (symbol.upper(), exch_seg) -> list[row_dict]
         self._instruments_rows: list = []      # minimal rows for partial/name match
+        # Monotonic generation of _sym_idx: bumped on every rebuild. Consumers
+        # that memoise verdicts derived from the master (instrument_class) key
+        # their cache on this instead of id(_sym_idx), which is an ADDRESS and
+        # can be reused by a later dict once the old one is collected.
+        self._sym_idx_generation: int = 0
         self.is_logged_in = False
         self._initialized = True
         
@@ -161,6 +166,34 @@ class AngelOneService:
         self.subscription_times = {} # ticker -> timestamp
         self.token_to_ticker_map = {}
         self.token_to_exch_type_map = {} # token -> exchangeType
+        # ── Phase 2C.2B: NFO option feed, COMPLETELY separate from the equity feed ──
+        # Nothing below shares a token set, a token→ticker map, a lock or a tick
+        # dict with the equity path, so equity subscription behaviour and the
+        # equity tick dictionary are byte-identical whether or not options are
+        # enabled. Option ticks are never handed to on_tick_callback, which is
+        # what feeds candle_aggregator.process_tick.
+        #
+        # exchangeType values verified against the sibling integration's working
+        # map ({"NSE":1,"NFO":2,"BSE":3,"BFO":4,"MCX":5,"NCDEX":7}); the equity
+        # path previously used `1 if NSE else 3 if BSE else 1`, i.e. NFO silently
+        # became 1 (NSE) -- the mapping below fixes that while preserving both
+        # equity outcomes exactly.
+        self.EXCHANGE_TYPES = {"NSE": 1, "NFO": 2, "BSE": 3, "BFO": 4, "MCX": 5, "NCDEX": 7}
+        self.subscribed_option_tokens = set()
+        self.option_token_to_ticker_map = {}
+        self.option_token_to_exch_type_map = {}
+        self.latest_option_ticks = {}
+        self.latest_option_ticks_lock = threading.RLock()
+        #: Mode 3 (SNAP_QUOTE) is the ONLY mode that carries open interest, so it
+        #: is used exclusively for the option feed and only when explicitly on.
+        self.option_subscriptions_enabled = False
+        self._option_mode = 3
+        #: Hard cap on option tokens held by this process. The equity token set is
+        #: untouched by this limit (it is a separate set).
+        try:
+            self.option_subscription_max = int(os.getenv("OPTIONS_WS_MAX_TOKENS", "200"))
+        except (TypeError, ValueError):
+            self.option_subscription_max = 200
         self.on_tick_callback = None # Callback for unthrottled broadcasts
         self.ws_thread = None
         self._last_login_time = 0.0
@@ -272,6 +305,14 @@ class AngelOneService:
                     tokens_snapshot = list(self.subscribed_tokens)
                 if tokens_snapshot:
                     self._send_subscription(tokens_snapshot)
+                # The option feed is resubscribed with its OWN mode after the
+                # equity call, never merged into it. PHASE 2C.2C (M3): only while
+                # the option feed is still enabled -- a feed that an operator
+                # disabled must not come back to life on a reconnect.
+                option_snapshot, option_map = self._option_resubscribe_snapshot()
+                if option_snapshot:
+                    self._send_subscription(option_snapshot, mode=self._option_mode,
+                                            exch_type_map=option_map)
 
             def on_error(wsapp, error):
                 print(f"[!] [AngelOne WS] Error: {error}")
@@ -417,6 +458,20 @@ class AngelOneService:
             if token and ltp is not None:
                 price = round(float(ltp) / 100.0, 2)
 
+                # PHASE 2C.2B: an option token is routed to its OWN store before
+                # any equity lookup. This is what keeps the equity `latest_ticks`
+                # dict, its 12-key tick shape and the aggregator feed untouched.
+                # PHASE 2C.2C (L5): the map is read under token_lock, like its
+                # writers. The empty-map short-circuit keeps this free for every
+                # deployment that never enables the option feed.
+                _opt_symbol = None
+                if self.option_token_to_ticker_map:
+                    with self.token_lock:
+                        _opt_symbol = self.option_token_to_ticker_map.get(str(token))
+                if _opt_symbol:
+                    self._handle_option_tick(_opt_symbol, msg)
+                    return
+
                 ticker = self.token_to_ticker_map.get(str(token))
                 if ticker:
                     # 2. Extract exchange timestamp from WS message (epoch seconds)
@@ -540,22 +595,252 @@ class AngelOneService:
                             logger.warning("[AngelWS] Callback error for %s: %s", ticker, e)
         except Exception as e:
             logger.error("[AngelWS] Tick handler error for token %s: %s", token, e)
-            
-    def _send_subscription(self, token_list):
+
+    # ── Phase 2C.2B: NFO option feed (mode 3 only) ──────────────────────────
+
+    def option_subscriptions_allowed(self) -> bool:
+        """Option WS subscriptions need their own explicit switch.
+
+        Separate from ``OPTIONS_ENABLED`` on purpose: enabling the chain API must
+        not, by itself, add tokens to the broker socket.
+        """
+        return (os.getenv("OPTIONS_WS_ENABLED", "0") or "").strip().lower() in (
+            "1", "true", "yes", "on")
+
+    def _option_resubscribe_snapshot(self):
+        """Tokens to re-subscribe after a WS reconnect, and their exchangeType map.
+
+        PHASE 2C.2C (M3): empty unless the option feed is still enabled, so a
+        reconnect can never revive a feed an operator disabled. Extracted from the
+        ``on_open`` closure so the behaviour is directly testable.
+        """
+        if not self.option_subscriptions_enabled:
+            return [], {}
+        with self.token_lock:
+            return (list(self.subscribed_option_tokens),
+                    dict(self.option_token_to_exch_type_map))
+
+    def enable_option_subscriptions(self, enabled: bool = True) -> bool:
+        """Turn the option feed on or off.
+
+        PHASE 2C.2C (M3): turning it OFF also UNSUBSCRIBES whatever is currently
+        subscribed. Without that, the token set stayed populated and the next WS
+        reconnect (see `on_open`) would silently re-subscribe the option feed that
+        an operator had just disabled. The equity subscription is never touched.
+        """
+        self.option_subscriptions_enabled = bool(enabled) and self.option_subscriptions_allowed()
+        if not self.option_subscriptions_enabled:
+            with self.token_lock:
+                remaining = list(self.option_token_to_ticker_map.values())
+            if remaining:
+                self.unsubscribe_option_contracts(remaining)
+        return self.option_subscriptions_enabled
+
+    def _option_contract_fields(self, contract):
+        """Accept an object (OptionContract) or a dict; return (symbol, token, seg)."""
+        if isinstance(contract, dict):
+            symbol = contract.get("symbol") or contract.get("ticker")
+            token = contract.get("token")
+            seg = contract.get("exch_seg") or contract.get("exchange") or "NFO"
+        else:
+            symbol = getattr(contract, "symbol", None)
+            token = getattr(contract, "token", None)
+            seg = getattr(contract, "exch_seg", None) or "NFO"
+        return (str(symbol).strip() if symbol else None,
+                str(token).strip() if token else None,
+                str(seg).strip().upper() if seg else "NFO")
+
+    def subscribe_option_contracts(self, contracts, mode: int = None) -> dict:
+        """Subscribe NFO contracts on their OWN mode-3 call.
+
+        Equity behaviour is untouched: different token set, different token→ticker
+        map, different exchangeType map, different mode, different tick store.
+        Returns a summary rather than raising, so a caller can report precisely
+        what was and was not subscribed.
+        """
+        summary = {"mode": int(mode or self._option_mode), "subscribed": [],
+                   "skipped": [], "rejected": None, "requested": 0}
+        if not self.option_subscriptions_enabled:
+            summary["rejected"] = "option_subscriptions_disabled"
+            return summary
+
+        limit = int(getattr(self, "option_subscription_max", 200))
+        new_tokens = []
+        with self.token_lock:
+            for contract in contracts or []:
+                summary["requested"] += 1
+                symbol, token, seg = self._option_contract_fields(contract)
+                if not symbol or not token:
+                    summary["rejected"] = summary["rejected"] or "contract_without_identity"
+                    continue
+                if seg not in ("NFO", "BFO"):
+                    # A derivative segment is mandatory: subscribing an equity
+                    # token on the option feed would corrupt both stores.
+                    summary["rejected"] = summary["rejected"] or "not_derivative_segment"
+                    continue
+                if token in self.subscribed_option_tokens:
+                    summary["skipped"].append(symbol)
+                    continue
+                if len(self.subscribed_option_tokens) + len(new_tokens) >= limit:
+                    summary["rejected"] = summary["rejected"] or "option_token_limit_reached"
+                    break
+                self.option_token_to_ticker_map[token] = symbol
+                self.option_token_to_exch_type_map[token] = self._exch_type(seg)
+                self.subscribed_option_tokens.add(token)
+                new_tokens.append(token)
+                summary["subscribed"].append(symbol)
+
+        if new_tokens and self.sws:
+            if not getattr(self, "ws_connected", False):
+                return summary          # on_open will subscribe them
+            self._send_subscription(new_tokens, mode=summary["mode"],
+                                    exch_type_map=dict(self.option_token_to_exch_type_map))
+        return summary
+
+    def unsubscribe_option_contracts(self, symbols) -> dict:
+        """Remove option subscriptions and their state. Equity is untouched."""
+        wanted = {str(s).strip().upper() for s in (symbols or []) if str(s or "").strip()}
+        tokens = []
+        removed = []
+        with self.token_lock:
+            for token, symbol in list(self.option_token_to_ticker_map.items()):
+                if symbol in wanted:
+                    tokens.append(token)
+                    removed.append(symbol)
+                    self.subscribed_option_tokens.discard(token)
+                    self.option_token_to_ticker_map.pop(token, None)
+                    self.option_token_to_exch_type_map.pop(token, None)
+        if tokens and self.sws and getattr(self, "ws_connected", False):
+            try:
+                self.sws.unsubscribe("stream_1", self._option_mode,
+                                     [{"exchangeType": self._exch_type("NFO"), "tokens": tokens}])
+            except Exception as e:
+                logger.warning("[AngelWS] option unsubscribe failed: %s", e)
+        with self.latest_option_ticks_lock:
+            for symbol in removed:
+                self.latest_option_ticks.pop(symbol, None)
+        return {"unsubscribed": removed, "tokens": tokens}
+
+    def get_option_tick(self, symbol: str):
+        with self.latest_option_ticks_lock:
+            tick = self.latest_option_ticks.get(str(symbol or "").strip().upper())
+        return dict(tick) if tick else None
+
+    def option_subscription_info(self) -> dict:
+        with self.token_lock:
+            subscribed = len(self.subscribed_option_tokens)
+        with self.latest_option_ticks_lock:
+            ticks = len(self.latest_option_ticks)
+        return {"enabled": bool(self.option_subscriptions_enabled),
+                "allowed": self.option_subscriptions_allowed(),
+                "mode": self._option_mode,
+                "subscribed_tokens": subscribed,
+                "token_limit": int(getattr(self, "option_subscription_max", 200)),
+                "tracked_ticks": ticks,
+                "equity_subscribed_tokens": len(self.subscribed_tokens)}
+
+    def _handle_option_tick(self, symbol: str, msg: dict) -> None:
+        """Store one NFO option tick (mode 3 / SNAP_QUOTE) in the option store.
+
+        Deliberately NOT wired to ``on_tick_callback``: that callback feeds
+        ``main._on_angel_tick`` and the equity candle aggregator, so routing an
+        option tick there is exactly the contamination this design prevents.
+        """
+        try:
+            def _paise(key):
+                value = msg.get(key)
+                try:
+                    return round(float(value) / 100.0, 2)
+                except (TypeError, ValueError):
+                    return None
+
+            def _count(key):
+                value = msg.get(key)
+                try:
+                    return int(value) if value is not None else None
+                except (TypeError, ValueError):
+                    return None
+
+            def _best_level(entries):
+                if not isinstance(entries, list) or not entries:
+                    return None, None
+                first = entries[0] if isinstance(entries[0], dict) else None
+                if not first:
+                    return None, None
+                price = first.get("price")
+                try:
+                    price = round(float(price) / 100.0, 2)
+                except (TypeError, ValueError):
+                    price = None
+                qty = first.get("quantity")
+                try:
+                    qty = int(qty) if qty is not None else None
+                except (TypeError, ValueError):
+                    qty = None
+                return price, qty
+
+            ltp = _paise("last_traded_price")
+            if ltp is None or ltp <= 0:
+                return
+
+            exch_ts = msg.get("exchange_timestamp")
+            try:
+                exch_ts = float(exch_ts)
+                if exch_ts > 1e10:
+                    exch_ts = exch_ts / 1000.0
+            except (TypeError, ValueError):
+                exch_ts = None
+
+            buy_px, buy_qty = _best_level(msg.get("best_5_buy_data"))
+            sell_px, sell_qty = _best_level(msg.get("best_5_sell_data"))
+
+            tick = {
+                "symbol": symbol,
+                "token": str(msg.get("token") or ""),
+                "ltp": ltp,
+                "oi": _count("open_interest"),
+                # Percentage verbatim -- never converted into an absolute delta.
+                "oi_change_percent": _count("open_interest_change_percentage"),
+                "volume": _count("volume_trade_for_the_day"),
+                "best_bid": buy_px,
+                "best_ask": sell_px,
+                "bid_qty": buy_qty,
+                "ask_qty": sell_qty,
+                # The SDK swaps the two best-5 arrays when it parses a packet, so
+                # the orientation below is UNVERIFIED until a staging probe says
+                # otherwise. Consumers must not treat bid/ask as authoritative.
+                "depth_orientation_verified": False,
+                "exchange_timestamp": exch_ts,
+                "_ts": exch_ts or time.time(),
+                "_received_ts": time.time(),
+                "_source": "angel_ws_mode3",
+            }
+            with self.latest_option_ticks_lock:
+                self.latest_option_ticks[symbol] = tick
+        except Exception as e:
+            logger.error("[AngelWS] option tick handler error for %s: %s", symbol, e)
+
+    def _send_subscription(self, token_list, mode=2, exch_type_map=None):
         """Send correlation payload to WS. Batches into chunks of 200 tokens to avoid
-        overwhelming AngelOne's socket (oversized payloads cause silent drops / rejections)."""
+        overwhelming AngelOne's socket (oversized payloads cause silent drops / rejections).
+
+        ``mode`` defaults to 2 (Quote) -- the equity subscription is unchanged.
+        ``exch_type_map`` defaults to the equity map; the option feed passes its
+        own map plus mode 3 so the two subscriptions can never be merged into one
+        call with a single, wrong mode.
+        """
         if not self.sws: return
         BATCH_SIZE = 200
         correlation_id = "stream_1"
         action = 1  # subscribe
-        mode = 2    # Quote mode (Indices do not support mode 3 SnapQuote)
+        mapping = exch_type_map if exch_type_map is not None else self.token_to_exch_type_map
         total_sent = 0
         for batch_start in range(0, len(token_list), BATCH_SIZE):
             batch = token_list[batch_start:batch_start + BATCH_SIZE]
             try:
                 exch_groups = {}
                 for tk in batch:
-                    exch_type = self.token_to_exch_type_map.get(tk, 1)
+                    exch_type = mapping.get(tk, 1)
                     exch_groups.setdefault(exch_type, []).append(tk)
                 token_list_formatted = [{"exchangeType": e, "tokens": tks} for e, tks in exch_groups.items()]
                 self.sws.subscribe(correlation_id, mode, token_list_formatted)
@@ -566,6 +851,18 @@ class AngelOneService:
                 print(f"[!] [AngelOne WS] Subscription Error (batch {batch_start//BATCH_SIZE + 1}): {e}")
         if total_sent:
             print(f"[AngelOne WS] Subscribed {total_sent} tokens in {(len(token_list) + BATCH_SIZE - 1) // BATCH_SIZE} batch(es)")
+
+    def _exch_type(self, exchange: str) -> int:
+        """exchangeType for a segment.
+
+        NSE→1 and BSE→3 are unchanged from the previous expression; NFO→2 and
+        BFO→4 are the correction (NFO used to fall through to 1). An unknown
+        segment keeps the historical default of 1.
+        """
+        try:
+            return self.EXCHANGE_TYPES.get(str(exchange or "").upper(), 1)
+        except Exception:
+            return 1
 
     def subscribe_tickers(self, tickers: list):
         """
@@ -582,7 +879,7 @@ class AngelOneService:
                 if token_info:
                     tk = str(token_info['token'])  # FIX: was never assigned — caused NameError / stale value
                     exch = token_info.get('exchange', 'NSE')
-                    exch_type = 1 if exch == 'NSE' else (3 if exch == 'BSE' else 1)
+                    exch_type = self._exch_type(exch)
                     CANONICAL_INDEX_TOKENS = {
                         "99926000": "NIFTY",
                         "99926009": "BANKNIFTY",
@@ -696,6 +993,11 @@ class AngelOneService:
         self._sym_idx = sym_idx
         self._instruments_rows = rows
         self._instruments_loaded = True
+        # Installed -> publish a NEW generation. Incremented after _sym_idx is
+        # assigned, so a reader that sees generation N+1 is guaranteed to see the
+        # new index (never the reverse, which would cache a stale verdict under
+        # a fresh generation).
+        self._sym_idx_generation += 1
         # instruments_df intentionally stays None — never populated again
 
     def load_instruments(self) -> bool:

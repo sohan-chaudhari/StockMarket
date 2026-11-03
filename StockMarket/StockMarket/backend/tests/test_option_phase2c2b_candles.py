@@ -1,0 +1,203 @@
+"""Phase 2C.2B -- option-contract candles (Stage 5).
+
+No network, no database, and nothing is persisted: the historical service is
+replaced by a fake that only records the call it receives.
+"""
+
+import os
+import unittest
+from datetime import date, datetime
+
+import pytest
+from fastapi import HTTPException
+
+import historical_service as hist
+import option_candles as oc
+import option_chain_service as svc
+import option_instruments as oi
+from routers import option_chain_router as router
+
+BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+AS_OF = date(2026, 11, 1)
+SYMBOL = "NIFTY29DEC2624000CE"
+TOKEN = "900001"
+
+
+def _master_rows():
+    rows = []
+    for i, strike in enumerate((24000, 24100)):
+        for j, opt in enumerate(("CE", "PE")):
+            rows.append({"token": str(900001 + i * 10 + j),
+                         "symbol": "NIFTY29DEC26%d%s" % (strike, opt),
+                         "name": "NIFTY", "expiry": "29DEC2026",
+                         "strike": "%d.000000" % (strike * 100), "lotsize": "50",
+                         "instrumenttype": "OPTIDX", "exch_seg": "NFO",
+                         "tick_size": "0.050000", "freeze_qty": "0"})
+    return rows
+
+
+@pytest.fixture()
+def live_env(tmp_path, monkeypatch):
+    import json
+    path = tmp_path / "instruments_cache.json"
+    path.write_text(json.dumps(_master_rows()), encoding="utf-8")
+    monkeypatch.setenv(svc.MASTER_PATH_ENV, str(path))
+    monkeypatch.setenv(svc.OPTIONS_ENABLED_ENV, "1")
+    monkeypatch.setenv(svc.OPTIONS_DATA_MODE_ENV, "live")
+    monkeypatch.setenv(svc.OPTIONS_LIVE_AUTHORIZED_ENV, "1")
+    monkeypatch.setattr(svc, "now_ist_date", lambda: AS_OF)
+    oi._reset_cache()
+    yield
+    oi._reset_cache()
+
+
+class FakeHistorical:
+    def __init__(self, rows=None, error=None):
+        self.rows = rows if rows is not None else []
+        self.error = error
+        self.calls = []
+
+    def get_historical_candles(self, ticker, interval, from_date, to_date,
+                               exchange="NSE", raise_on_error=False, priority=False):
+        self.calls.append({"ticker": ticker, "interval": interval,
+                           "from": from_date, "to": to_date,
+                           "exchange": exchange, "raise_on_error": raise_on_error})
+        if self.error is not None:
+            raise self.error
+        return list(self.rows)
+
+
+@pytest.fixture()
+def fake_hist(monkeypatch):
+    holder = {}
+
+    def install(rows=None, error=None):
+        fake = FakeHistorical(rows, error)
+        monkeypatch.setattr(hist, "historical_service", fake)
+        holder["fake"] = fake
+        return fake
+
+    return install
+
+
+CANDLES = [
+    [datetime(2026, 10, 30, 9, 15), 120.0, 125.0, 118.0, 124.0, 1500],
+    [datetime(2026, 10, 30, 9, 20), 124.0, 126.0, 121.0, 122.5, 900],
+]
+
+
+# ===========================================================================
+# Intervals
+# ===========================================================================
+
+class TestIntervals(unittest.TestCase):
+    def test_all_required_intervals_are_mapped(self):
+        expected = {
+            "1m": "ONE_MINUTE", "5m": "FIVE_MINUTE", "15m": "FIFTEEN_MINUTE",
+            "30m": "THIRTY_MINUTE", "1h": "ONE_HOUR", "1D": "ONE_DAY",
+        }
+        self.assertEqual(oc.INTERVALS, expected)
+
+    def test_unknown_interval_is_rejected(self):
+        with self.assertRaises(oc.OptionCandleUnsupported):
+            oc._normalise_interval("7m")
+
+    def test_interval_is_case_insensitive(self):
+        self.assertEqual(oc._normalise_interval("5M"), "FIVE_MINUTE")
+        self.assertEqual(oc._normalise_interval("1d"), "ONE_DAY")
+
+
+# ===========================================================================
+# Gating
+# ===========================================================================
+
+def test_mock_mode_refuses_to_serve_history(live_env, monkeypatch):
+    monkeypatch.setenv(svc.OPTIONS_DATA_MODE_ENV, "mock")
+    with pytest.raises(oc.OptionCandleLiveModeRequired):
+        oc.fetch_option_candles(SYMBOL, "5m", 5)
+
+
+def test_live_mode_requires_authorization(live_env, monkeypatch):
+    monkeypatch.delenv(svc.OPTIONS_LIVE_AUTHORIZED_ENV, raising=False)
+    with pytest.raises(svc.OptionsLiveNotAuthorized):
+        oc.fetch_option_candles(SYMBOL, "5m", 5)
+
+
+def test_endpoint_is_gated_by_the_feature_flag(live_env, monkeypatch):
+    monkeypatch.setenv(svc.OPTIONS_ENABLED_ENV, "0")
+    with pytest.raises(HTTPException) as ctx:
+        router._run(oc.fetch_option_candles, symbol=SYMBOL, interval="5m", days=5)
+    assert ctx.value.status_code == 404
+
+
+# ===========================================================================
+# Contract resolution
+# ===========================================================================
+
+def test_unknown_symbol_is_not_found(live_env):
+    with pytest.raises(svc.OptionContractNotFound):
+        oc.resolve_contract("NOTACONTRACT")
+
+
+def test_contract_identity_comes_from_the_master(live_env):
+    contract = oc.resolve_contract(SYMBOL)
+    assert contract.token == TOKEN
+    assert contract.exch_seg == "NFO"
+    assert contract.expiry == date(2026, 12, 29)
+    assert contract.option_type == "CE"
+    assert contract.strike == 24000.0
+
+
+# ===========================================================================
+# Fetch behaviour
+# ===========================================================================
+
+def test_candles_are_returned_and_never_persisted(live_env, fake_hist):
+    fake = fake_hist(rows=CANDLES)
+    out = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert out["supported"] is True
+    assert out["persisted"] is False, "this phase never writes option candles"
+    assert out["count"] == 2
+    assert out["candles"][0] == {"time": "2026-10-30T09:15:00", "open": 120.0,
+                                 "high": 125.0, "low": 118.0, "close": 124.0,
+                                 "volume": 1500}
+    call = fake.calls[0]
+    assert call["ticker"] == SYMBOL
+    assert call["exchange"] == "NFO", "the historical request must target NFO"
+    assert call["interval"] == "FIVE_MINUTE"
+    assert call["raise_on_error"] is True, \
+        "a provider failure must be distinguishable from an empty result"
+
+
+def test_request_window_never_exceeds_the_expiry(live_env, fake_hist):
+    fake = fake_hist(rows=CANDLES)
+    oc.fetch_option_candles(SYMBOL, "1D", 90)
+    call = fake.calls[0]
+    assert call["to"].date() <= date(2026, 12, 29)
+
+
+def test_empty_provider_result_is_unsupported_not_a_failure(live_env, fake_hist):
+    fake_hist(rows=[])
+    out = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert out["supported"] is False
+    assert out["reason"] == "provider_returned_no_candles"
+    assert out["count"] == 0
+
+
+def test_provider_failure_is_typed(live_env, fake_hist):
+    fake_hist(error=hist.HistoricalFetchError("rate limited", retryable=True))
+    with pytest.raises(oc.OptionCandleProviderError):
+        oc.fetch_option_candles(SYMBOL, "5m", 5)
+
+
+def test_malformed_provider_rows_are_skipped(live_env, fake_hist):
+    fake_hist(rows=[["not-a-date"], [datetime(2026, 10, 30, 9, 15), "x", 1, 2, 3, 4]] + CANDLES)
+    out = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert out["count"] == 2, "only well-formed rows survive"
+
+
+def test_live_verified_fixture_is_labelled_live(live_env, fake_hist):
+    fake_hist(rows=CANDLES)
+    out = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert out["mode"] == "live"
+    assert out["exchange"] == "NFO"

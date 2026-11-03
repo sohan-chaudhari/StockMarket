@@ -1,0 +1,289 @@
+/* option-stock-bridge.js -- Phase 2C.2B
+ *
+ * Lets stock.html open an OPTION CONTRACT in the SAME chart experience used for
+ * equities, without a second chart page and without touching the equity code.
+ *
+ * How it stays safe:
+ *   - it runs only on stock.html (that page is the only one that loads it);
+ *   - it engages only when the URL ticker LOOKS like a contract AND the backend
+ *     (/api/options/contract) confirms it is one in the instrument master;
+ *   - for an equity, or when options are disabled / the master is stale, it
+ *     clears itself and calls the ORIGINAL window.loadData -- so the equity page
+ *     behaves exactly as before;
+ *   - it reuses the page's own renderer (window._renderChartData) and its own
+ *     chart objects, so candles, the time axis, the volume histogram, drawings
+ *     and zoom/pan all behave identically;
+ *   - it never invents data: anything the backend reports as unavailable is
+ *     shown as such, and a failed provider call shows a message instead of bars.
+ */
+(function () {
+  'use strict';
+
+  var CONTRACT_SHAPE = /^[A-Z0-9&._-]+\d{2}[A-Z]{3}\d{2}\d+(CE|PE)$/;
+  var RANGE_TO_INTERVAL = {
+    '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '1D': '1D',
+    '1W': '1D', '1M': '1D'          // options have no weekly/monthly series here
+  };
+
+  var params = new URLSearchParams(window.location.search);
+  var ticker = (params.get('ticker') || '').trim().toUpperCase();
+  if (!ticker || !CONTRACT_SHAPE.test(ticker)) { return; }   // equity page: untouched
+
+  var contract = null;
+  var mounted = false;
+  var originalLoadData = null;
+  var renderSeq = 0;
+
+  // dashboard.js initialises its chart and calls loadData() SYNCHRONOUSLY while
+  // that script is parsed -- i.e. before this file runs. So the wrapper below
+  // cannot catch the very first load; once the backend confirms the contract we
+  // therefore render the option series ourselves, and repeat once after a short
+  // delay so the (empty) equity response cannot win the race.
+  var SETTLE_MS = 400;
+
+  // Ask the backend (single source of truth). A 404/503 here means "not an
+  // option contract" or "options disabled" -> fall back to the equity path.
+  var confirmPromise = fetch('/api/options/contract?symbol=' + encodeURIComponent(ticker),
+                             { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (c) {
+      if (!c || !c.token || String(c.exch_seg || '').toUpperCase() !== 'NFO') { return null; }
+      return c;
+    })
+    .catch(function () { return null; });
+
+  window.__optionPending = ticker;
+
+  function css() {
+    if (document.getElementById('option-contract-mode-css')) { return; }
+    var style = document.createElement('style');
+    style.id = 'option-contract-mode-css';
+    // Equity-only surfaces, hidden only while a contract is open.
+    style.textContent = [
+      'body.option-contract-mode #headerTradeBtn,',
+      'body.option-contract-mode #headerPositionsBtn,',
+      'body.option-contract-mode #headerNewsBtn,',
+      'body.option-contract-mode #tradePanelOverlay,',
+      'body.option-contract-mode #openPositionsPanel,',
+      'body.option-contract-mode #ticker-news-container,',
+      'body.option-contract-mode [onclick*="toggleTradeModal"]',
+      '{ display: none !important; }',
+      '#option-contract-strip { display:flex; gap:10px; align-items:center; flex-wrap:wrap;',
+      '  margin:8px 0 0; padding:8px 12px; border:1px solid #2a2e39; border-radius:10px;',
+      '  background:#111114; color:#d1d4dc; font-size:.8rem; }',
+      '#option-contract-strip .ocs-sym { font-family:ui-monospace,Menlo,monospace; font-weight:600; }',
+      '#option-contract-strip .ocs-badge { font-size:.7rem; font-weight:700; letter-spacing:.04em;',
+      '  padding:3px 8px; border-radius:999px; text-transform:uppercase; }',
+      '#option-contract-strip .ocs-badge.ce { color:#26a69a; background:rgba(38,166,154,.14); }',
+      '#option-contract-strip .ocs-badge.pe { color:#ff6b7a; background:rgba(255,107,122,.14); }',
+      '#option-contract-strip .ocs-badge.mock { color:#f59e0b; background:rgba(245,158,11,.14); }',
+      '#option-contract-strip .ocs-badge.live { color:#26a69a; background:rgba(38,166,154,.14); }',
+      '#option-contract-strip .ocs-badge.unverified { color:#f59e0b; background:rgba(245,158,11,.10); }',
+      '#option-contract-strip .ocs-badge.blocked { color:#ff6b7a; background:rgba(242,54,69,.12); }',
+      '#option-contract-strip .ocs-muted { color:#8a8f9c; }',
+      '#option-contract-msg { margin:8px 0 0; padding:9px 12px; border-radius:8px; font-size:.8rem;',
+      '  border:1px solid rgba(245,158,11,.25); background:rgba(245,158,11,.08); color:#fbbf24; }'
+    ].join('\n');
+    document.head.appendChild(style);
+  }
+
+  function mountChrome(c) {
+    if (mounted) { return; }
+    mounted = true;
+    document.body.classList.add('option-contract-mode');
+    css();
+
+    var strip = document.createElement('div');
+    strip.id = 'option-contract-strip';
+    var type = String(c.option_type || '').toUpperCase();
+    strip.innerHTML =
+      '<span class="ocs-sym">' + (c.symbol || ticker) + '</span>' +
+      '<span class="ocs-badge ' + (type === 'PE' ? 'pe' : 'ce') + '">' +
+        (type || '—') + ' ' + (c.strike != null ? Number(c.strike).toLocaleString('en-IN') : '') + '</span>' +
+      '<span class="ocs-muted">expiry ' + (c.expiry || '—') + '</span>' +
+      '<span class="ocs-muted">NFO · ' + (c.token || '—') + '</span>' +
+      '<span class="ocs-badge mock" id="ocs-provider">options</span>';
+
+    var host = document.getElementById('chart-container') || document.getElementById('chart');
+    if (host && host.parentNode) {
+      host.parentNode.insertBefore(strip, host);
+    } else {
+      document.body.appendChild(strip);
+    }
+
+    fetch('/api/options/status', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) {
+        var badge = document.getElementById('ocs-provider');
+        if (!badge || !s) { return; }
+        var providerState = (s.live && s.live.provider_state) || s.mode;
+        var authorized = (s.live && s.live.authorized === false) ? false : true;
+        var liveish = (providerState === 'live_verified' || providerState === 'live_unverified');
+        if (s.mode === 'mock') {
+          badge.className = 'ocs-badge mock';
+          badge.textContent = 'mock data';
+        } else if (!(liveish && authorized)) {
+          // M1/M1b: anything that is not a serving live state must never read
+          // "live" -- including disabled, not_authorized and mode_unsupported.
+          badge.className = 'ocs-badge blocked';
+          badge.textContent = (providerState === 'not_authorized') ? 'live not authorised'
+                            : (providerState === 'disabled') ? 'disabled'
+                            : (providerState === 'mode_unsupported') ? 'mode not served'
+                            : 'live unavailable';
+        } else if (providerState === 'live_verified') {
+          badge.className = 'ocs-badge live';
+          badge.textContent = 'live';
+        } else {
+          badge.className = 'ocs-badge unverified';
+          badge.textContent = 'live (unverified)';
+        }
+      })
+      .catch(function () {});
+  }
+
+  function showMessage(text) {
+    var el = document.getElementById('option-contract-msg');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'option-contract-msg';
+      var strip = document.getElementById('option-contract-strip');
+      if (strip && strip.parentNode) { strip.parentNode.insertBefore(el, strip.nextSibling); }
+      else { document.body.appendChild(el); }
+    }
+    el.textContent = text;
+    el.style.display = 'block';
+  }
+
+  function clearMessage() {
+    var el = document.getElementById('option-contract-msg');
+    if (el) { el.style.display = 'none'; }
+  }
+
+  function describeError(status, body) {
+    var detail = body && body.detail;
+    if (detail && typeof detail === 'object') {
+      var map = {
+        live_mode_required: 'This deployment is in mock mode: it has no option price history, so no candles are shown.',
+        provider_error: 'The data provider could not be reached. No candles are shown rather than stale or invented ones.',
+        throttled: 'The data provider is rate-limiting requests. Try again shortly.',
+        not_authorized: 'No authorised market-data session is available.',
+        access_denied: 'The provider refused the request (entitlement or throttling — reason unknown).',
+        candles_unsupported: 'The provider returned no history for this contract.',
+        not_found: 'That contract is not in the instrument master.'
+      };
+      return map[detail.code] || detail.message || ('HTTP ' + status);
+    }
+    return detail || ('HTTP ' + status);
+  }
+
+  function istEpoch(value) {
+    if (value == null) { return null; }
+    var text = String(value);
+    if (/^\d{4}-\d{2}-\d{2}T/.test(text) && text.indexOf('+') === -1 && text.indexOf('Z') === -1) {
+      text += '+05:30';                      // the backend emits IST wall time
+    }
+    var ms = Date.parse(text);
+    if (isNaN(ms) && /^\d{4}-\d{2}-\d{2}$/.test(text)) {
+      ms = Date.parse(text + 'T00:00:00+05:30');
+    }
+    return isNaN(ms) ? null : Math.floor(ms / 1000);
+  }
+
+  function loadOption(range, c) {
+    var mapped = RANGE_TO_INTERVAL[range] || '5m';
+    var days = (mapped === '1D') ? 90 : 5;
+    clearMessage();
+
+    return fetch('/api/options/candles?symbol=' + encodeURIComponent(c.symbol || ticker) +
+                 '&interval=' + encodeURIComponent(mapped) + '&days=' + days,
+                 { credentials: 'same-origin' })
+      .then(function (r) {
+        return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
+      })
+      .then(function (res) {
+        if (!res.ok) { showMessage(describeError(res.status, res.body)); return; }
+        var d = res.body || {};
+        if (d.supported === false) {
+          showMessage('No history available for this contract (' + (d.reason || 'unsupported') + ').');
+          return;
+        }
+        var bars = (d.candles || []).map(function (k) {
+          var t = istEpoch(k.time);
+          if (t === null) { return null; }
+          return { time: t, open: k.open, high: k.high, low: k.low,
+                   close: k.close, volume: k.volume || 0 };
+        }).filter(Boolean);
+
+        if (!bars.length) { showMessage('No usable candles in the response.'); return; }
+
+        // Reuse the page's own renderer: identical axis, volume, drawings, zoom.
+        if (typeof window._renderChartData === 'function') {
+          window._renderChartData(bars, mapped);
+        } else {
+          showMessage('The chart renderer is unavailable on this page.');
+          return;
+        }
+        try { if (window.bigChart) { window.bigChart.timeScale().fitContent(); } } catch (e) {}
+
+        // Header price = the latest candle's close (real historical data, not a
+        // fabricated live tick). The 1D change is left blank: there is no previous
+        // close in a candle response and a 0 would be a lie.
+        var last = bars[bars.length - 1];
+        var priceEl = document.getElementById('chart-ticker-price') || document.getElementById('header-price');
+        if (priceEl && last) { priceEl.textContent = Number(last.close).toLocaleString('en-IN'); }
+        var nameEl = document.getElementById('chart-ticker-name') || document.getElementById('header-ticker');
+        if (nameEl) { nameEl.textContent = c.symbol || ticker; }
+      })
+      .catch(function (e) { showMessage('Could not load candles: ' + (e && e.message ? e.message : e)); });
+  }
+
+  function install() {
+    originalLoadData = window.loadData;
+    if (typeof originalLoadData !== 'function') { return; }
+
+    window.loadData = function (range, attempt) {
+      renderSeq++;
+      if (!window.__optionPending) {
+        return originalLoadData.call(this, range, attempt);
+      }
+      return confirmPromise.then(function (c) {
+        if (!c) {
+          // Not a contract: restore the equity path and let it run untouched.
+          window.__optionPending = null;
+          window.loadData = originalLoadData;
+          return originalLoadData.call(window, range, attempt);
+        }
+        contract = c;
+        mountChrome(c);
+        return loadOption(range, c);
+      });
+    };
+  }
+
+  // Install as soon as dashboard.js has defined loadData. dashboard.js is loaded
+  // before this file, so a microtask is enough; a short poll covers the rest.
+  install();
+  if (!originalLoadData) {
+    var tries = 0;
+    var timer = setInterval(function () {
+      install();
+      if (originalLoadData || ++tries > 40) { clearInterval(timer); }
+    }, 50);
+  }
+
+  // First render: dashboard.js's own initial load already happened, so trigger
+  // ours as soon as the contract is confirmed.
+  confirmPromise.then(function (c) {
+    if (!c) { window.__optionPending = null; return; }
+    contract = c;
+    mountChrome(c);
+    var range = window.activeRange || '5m';
+    var seq = ++renderSeq;
+    loadOption(range, c);
+    setTimeout(function () {
+      if (seq === renderSeq && window.__optionPending) {
+        loadOption(window.activeRange || range, c);
+      }
+    }, SETTLE_MS);
+  });
+})();

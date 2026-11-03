@@ -207,10 +207,12 @@ from historical_service import historical_service, HistoricalFetchError
 from indicator_service import indicator_service
 
 import models, schemas, database, auth
+import instrument_class
 from database import get_db, get_ist_now
 
 from routers.auth_router import router as auth_router
 from routers.trade_router import router as trade_router
+from routers.option_chain_router import router as option_chain_router
 from price_poller import PricePoller, CriticalIndexPoller
 
 # ── Dynamic ticker viewership manager ──
@@ -2341,6 +2343,12 @@ def get_transactions(
 
 app.include_router(auth_router, prefix="/api/auth")
 app.include_router(trade_router, prefix="/api/trade")
+# Option Chain (Phase 1): instrument foundation only -- underlyings, expiries,
+# strikes, contract resolution and master freshness. Read-only, no prices and
+# no provider calls, so it is registered unconditionally like the other public
+# read-only data routes. Routed through a prefix so Phase 2's chain endpoints
+# can be added (and flagged) under the same namespace.
+app.include_router(option_chain_router, prefix="/api/options")
 
 # ==================== BATCH LIVE PRICES ====================
 
@@ -2788,6 +2796,16 @@ async def fetch_batch_live_data(tickers: List[str], market_open: bool = False) -
     if len(valid_tickers) != len(tickers):
         print(f"[Live] Filtered {len(tickers) - len(valid_tickers)} invalid ticker(s)")
         tickers = valid_tickers
+
+    # ── PHASE 2B ISOLATION (contamination path C2b) ─────────────────────────
+    # An option/futures contract must never appear in an EQUITY live-price
+    # response, even when a caller asks for it by name. Classification comes
+    # from the instrument master (instrument_class), not from the ticker's
+    # spelling. Option contracts get their price from the options feature.
+    _before_isolation = len(tickers)
+    tickers = [t for t in tickers if not instrument_class.is_derivative(t)]
+    if len(tickers) != _before_isolation:
+        print(f"[Live] Excluded {_before_isolation - len(tickers)} derivative contract(s)")
 
     # CriticalIndexPoller keeps NIFTY/SENSEX/BANKNIFTY/FINNIFTY always fresh via dedicated thread.
     # Other tickers use WS ticks or REST poller data from latest_ticks.
@@ -3409,6 +3427,11 @@ def _get_all_market_prices() -> dict:
         with angelone_service.latest_ticks_lock:
             live_ticks = dict(angelone_service.latest_ticks)
         for ticker, tick_data in live_ticks.items():
+            # PHASE 2B ISOLATION (contamination path C2a): derivatives never
+            # enter the equity price map, so they cannot surface in
+            # /api/market-movers, /api/live-prices or any equity consumer of it.
+            if instrument_class.is_derivative(ticker):
+                continue
             cp = _safe_float(tick_data.get("current_price", 0))
             if cp <= 0:
                 continue
@@ -3840,6 +3863,16 @@ def get_market_internals():
             pairs = [(t, c, p) for (t, c, p) in _distribution_from_db() if t not in indices]
 
         for ticker, cp, pc in pairs:
+            # PHASE 2B.1 ISOLATION (contamination path C2c): ``latest_ticks`` is
+            # the shared live-quote store and also carries NFO/BFO contracts for
+            # the Option Chain; the DB fallback path reads candles. Neither may
+            # move an EQUITY breadth statistic, so a derivative is dropped here
+            # -- the one point BOTH sources pass through -- before it can reach
+            # the advance/decline counts, the %-up buckets or the 52w lists.
+            # Classification is authoritative (instrument master), not a name
+            # pattern, so no equity is ever dropped by this line.
+            if instrument_class.is_derivative(ticker):
+                continue
             if pc <= 0:
                 continue
             pct = (cp - pc) / pc * 100.0
@@ -9034,7 +9067,10 @@ def _on_angel_tick(ticker: str, data: dict):
         # helper only rejects a provably-stale timestamp and trusts missing/
         # invalid ones, so legitimate same-session delayed ticks still flow.
         tick_epoch = data.get("_ts", time.time())
-        if cp > 0 and session_current:
+        # PHASE 2B ISOLATION (contamination path C1a): a derivative tick must
+        # never become an equity candle row -- and, through the 1D reconcilers,
+        # never seed an equity daily row either.
+        if cp > 0 and session_current and not instrument_class.is_derivative(ticker):
             candle_aggregator.process_tick(
                 ticker, cp, actual_tick_volume, tick_ts=tick_epoch,
                 day_open=tick_open, day_high=tick_high, day_low=tick_low,
@@ -10050,6 +10086,42 @@ def _reconcile_daily_from_5m(days_back: int = 1, min_bars: int = 70,
                 db.execute(sa_text("SET LOCAL statement_timeout = '%dms'" % int(timeout_ms)))
             except Exception:
                 pass
+
+        # PHASE 2B ISOLATION (contamination path C3b): this pass DERIVES equity
+        # 1D rows from 5m and would do the same for any option contract holding
+        # 5m bars. The exclusion list comes from the authoritative classifier
+        # (instrument master), never from a name pattern.
+        #
+        # PHASE 2B.1 (m3) -- two corrections to the first version:
+        #  1. it now runs AFTER the SET LOCAL block above, so this scan is inside
+        #     the same statement/lock budget as the reconcile it protects (it
+        #     used to run before the timeouts were applied and could therefore
+        #     outlive the caller's budget);
+        #  2. a single-ticker run (the on-open repair) no longer scans the window
+        #     at all: only that one ticker can be written, so the whole question
+        #     collapses to one classifier call. That removes a DISTINCT-ticker
+        #     pass over 1-3 days of 5m from the most frequently paid path.
+        if ticker:
+            _one = ticker.strip().upper()
+            _deriv_excluded = [_one] if instrument_class.is_derivative(_one) else []
+        else:
+            try:
+                _distinct_5m = db.execute(
+                    sa_text(
+                        "SELECT DISTINCT ticker FROM candles WHERE timeframe='5m' "
+                        "AND timestamp >= :s AND timestamp <= :e"
+                    ),
+                    {"s": start, "e": end},
+                ).fetchall()
+                _deriv_excluded = [
+                    r[0] for r in _distinct_5m if instrument_class.is_derivative(r[0])
+                ]
+            except Exception as _ic_err:
+                # Never let options classification block the EQUITY reconcile.
+                # Safe in practice: contamination path C1 already stops derivative
+                # ticks from producing 5m rows in the first place.
+                _deriv_excluded = []
+                print(f"[DailyFrom5m] derivative exclusion skipped: {_ic_err}")
         res = db.execute(sa_text("""
             WITH bars AS (
                 SELECT c.ticker,
@@ -10094,6 +10166,9 @@ def _reconcile_daily_from_5m(days_back: int = 1, min_bars: int = 70,
             SELECT ticker, '1D', d, o, h, l, cl, v, true, '5M_AGG', false
             FROM agg
             WHERE bars >= CASE WHEN d::date >= CURRENT_DATE THEN :min_bars ELSE 50 END
+              -- PHASE 2B ISOLATION (C3b): never build an equity 1D row for a
+              -- derivative contract. NULL when nothing is excluded.
+              AND (:excluded IS NULL OR ticker <> ALL(:excluded))
             ON CONFLICT ON CONSTRAINT uix_candle_key DO UPDATE
                SET open = EXCLUDED.open,
                    high = EXCLUDED.high,
@@ -10106,6 +10181,7 @@ def _reconcile_daily_from_5m(days_back: int = 1, min_bars: int = 70,
              WHERE candles.data_source IS DISTINCT FROM 'ANGELONE'
         """), {"s": start, "e": end, "min_bars": int(min_bars),
                "tkr": (ticker.strip().upper() if ticker else None),
+                 "excluded": (_deriv_excluded or None),
                  "holidays": sorted(d.isoformat() for d in NSE_HOLIDAYS)})
         db.commit()
         n = res.rowcount or 0
@@ -10241,6 +10317,10 @@ def _reconcile_daily_from_quote(limit: int = 400) -> int:
         db = SessionLocal()
         try:
             for tk in list(_ticks.keys())[:max(1, int(limit))]:
+                # PHASE 2B ISOLATION (contamination path C3a): never derive an
+                # equity 1D row for an option/futures contract.
+                if instrument_class.is_derivative(tk):
+                    continue
                 if tk in _INDEX_LIST:
                     continue          # handled by _reconcile_index_daily_from_tick
                 raw = _ticks.get(tk) or {}
@@ -11121,6 +11201,29 @@ async def startup():
     except Exception as e:
         print(f"[Startup] Could not pre-populate all-stocks cache: {e}")
 
+    # ── Option Chain (Phase 1): warm the NFO instrument index ──────────────
+    # One background call at startup so the first /api/options request does not
+    # pay the one-time index build (~0.33 s, +13 MB transient on the 37.7 MB
+    # master). It runs via asyncio.to_thread, which uses the event loop's
+    # DEFAULT ThreadPoolExecutor -- NOT AnyIO's pool, which is what FastAPI uses
+    # for sync endpoints and what the thread-limiter above caps. That default
+    # executor already exists by this point (load_instruments used it earlier in
+    # startup), so no new thread pool, timer or worker is created. It never
+    # raises: a missing master must not stop the application booting.
+    # OPTIONS_WARM_MASTER=0 disables the preload (the API then builds the index
+    # lazily on first use).
+    if os.getenv("OPTIONS_WARM_MASTER", "1") != "0":
+        try:
+            import option_chain_service as _options_svc
+            _track_task(
+                asyncio.create_task(asyncio.to_thread(_options_svc.warm_master))
+            )
+            print("[Startup] Option instrument master warm-up spawned in background")
+        except Exception as _e:
+            print(f"[Startup] Option instrument warm-up skipped: {_e}")
+    else:
+        print("[Startup] Option instrument warm-up disabled via OPTIONS_WARM_MASTER=0")
+
     # Wire AngelOne real-time ticks to dashboard broadcast
     angelone_service.on_tick_callback = _on_angel_tick
 
@@ -11335,7 +11438,8 @@ async def startup():
                     if not ts or ts <= _last_aggregator_feed_ts.get(tkr, 0):
                         continue
                     cp = td.get("current_price") or td.get("current", 0)
-                    if cp > 0 and _tick_is_current_session(td, is_market_open_now()):
+                    if cp > 0 and _tick_is_current_session(td, is_market_open_now()) \
+                            and not instrument_class.is_derivative(tkr):
                         # `td["volume"]` is the CUMULATIVE day volume — pass it as
                         # day_volume so the aggregator adds only the delta (never
                         # the whole day's volume per poll). The session gate keeps

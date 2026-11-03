@@ -114,8 +114,16 @@ def test_the_intraday_endpoint_repairs_the_daily_on_open():
 def test_the_on_open_repair_is_scoped_to_one_ticker():
     """A chart open must never trigger a universe-wide pass."""
     i = SRC.index("def _reconcile_daily_from_5m(")
-    body = SRC[i:i + 6000]
+    # Structural slice to the NEXT top-level def instead of a fixed character
+    # window: adding an unrelated statement to the function used to push the
+    # predicate out of a 6000-char window and fail this test without any change
+    # in behaviour (Phase 2B.1 m2). This asserts over the whole function body,
+    # which is strictly stronger than the old window.
+    end = SRC.find("\ndef ", i)
+    body = SRC[i:] if end == -1 else SRC[i:end]
     assert "(:tkr IS NULL OR c.ticker = :tkr)" in body
+    # and the scoping must be a SQL predicate, not just a Python-side filter
+    assert "AND (:tkr IS NULL OR c.ticker = :tkr)" in " ".join(body.split())
 
 
 class _Row:

@@ -38,6 +38,11 @@ celerybeat-schedule*
 .backfill*
 nul
 
+# Option-chain instrument master: the verified-freshness sidecar is a LOCAL
+# annotation (see docs/OPTION_CHAIN_INSTRUMENT_MASTER_REFRESH.md). Committing it
+# would assert a verification time that is not true for anyone else's copy.
+*.master_fetched_at
+
 # Local tools & binaries
 tools/
 *.exe

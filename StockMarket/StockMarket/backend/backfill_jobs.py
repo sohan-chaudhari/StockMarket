@@ -23,6 +23,7 @@ import re
 import random
 import threading
 import time
+import instrument_class
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
@@ -430,6 +431,12 @@ def _is_dead_symbol(db, ticker: str) -> bool:
         return True
     if _JUNK_SYMBOL_RE.search(t) or t.startswith("TEST"):
         return True
+    # PHASE 2B ISOLATION (contamination path C4b): a registered NFO/BFO contract
+    # is a real instrument, not a dead equity symbol. Option contracts are absent
+    # from stock_metadata BY DESIGN, so the metadata check below would retire
+    # every option repair job as "dead" and never fetch a single candle.
+    if instrument_class.is_derivative(t):
+        return False
     now = time.time()
     cache = _KNOWN_TICKERS_CACHE
     if not cache["set"] or (now - cache["ts"]) > 600:

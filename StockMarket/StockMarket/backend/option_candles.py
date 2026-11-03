@@ -1,0 +1,186 @@
+"""Option-contract candle fetcher -- Phase 2C.2B (Stage 5).
+
+Deliberately narrow and non-persistent:
+
+* the contract is resolved from the AUTHORITATIVE instrument master, so a token
+  can never be guessed from a symbol string;
+* the request goes through ``historical_service.get_historical_candles`` -- the
+  single existing provider entry point -- so it inherits the account-wide pacing,
+  the shared cooldown and the in-flight dedupe, and it NEVER logs in (that
+  service reuses the already-authenticated session or returns an error);
+* nothing is written to PostgreSQL, no retention rule is touched and the equity
+  candle tables are never read for an option symbol;
+* "the provider has no candles for this contract" is reported separately from
+  "the provider call failed".
+
+Live mode is required: in mock mode there is no option history to serve, and
+inventing one would be worse than saying so.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import date, datetime, timedelta
+from typing import Dict, Optional
+
+import option_chain_service as svc
+import option_instruments as oi
+
+logger = logging.getLogger(__name__)
+
+#: UI interval token -> Angel One interval constant.
+INTERVALS: Dict[str, str] = {
+    "1m": "ONE_MINUTE",
+    "5m": "FIVE_MINUTE",
+    "15m": "FIFTEEN_MINUTE",
+    "30m": "THIRTY_MINUTE",
+    "1h": "ONE_HOUR",
+    "1D": "ONE_DAY",
+}
+DEFAULT_INTERVAL = "5m"
+MAX_DAYS = 90
+DEFAULT_DAYS = 5
+
+
+class OptionCandleError(Exception):
+    """Base class for option-candle failures (mapped to HTTP by the router)."""
+
+    code = "option_candle_error"
+    status = 503
+
+
+class OptionCandleUnsupported(OptionCandleError):
+    """A well-formed request the provider cannot serve right now."""
+
+    code = "candles_unsupported"
+    status = 404
+
+
+class OptionCandleProviderError(OptionCandleError):
+    """The provider call itself failed (throttle, auth, transport, malformed)."""
+
+    code = "provider_error"
+    status = 503
+
+
+class OptionCandleLiveModeRequired(OptionCandleError):
+    """Option history is a live-only capability; mock mode has no history."""
+
+    code = "live_mode_required"
+    status = 503
+
+
+def _normalise_interval(interval: str) -> str:
+    key = (interval or DEFAULT_INTERVAL).strip()
+    for candidate, provider_value in INTERVALS.items():
+        if key.lower() == candidate.lower():
+            return provider_value
+    raise OptionCandleUnsupported(
+        "unsupported interval %r (expected one of %s)"
+        % (interval, ", ".join(sorted(INTERVALS))))
+
+
+def resolve_contract(symbol: str, *, require_fresh: bool = False) -> "oi.OptionContract":
+    """Symbol -> master contract, or a typed error."""
+    if not symbol:
+        raise svc.InvalidOptionRequest("symbol is required")
+    master = svc._master(require_fresh=require_fresh)
+    contract = master.resolve(symbol)
+    if contract is None:
+        raise svc.OptionContractNotFound(
+            "%s is not a contract in the instrument master" % symbol)
+    if str(contract.exch_seg).upper() != oi.DEFAULT_EXCH_SEG:
+        raise svc.InvalidOptionRequest(
+            "%s is not an NFO contract (segment %s)" % (symbol, contract.exch_seg))
+    return contract
+
+
+def fetch_option_candles(symbol: str,
+                         interval: str = DEFAULT_INTERVAL,
+                         days: int = DEFAULT_DAYS,
+                         *,
+                         require_fresh: bool = False,
+                         as_of: Optional[date] = None) -> dict:
+    """Return candles for ONE option contract. Never persists anything."""
+    if svc.data_mode() != "live":
+        raise OptionCandleLiveModeRequired(
+            "option candles require OPTIONS_DATA_MODE=live; mock mode has no history")
+    if not svc.live_authorized():
+        raise svc.OptionsLiveNotAuthorized(
+            "OPTIONS_DATA_MODE=live requires %s=1" % svc.OPTIONS_LIVE_AUTHORIZED_ENV)
+
+    provider_interval = _normalise_interval(interval)
+    try:
+        window_days = max(1, min(int(days), MAX_DAYS))
+    except (TypeError, ValueError):
+        raise svc.InvalidOptionRequest("days must be an integer")
+
+    contract = resolve_contract(symbol, require_fresh=require_fresh)
+    today = as_of or svc.now_ist_date()
+    # Never request past the contract's own expiry: an option has no life after it.
+    to_date = min(today, contract.expiry)
+    from_date = to_date - timedelta(days=window_days)
+
+    base = {
+        "symbol": contract.symbol,
+        "underlying": contract.underlying,
+        "expiry": contract.expiry.isoformat(),
+        "strike": contract.strike,
+        "option_type": contract.option_type,
+        "token": contract.token,
+        "exchange": contract.exch_seg,
+        "interval": interval,
+        "provider_interval": provider_interval,
+        "from_date": from_date.isoformat(),
+        "to_date": to_date.isoformat(),
+        "persisted": False,
+        "mode": svc.data_mode(),
+    }
+
+    import historical_service as hist
+
+    service = hist.historical_service
+    try:
+        rows = service.get_historical_candles(
+            contract.symbol,
+            provider_interval,
+            datetime.combine(from_date, datetime.min.time()),
+            datetime.combine(to_date, datetime.max.time()),
+            exchange=contract.exch_seg,
+            raise_on_error=True,
+        )
+    except hist.HistoricalFetchError as exc:
+        raise OptionCandleProviderError(str(exc)) from exc
+    except Exception as exc:                       # pragma: no cover - defensive
+        raise OptionCandleProviderError("historical fetch failed: %s" % exc) from exc
+
+    if not rows:
+        # The call SUCCEEDED and the provider genuinely has no rows for this
+        # contract/window. That is "unsupported", not an outage.
+        return {**base, "supported": False,
+                "reason": "provider_returned_no_candles",
+                "candles": [], "count": 0}
+
+    candles = []
+    for row in rows:
+        if not isinstance(row, (list, tuple)) or len(row) < 6:
+            continue
+        ts = row[0]
+        try:
+            candles.append({
+                "time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
+                "open": float(row[1]), "high": float(row[2]),
+                "low": float(row[3]), "close": float(row[4]),
+                "volume": int(float(row[5])),
+            })
+        except (TypeError, ValueError):
+            continue
+
+    return {**base, "supported": True, "reason": None,
+            "candles": candles, "count": len(candles)}
+
+
+__all__ = ["INTERVALS", "DEFAULT_INTERVAL", "OptionCandleError",
+           "OptionCandleUnsupported", "OptionCandleProviderError",
+           "OptionCandleLiveModeRequired", "resolve_contract",
+           "fetch_option_candles"]

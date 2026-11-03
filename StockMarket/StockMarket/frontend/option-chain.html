@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Option Chain - LEVERAGE</title>
+<!-- Same shared stylesheet stack the rest of the platform uses (stock.html /
+     markets.html), so this page inherits the real design tokens, nav and
+     responsive rules instead of defining its own palette. -->
+<link rel="stylesheet" href="tokens.css?v=2">
+<link rel="stylesheet" href="index.css?v=85">
+<link rel="stylesheet" href="nav.css?v=15">
+<link rel="stylesheet" href="responsive.css?v=13">
+<style>
+  /* Chain-specific styling only; every colour comes from tokens.css. */
+  :root { --up: var(--success); --down: var(--danger); --mock: var(--warning); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg-color); color:var(--text-primary);
+         font-family:var(--font-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); }
+  .oc-wrap { max-width:1180px; margin:0 auto; padding:var(--space-4, 16px); }
+  .oc-head { display:flex; align-items:center; gap:var(--space-3, 12px); flex-wrap:wrap;
+             margin-bottom:var(--space-3, 12px); }
+  .oc-head h1 { font-size:1.35rem; margin:0; font-weight:700; letter-spacing:-0.02em; }
+  .oc-mock { background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.4);
+             color:var(--mock); font-size:.72rem; font-weight:700; letter-spacing:.04em;
+             padding:4px 9px; border-radius:var(--radius-pill, 999px); text-transform:uppercase; }
+  /* live, verified: green. live, unverified: amber (default .oc-mock colour). */
+  .oc-mock.oc-live { color:var(--up); background:rgba(38,166,154,.14);
+                     border-color:rgba(38,166,154,.4); }
+  .oc-mock.oc-unverified { color:var(--mock); }
+  /* live mode selected but OPTIONS_LIVE_AUTHORIZED is not set: nothing is served */
+  .oc-mock.oc-blocked { color:var(--danger); background:rgba(242,54,69,.12);
+                        border-color:rgba(242,54,69,.4); }
+  /* a contract cell links to that contract's own chart */
+  .oc-link { color:inherit; text-decoration:none; border-bottom:1px dotted rgba(209,212,220,.35); }
+  .oc-link:hover { border-bottom-color:currentColor; }
+  .oc-ctl { display:flex; gap:var(--space-2, 8px); flex-wrap:wrap; align-items:center;
+            margin-bottom:var(--space-3, 12px); }
+  .oc-btn { background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-primary);
+            padding:7px 14px; border-radius:var(--radius-sm, 8px); cursor:pointer; font-size:.85rem; }
+  .oc-btn.active { border-color:var(--up); color:var(--up); }
+  select { background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-primary);
+           padding:7px 10px; border-radius:var(--radius-sm, 8px); font-size:.85rem; max-width:100%; }
+  .oc-meta { color:var(--text-secondary); font-size:.78rem; margin-left:auto; }
+  .oc-note { background:rgba(245,158,11,.08); border:1px solid rgba(245,158,11,.25);
+             color:#fbbf24; font-size:.78rem; padding:9px 12px;
+             border-radius:var(--radius-sm, 8px); margin-bottom:var(--space-3, 12px); }
+  table { width:100%; border-collapse:collapse; font-size:.82rem; }
+  thead th { position:sticky; top:0; background:var(--bg-color); color:var(--text-secondary);
+             font-weight:600; font-size:.72rem; text-transform:uppercase;
+             letter-spacing:.04em; padding:8px 6px; border-bottom:1px solid var(--border-color); }
+  tbody td { padding:6px; border-bottom:1px solid rgba(51,51,51,.6); text-align:right; }
+  tbody td.strike { text-align:center; font-weight:700; background:rgba(38,166,154,.06); }
+  .ce { color:var(--up); } .pe { color:var(--down); }
+  .na { color:var(--text-muted); }
+  tbody tr:hover { background:var(--hover-overlay); }
+  .oc-state { padding:22px; text-align:center; color:var(--text-secondary); font-size:.85rem;
+              border:1px dashed var(--border-color); border-radius:var(--radius-sm, 8px); }
+  .oc-scroll { overflow-x:auto; border:1px solid var(--border-color);
+               border-radius:var(--radius-sm, 8px); }
+  @media (max-width:768px) {
+    .oc-head h1 { font-size:1.1rem; }
+    .oc-meta { margin-left:0; width:100%; }
+    table { font-size:.76rem; }
+  }
+</style>
+</head>
+<body>
+<!-- nav.js mounts its header here: `document.getElementById('nav-root')`.
+     This is the same mount point every other page uses; with any other id the
+     header is silently not injected and the page has no navigation at all. -->
+<div id="nav-root"></div>
+<main class="page-content">
+<div class="oc-wrap">
+  <div class="oc-head">
+    <h1>Option Chain</h1>
+    <span class="oc-mock" id="modeBadge" style="display:none">Mock data</span>
+    <span class="oc-meta" id="meta"></span>
+  </div>
+
+  <div class="oc-ctl">
+    <button class="oc-btn" id="btnNIFTY" onclick="selectUnderlying('NIFTY')">NIFTY</button>
+    <button class="oc-btn" id="btnBANKNIFTY" onclick="selectUnderlying('BANKNIFTY')">BANKNIFTY</button>
+    <select id="expirySelect" onchange="loadChain()" disabled>
+      <option value="">Loading expiries…</option>
+    </select>
+  </div>
+
+  <div class="oc-note" id="mockNote" style="display:none"></div>
+  <div id="state" class="oc-state">Loading…</div>
+
+  <div class="oc-scroll" id="tableWrap" style="display:none">
+    <table>
+      <thead>
+        <tr>
+          <th colspan="4" class="ce">CALLS (CE)</th>
+          <th>STRIKE</th>
+          <th colspan="4" class="pe">PUTS (PE)</th>
+        </tr>
+        <tr>
+          <th>LTP</th><th>OI</th><th>Vol</th><th>IV</th>
+          <th></th>
+          <th>IV</th><th>Vol</th><th>OI</th><th>LTP</th>
+        </tr>
+      </thead>
+      <tbody id="chainBody"></tbody>
+    </table>
+  </div>
+</div>
+</main>
+
+<script src="nav.js?v=16"></script>
+<script>
+(function () {
+  var state = { underlying: 'NIFTY', mode: null, enabled: false, interval: '5m' };
+
+  function el(id) { return document.getElementById(id); }
+
+  function fmt(v) {
+    // "unavailable" (null) is rendered as an em dash -- NEVER as 0.
+    if (v === null || v === undefined) { return '<span class="na">—</span>'; }
+    if (typeof v === 'number') { return v.toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+    return String(v);
+  }
+
+  function setState(msg) {
+    el('state').style.display = 'block';
+    el('state').textContent = msg;
+    el('tableWrap').style.display = 'none';
+  }
+
+  function paintMode(status) {
+    var isMock = status.mode === 'mock';
+    var live = status.live || {};
+    var providerState = live.provider_state || (isMock ? 'mock' : 'live_unverified');
+    var authorized = (live.authorized === undefined) ? true : !!live.authorized;
+
+    // The badge says exactly what the data is. PHASE 2C.2C (M1): a deployment in
+    // live mode WITHOUT OPTIONS_LIVE_AUTHORIZED must never advertise Live -- its
+    // every data call is refused. PHASE 2C.2D: ANY state that is not a serving
+    // live state (disabled / not_authorized / mode_unsupported / unknown) is
+    // rendered as blocked, so a new state can never accidentally read as "Live".
+    var badge = el('modeBadge');
+    badge.style.display = '';
+    var liveish = (providerState === 'live_verified' || providerState === 'live_unverified');
+    var blocked = (!isMock && !(liveish && authorized));
+    if (isMock) {
+      badge.textContent = 'Mock data';
+      badge.className = 'oc-mock';
+    } else if (blocked) {
+      badge.textContent = (providerState === 'not_authorized') ? 'Live not authorised'
+                        : (providerState === 'disabled') ? 'Disabled'
+                        : (providerState === 'mode_unsupported') ? 'Mode not served'
+                        : 'Live unavailable';
+      badge.className = 'oc-mock oc-blocked';
+    } else if (providerState === 'live_verified') {
+      badge.textContent = 'Live';
+      badge.className = 'oc-mock oc-live';
+    } else {
+      badge.textContent = 'Live (unverified)';
+      badge.className = 'oc-mock oc-unverified';
+    }
+
+    el('mockNote').style.display = 'block';
+    if (isMock) {
+      el('mockNote').textContent =
+        'MOCK DATA — premiums below are synthetic and are not market prices. ' +
+        'OI, volume, IV, bid/ask and greeks are unavailable and shown as —.';
+    } else if (blocked) {
+      el('mockNote').textContent =
+        'Live market data is NOT authorised on this deployment, so no chain can be ' +
+        'served. Nothing below is market data — missing values stay —, never 0.';
+    } else if (providerState === 'live_verified') {
+      el('mockNote').textContent =
+        'Live provider data. Fields the provider did not return are shown as —, never as 0.';
+    } else {
+      el('mockNote').textContent =
+        'Live provider data, NOT yet verified against a staged probe. Treat gaps as unknown, not as zero. ' +
+        'OI change is only shown when a previous snapshot from the same session and trading day exists.';
+    }
+
+    el('meta').textContent = 'mode: ' + status.mode;
+  }
+
+  // Typed provider failures arrive as {detail:{code,message,...}}; surface the
+  // code so an operator can tell "not entitled" from "throttled" from "down".
+  // Some refusals arrive as a plain string (deliberately, so the API contract is
+  // unchanged) -- those are matched on their text.
+  function describeError(status, body) {
+    var detail = body && body.detail;
+    if (detail && typeof detail === 'object') {
+      var map = {
+        not_authorized: 'No authorised market-data session is available.',
+        access_denied: 'The provider refused the request (entitlement or throttling — reason UNKNOWN).',
+        throttled: 'The provider is rate-limiting requests. Try again shortly.',
+        provider_unavailable: 'The provider is unreachable. No data is shown rather than stale data.',
+        malformed_response: 'The provider returned an unexpected response.',
+        live_mode_required: 'Option history needs live mode.'
+      };
+      return map[detail.code] || (detail.message || ('HTTP ' + status));
+    }
+    var text = String(detail || '');
+    if (text.indexOf('OPTIONS_LIVE_AUTHORIZED') !== -1) {
+      return 'Live market data is not authorised on this deployment, so no chain can be served.';
+    }
+    return detail || ('HTTP ' + status);
+  }
+
+  function selectUnderlying(u) {
+    state.underlying = u;
+    el('btnNIFTY').classList.toggle('active', u === 'NIFTY');
+    el('btnBANKNIFTY').classList.toggle('active', u === 'BANKNIFTY');
+    loadExpiries();
+  }
+
+  function loadExpiries() {
+    el('expirySelect').disabled = true;
+    setState('Loading expiries…');
+    fetch('/api/options/expiries?underlying=' + encodeURIComponent(state.underlying),
+          { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        var sel = el('expirySelect');
+        sel.innerHTML = '';
+        if (!d.expiries || !d.expiries.length) {
+          setState('No expiries available for ' + state.underlying + '.');
+          return;
+        }
+        d.expiries.forEach(function (e) {
+          var o = document.createElement('option');
+          o.value = e; o.textContent = e;
+          sel.appendChild(o);
+        });
+        sel.disabled = false;
+        loadChain();
+      })
+      .catch(function (e) { setState('Could not load expiries (' + e.message + ').'); });
+  }
+
+  function loadChain() {
+    var expiry = el('expirySelect').value;
+    if (!expiry) { return; }
+    setState('Loading chain…');
+    fetch('/api/options/chain?underlying=' + encodeURIComponent(state.underlying) +
+          '&expiry=' + encodeURIComponent(expiry),
+          { credentials: 'same-origin' })
+      .then(function (r) {
+        return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
+      })
+      .then(function (res) {
+        if (!res.ok) { setState('Chain unavailable: ' + describeError(res.status, res.body)); return; }
+        var d = res.body;
+        state.mode = d.mode;
+        var body = el('chainBody');
+        body.innerHTML = '';
+
+        // A contract cell links to that contract's own chart. `symbol` comes from
+        // the instrument master (never parsed out of the provider response).
+        function cell(side, cls) {
+          if (!side) { return '<td class="' + cls + '"><span class="na">—</span></td>'; }
+          var label = fmt(side.ltp);
+          if (!side.symbol) { return '<td class="' + cls + '">' + label + '</td>'; }
+          var href = 'stock.html?ticker=' + encodeURIComponent(side.symbol) +
+                     '&interval=' + encodeURIComponent(state.interval);
+          return '<td class="' + cls + '"><a class="oc-link" title="Open ' + side.symbol +
+                 ' chart" href="' + href + '">' + label + '</a></td>';
+        }
+
+        (d.strikes || []).forEach(function (row) {
+          var ce = row.ce, pe = row.pe;
+          var tr = document.createElement('tr');
+          tr.innerHTML =
+            cell(ce, 'ce') +
+            '<td>' + fmt(ce ? ce.oi : null) + '</td>' +
+            '<td>' + fmt(ce ? ce.volume : null) + '</td>' +
+            '<td>' + fmt(ce ? ce.iv : null) + '</td>' +
+            '<td class="strike">' + fmt(row.strike) + '</td>' +
+            '<td>' + fmt(pe ? pe.iv : null) + '</td>' +
+            '<td>' + fmt(pe ? pe.volume : null) + '</td>' +
+            '<td>' + fmt(pe ? pe.oi : null) + '</td>' +
+            cell(pe, 'pe');
+          body.appendChild(tr);
+        });
+        el('state').style.display = 'none';
+        el('tableWrap').style.display = 'block';
+
+        var meta = ['mode: ' + d.mode];
+        if (d.provider_state) { meta.push(d.provider_state); }
+        if (d.as_of) { meta.push('as_of ' + d.as_of); }
+        if (typeof d.data_age_sec === 'number') {
+          meta.push('age ' + d.data_age_sec.toFixed(1) + 's');
+        }
+        meta.push((d.strike_count || 0) + ' strikes');
+        if (d.unavailable_fields && d.unavailable_fields.length) {
+          meta.push('missing: ' + d.unavailable_fields.join(', '));
+        }
+        el('meta').textContent = meta.join(' · ');
+      })
+      .catch(function (e) { setState('Chain unavailable: ' + e.message); });
+  }
+
+  window.selectUnderlying = selectUnderlying;
+  window.loadChain = loadChain;
+
+  // Bootstrap: ask the backend whether the feature is enabled. Nothing is
+  // fetched (and nothing renders as market data) unless it says yes.
+  fetch('/api/options/status', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (s) {
+      if (!s || !s.enabled) {
+        setState('Option Chain is currently disabled.');
+        return;
+      }
+      state.enabled = true;
+      paintMode(s);
+      selectUnderlying('NIFTY');
+    })
+    .catch(function () { setState('Option Chain is currently unavailable.'); });
+})();
+</script>
+</body>
+</html>

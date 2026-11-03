@@ -35,6 +35,7 @@ from typing import Dict, List, Optional
 from dataclasses import dataclass
 
 from config import load_retention_policy
+import instrument_class
 from aggregator import ist_now_naive
 
 
@@ -220,6 +221,13 @@ class RetentionService:
                     # Cursor always advances (even on failure) so a persistently failing
                     # ticker cannot cause an infinite retry loop; it resumes next run.
                     last_ticker = ticker
+                    # PHASE 2B ISOLATION (contamination path C4a): the equity
+                    # retention pyramid must never compress or delete an option
+                    # contract's candles. The cursor still advances (above) so
+                    # pagination over a long run of contracts cannot stall,
+                    # while the ticker itself is left untouched.
+                    if instrument_class.is_derivative(ticker):
+                        continue
                     time.sleep(0.01)  # Throttle CPU and yield execution between tickers
                     try:
                         src_n, tgt_n = self._process_ticker(db, rule, cutoff, ticker)

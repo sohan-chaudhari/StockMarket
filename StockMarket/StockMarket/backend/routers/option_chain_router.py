@@ -1,0 +1,299 @@
+"""Option Chain HTTP API -- Phase 1 (instrument foundation).
+
+Thin HTTP layer over ``option_chain_service``. It does three things and
+nothing else:
+
+  1. declare the query parameters,
+  2. map the service's domain errors onto HTTP status codes,
+  3. rate-limit the routes like every other public read-only endpoint.
+
+All business logic (validation policy, IST date, resolution) lives in the
+service, so the same rules apply to any future non-HTTP caller.
+
+SCOPE: instrument metadata only -- no prices, no chain snapshots, no provider
+calls. Nothing returned here is market data, so nothing can be mistaken for a
+live quote.
+
+STATUS CODES
+------------
+400  malformed input (unknown underlying, unparseable expiry, bad option type,
+     malformed contract symbol, non-numeric strike)
+404  well-formed request for an instrument the master does not contain
+503  instrument master missing, unreadable, or stale when ``require_fresh=true``
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException, Query, Request
+
+import option_chain_service as svc
+import option_candles as candles_svc
+import option_instruments as oi
+import option_live_service as live_svc
+import option_provider as prov
+from rate_limiter import limiter
+
+router = APIRouter()
+
+
+def _run(fn, *args, enabled_required: bool = True, **kwargs):
+    """Execute a service call, translating domain errors into HTTP responses.
+
+    Order matters: the master errors are handled before the generic
+    ``OptionInstrumentError`` so a stale/unavailable master always becomes 503
+    and never a 400.
+    """
+    if enabled_required:
+        # PHASE 2B: the feature flag is enforced in the BACKEND, not only in the
+        # navigation. A disabled deployment answers 404 -- the endpoints behave
+        # as though they do not exist, so nothing can be exercised by hand.
+        try:
+            svc.require_enabled()
+        except svc.OptionsDisabled as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    try:
+        return fn(*args, **kwargs)
+    except svc.OptionsDisabled as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except prov.OptionProviderError as exc:
+        # Typed provider failure: never converted into a chain, never into mock.
+        raise HTTPException(
+            status_code=429 if exc.code == "throttled" else 503,
+            detail={
+                "code": exc.code,
+                "message": str(exc),
+                "status": exc.status,
+                "provider_message": exc.provider_message,
+                "retryable": exc.retryable,
+                "ambiguous": bool(getattr(exc, "ambiguous", False)),
+            },
+        )
+    except candles_svc.OptionCandleError as exc:
+        raise HTTPException(
+            status_code=getattr(exc, "status", 503),
+            detail={"code": exc.code, "message": str(exc), "retryable": False},
+        )
+    except svc.OptionsLiveNotAuthorized as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except svc.OptionChainError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    except svc.InvalidOptionRequest as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except svc.OptionContractNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except oi.OptionMasterStale as exc:
+        raise HTTPException(
+            status_code=503, detail="Instrument master is stale: %s" % exc
+        )
+    except oi.OptionMasterUnavailable as exc:
+        raise HTTPException(
+            status_code=503, detail="Instrument master unavailable: %s" % exc
+        )
+    except oi.OptionSymbolError as exc:
+        # Defensive: the service pre-validates, so this should not escape.
+        raise HTTPException(status_code=400, detail=str(exc))
+    except oi.OptionInstrumentError as exc:
+        raise HTTPException(
+            status_code=503, detail="Option instrument layer error: %s" % exc
+        )
+
+
+@router.get("/status", summary="Option Chain feature state")
+@limiter.limit("120/minute")
+def get_status(request: Request):
+    """Whether the feature is enabled, and which data mode is active.
+
+    Deliberately NOT gated by ``OPTIONS_ENABLED``: the frontend must be able to
+    ask this question in order to decide whether to show the Option Chain entry
+    at all. It exposes no market data.
+
+    Phase 2C.2B adds ``live`` -- the provider state (``mock`` /
+    ``live_unverified`` / ``live_verified``), the live cache policy and whether
+    each provider capability is verified. None of it is market data.
+    """
+    payload = svc.status()
+    try:
+        payload["live"] = live_svc.provider_status()
+    except Exception as exc:                                  # pragma: no cover
+        payload["live"] = {"provider_state": "unknown", "error": str(exc)}
+    return payload
+
+
+@router.get("/chain", summary="Option chain for one underlying and expiry")
+@limiter.limit("120/minute")
+def get_chain(
+    request: Request,
+    underlying: str = Query(..., max_length=32, description="NIFTY or BANKNIFTY"),
+    expiry: str = Query(..., max_length=16, description="YYYY-MM-DD, DDMMMYYYY or DDMMMYY"),
+    window: int = Query(20, ge=1, le=50, description="Strikes either side of the ladder mid."),
+    require_fresh: bool = Query(False),
+):
+    """Strike-wise CE/PE chain.
+
+    Source depends on ``OPTIONS_DATA_MODE``:
+
+    * ``mock`` (default) -- the deterministic fixture; every response carries
+      ``"mode": "mock"`` and ``"source": "mock-fixture"``;
+    * ``live`` -- the provider path in ``option_live_service``, which requires
+      ``OPTIONS_LIVE_AUTHORIZED=1`` and never falls back to mock.
+
+    Live rows keep ``null`` for anything the provider did not send, and carry
+    ``provider_state`` (``live_unverified`` until an operator marks the provider
+    verified), ``as_of`` and ``data_age_sec``.
+    """
+    if svc.data_mode() == "live":
+        return _run(
+            live_svc.live_chain,
+            underlying=underlying,
+            expiry=expiry,
+            strike_window=window,
+            require_fresh=require_fresh,
+            enabled_required=True,
+        )
+    return _run(
+        svc.chain,
+        underlying=underlying,
+        expiry=expiry,
+        strike_window=window,
+        require_fresh=require_fresh,
+    )
+
+
+@router.get("/candles", summary="Candles for one option contract")
+@limiter.limit("60/minute")
+def get_candles(
+    request: Request,
+    symbol: str = Query(..., max_length=64,
+                        description="Contract symbol, e.g. NIFTY29DEC2624000CE"),
+    interval: str = Query("5m", max_length=8, description="1m, 5m, 15m, 30m, 1h, 1D"),
+    days: int = Query(5, ge=1, le=90),
+    require_fresh: bool = Query(False),
+):
+    """Option-contract candles. Never persisted; the contract comes from the
+    instrument master, and the request reuses the existing paced historical
+    service (no second login)."""
+    return _run(
+        candles_svc.fetch_option_candles,
+        symbol=symbol,
+        interval=interval,
+        days=days,
+        require_fresh=require_fresh,
+    )
+
+
+@router.get("/live-status", summary="Live provider state (no market data)")
+@limiter.limit("120/minute")
+def get_live_status(request: Request):
+    """Provider state without enabling anything: always readable, never gated."""
+    return live_svc.provider_status()
+
+
+@router.get("/underlyings", summary="Supported option underlyings")
+@limiter.limit("120/minute")
+def get_underlyings(
+    request: Request,
+    require_fresh: bool = Query(
+        False, description="Return 503 if the instrument master is stale."
+    ),
+):
+    """Which underlyings this deployment can serve, with nearest expiry and lot size."""
+    return _run(svc.underlyings, require_fresh=require_fresh)
+
+
+@router.get("/expiries", summary="Expiry dates for one underlying")
+@limiter.limit("120/minute")
+def get_expiries(
+    request: Request,
+    underlying: str = Query(..., max_length=32, description="NIFTY or BANKNIFTY"),
+    include_expired: bool = Query(
+        False, description="Include past expiries (needed to chart dead contracts)."
+    ),
+    require_fresh: bool = Query(False, description="Return 503 if the master is stale."),
+):
+    """Expiry dates sourced from the instrument master -- never from a calendar."""
+    return _run(
+        svc.expiries,
+        underlying=underlying,
+        include_expired=include_expired,
+        require_fresh=require_fresh,
+    )
+
+
+@router.get("/strikes", summary="Strike ladder for one expiry")
+@limiter.limit("120/minute")
+def get_strikes(
+    request: Request,
+    underlying: str = Query(..., max_length=32),
+    expiry: str = Query(
+        ..., max_length=16, description="YYYY-MM-DD, DDMMMYYYY or DDMMMYY"
+    ),
+    require_fresh: bool = Query(False),
+):
+    """Strike prices listed for one (underlying, expiry)."""
+    return _run(
+        svc.strikes,
+        underlying=underlying,
+        expiry=expiry,
+        require_fresh=require_fresh,
+    )
+
+
+@router.get("/contract", summary="Resolve one option contract")
+@limiter.limit("120/minute")
+def get_contract(
+    request: Request,
+    symbol: Optional[str] = Query(
+        None,
+        max_length=48,
+        description="NFO trading symbol, e.g. NIFTY29DEC2630000PE. Takes precedence.",
+    ),
+    underlying: Optional[str] = Query(None, max_length=32),
+    expiry: Optional[str] = Query(None, max_length=16),
+    strike: Optional[str] = Query(None, max_length=16, description="Strike in rupees."),
+    option_type: Optional[str] = Query(None, max_length=4, description="CE or PE"),
+    require_fresh: bool = Query(False),
+):
+    """Resolve a contract by trading symbol, or by underlying+expiry+strike+type.
+
+    The response carries the NFO token, exchange segment and instrument type,
+    which is exactly what a later candle/live-quote request needs.
+    """
+    return _run(
+        svc.resolve_contract,
+        symbol=symbol,
+        underlying=underlying,
+        expiry=expiry,
+        strike=strike,
+        option_type=option_type,
+        require_fresh=require_fresh,
+    )
+
+
+@router.get("/master/freshness", summary="Instrument-master freshness and usability")
+@limiter.limit("120/minute")
+def get_master_freshness(
+    request: Request,
+    include_content: bool = Query(
+        True,
+        description="Also check the expiry ladder (content). False = one stat only.",
+    ),
+    require_fresh: bool = Query(
+        False, description="Return 503 if the master is stale."
+    ),
+):
+    """Whether the instrument master can be trusted, and why.
+
+    Intended for the options UI and for ``/api/health`` so both surfaces report
+    the same verdict.
+    """
+    return _run(
+        svc.freshness,
+        include_content=include_content,
+        require_fresh=require_fresh,
+    )
+
+
+__all__ = ["router"]

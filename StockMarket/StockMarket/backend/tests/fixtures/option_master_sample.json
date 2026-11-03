@@ -1,0 +1,35 @@
+[
+  {"token": "35001", "symbol": "NIFTY24NOV2624000CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2400000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35002", "symbol": "NIFTY24NOV2624000PE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2400000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35003", "symbol": "NIFTY24NOV2624100CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2410000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35004", "symbol": "NIFTY24NOV2624100PE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2410000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35005", "symbol": "NIFTY24NOV2624200CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2420000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+
+  {"token": "35011", "symbol": "NIFTY29DEC2624000CE", "name": "NIFTY", "expiry": "29DEC2026", "strike": "2400000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35012", "symbol": "NIFTY29DEC2624000PE", "name": "NIFTY", "expiry": "29DEC2026", "strike": "2400000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35013", "symbol": "NIFTY29DEC2630000PE", "name": "NIFTY", "expiry": "29DEC2026", "strike": "3000000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35014", "symbol": "NIFTY29DEC2625000CE", "name": "NIFTY", "expiry": "29DEC2026", "strike": "2500000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+
+  {"token": "35021", "symbol": "NIFTY16JUN2623000CE", "name": "NIFTY", "expiry": "16JUN2026", "strike": "2300000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35022", "symbol": "NIFTY16JUN2623000PE", "name": "NIFTY", "expiry": "16JUN2026", "strike": "2300000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+
+  {"token": "36001", "symbol": "BANKNIFTY26NOV2654000CE", "name": "BANKNIFTY", "expiry": "26NOV2026", "strike": "5400000.000000", "lotsize": "30", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "36002", "symbol": "BANKNIFTY26NOV2654000PE", "name": "BANKNIFTY", "expiry": "26NOV2026", "strike": "5400000.000000", "lotsize": "30", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "36003", "symbol": "BANKNIFTY26NOV2654500CE", "name": "BANKNIFTY", "expiry": "26NOV2026", "strike": "5450000.000000", "lotsize": "30", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "36004", "symbol": "BANKNIFTY26NOV2654500PE", "name": "BANKNIFTY", "expiry": "26NOV2026", "strike": "5450000.000000", "lotsize": "30", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "36011", "symbol": "BANKNIFTY31DEC2654000CE", "name": "BANKNIFTY", "expiry": "31DEC2026", "strike": "5400000.000000", "lotsize": "30", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "36012", "symbol": "BANKNIFTY31DEC2654000PE", "name": "BANKNIFTY", "expiry": "31DEC2026", "strike": "5400000.000000", "lotsize": "30", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+
+  {"token": "2885", "symbol": "RELIANCE-EQ", "name": "RELIANCE", "expiry": "", "strike": "", "lotsize": "", "instrumenttype": "", "exch_seg": "NSE", "tick_size": "0.050000", "freeze_qty": "0"},
+  {"token": "100124", "symbol": "CHOLAFIN30JUN261320PE", "name": "CHOLAFIN", "expiry": "30JUN2026", "strike": "132000.000000", "lotsize": "625", "instrumenttype": "OPTSTK", "exch_seg": "NFO", "tick_size": "0.050000", "freeze_qty": "0"},
+  {"token": "51001", "symbol": "NIFTY30NOV26FUT", "name": "NIFTY", "expiry": "30NOV2026", "strike": "0.000000", "lotsize": "65", "instrumenttype": "FUTIDX", "exch_seg": "NFO", "tick_size": "0.050000", "freeze_qty": "0"},
+  {"token": "91001", "symbol": "SENSEX26NOV2680000CE", "name": "SENSEX", "expiry": "26NOV2026", "strike": "8000000.000000", "lotsize": "20", "instrumenttype": "OPTIDX", "exch_seg": "BFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "", "symbol": "NIFTY24NOV2625000CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2500000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "37001", "symbol": "FINNIFTY24NOV2626000CE", "name": "FINNIFTY", "expiry": "24NOV2026", "strike": "2600000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35031", "symbol": "NIFTY24NOV2626000CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2600000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35031", "symbol": "NIFTY24NOV2626000CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2600000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35039", "symbol": "NIFTY24NOV2626000CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2600000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35040", "symbol": "NIFTYBAD", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2400000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35041", "symbol": "NIFTY24NOV2627000XX", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2700000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"},
+  {"token": "35042", "symbol": "NIFTY24NOV2628000CE", "name": "NIFTY", "expiry": "24NOV2026", "strike": "2600000.000000", "lotsize": "65", "instrumenttype": "OPTIDX", "exch_seg": "NFO", "tick_size": "5.000000", "freeze_qty": "0"}
+]
