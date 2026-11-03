@@ -65,10 +65,12 @@ def live_env(tmp_path, monkeypatch):
 
 
 class FakeHistorical:
-    def __init__(self, rows=None, error=None, error_if_priority=None):
+    def __init__(self, rows=None, error=None, error_if_priority=None,
+                 priority_fail_times=None):
         self.rows = rows if rows is not None else []
         self.error = error
         self.error_if_priority = error_if_priority
+        self.priority_fail_times = priority_fail_times
         self.calls = []
 
     def get_historical_candles(self, ticker, interval, from_date, to_date,
@@ -78,7 +80,12 @@ class FakeHistorical:
                            "exchange": exchange, "raise_on_error": raise_on_error,
                            "priority": priority})
         if self.error_if_priority is not None and priority:
-            raise self.error_if_priority
+            # None  -> always fail (a slot that never frees)
+            # N > 0 -> fail N times, then succeed (the slot frees on retry)
+            if self.priority_fail_times is None or self.priority_fail_times > 0:
+                if self.priority_fail_times:
+                    self.priority_fail_times -= 1
+                raise self.error_if_priority
         if self.error is not None:
             raise self.error
         return list(self.rows)
@@ -88,8 +95,8 @@ class FakeHistorical:
 def fake_hist(monkeypatch):
     holder = {}
 
-    def install(rows=None, error=None, error_if_priority=None):
-        fake = FakeHistorical(rows, error, error_if_priority)
+    def install(rows=None, error=None, error_if_priority=None, priority_fail_times=None):
+        fake = FakeHistorical(rows, error, error_if_priority, priority_fail_times)
         monkeypatch.setattr(hist, "historical_service", fake)
         holder["fake"] = fake
         return fake
@@ -260,27 +267,33 @@ def test_provider_failure_with_no_history_is_still_a_typed_error(live_env, fake_
 # second contract chart answered 503 "priority slot busy").
 # ===========================================================================
 
-def test_shared_path_is_used_when_no_cooldown(live_env, fake_hist, monkeypatch):
+def test_the_fast_lane_is_always_used(live_env, fake_hist, monkeypatch):
+    """The paced path queues behind the equity backfill (49 s, 504s measured), so a
+    chart never uses it -- the priority fast lane is taken even with no cooldown."""
     monkeypatch.setattr(hist, "rate_limit_backoff_remaining", lambda: 0.0)
     fake = fake_hist(rows=CANDLES)
     out = oc.fetch_option_candles(SYMBOL, "5m", 5)
     assert out["count"] == len(CANDLES)
-    assert [c["priority"] for c in fake.calls] == [False], "no user slot is spent"
-
-
-def test_priority_is_used_only_when_the_shared_cooldown_is_hot(live_env, fake_hist, monkeypatch):
-    monkeypatch.setattr(hist, "rate_limit_backoff_remaining", lambda: 42.0)
-    fake = fake_hist(rows=CANDLES)
-    oc.fetch_option_candles(SYMBOL, "5m", 5)
     assert [c["priority"] for c in fake.calls] == [True]
 
 
-def test_busy_priority_slot_falls_back_to_the_shared_path(live_env, fake_hist, monkeypatch):
-    monkeypatch.setattr(hist, "rate_limit_backoff_remaining", lambda: 42.0)
-    fake = fake_hist(rows=CANDLES,
-                     error_if_priority=hist.HistoricalFetchError(
-                         "Historical API priority slot busy (max 1 user repair per 20s)",
-                         retryable=True))
+def test_a_busy_slot_fails_clearly_when_nothing_can_be_served(live_env, fake_hist, monkeypatch):
+    monkeypatch.setenv("OPTIONS_CANDLE_SLOT_WAIT_SEC", "0")
+    busy = hist.HistoricalFetchError(
+        "Historical API priority slot busy (max 1 user repair per 20s)", retryable=True)
+    fake_hist(error_if_priority=busy)
+    with pytest.raises(oc.OptionCandleProviderError):
+        oc.fetch_option_candles(SYMBOL, "5m", 5)
+
+
+def test_the_slot_busy_case_retries_the_fast_lane(live_env, fake_hist, monkeypatch):
+    """A second chart opened within 20 s must wait for the slot, not drop to a path
+    that cannot answer in time."""
+    monkeypatch.setenv("OPTIONS_CANDLE_SLOT_WAIT_SEC", "3")
+    monkeypatch.setattr(oc.time, "sleep", lambda _s: None)
+    busy = hist.HistoricalFetchError(
+        "Historical API priority slot busy (max 1 user repair per 20s)", retryable=True)
+    fake = fake_hist(rows=CANDLES, error_if_priority=busy, priority_fail_times=1)
     out = oc.fetch_option_candles(SYMBOL, "5m", 5)
-    assert out["count"] == len(CANDLES), "the chart still gets its candles"
-    assert [c["priority"] for c in fake.calls] == [True, False]
+    assert out["count"] == len(CANDLES)
+    assert [c["priority"] for c in fake.calls] == [True, True]

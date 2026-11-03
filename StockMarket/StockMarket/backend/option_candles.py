@@ -277,43 +277,45 @@ def fetch_option_candles(symbol: str,
             priority=use_priority,
         )
 
-    # ROUTING (measured live 2026-11-03, market open):
-    #   * the PRIORITY path is a global "1 user repair per 20 s" slot. Using it
-    #     unconditionally meant that opening a second contract chart -- or a 1D
-    #     chart right after a 5m one -- answered 503 "priority slot busy", even
-    #     though the provider was perfectly willing to serve it.
-    #   * the SHARED path is paced and always available unless the account-wide
-    #     cooldown is hot (that cooldown is what the priority slot exists to
-    #     escape).
-    # So: use the shared path when it is open, take the priority slot only when
-    # the cooldown is hot, and if the slot is taken anyway, retry on the shared
-    # path. The last-known-good fallback below still covers a genuine outage.
-    _cooldown_left = 0.0
-    try:
-        _cooldown_left = hist.rate_limit_backoff_remaining()
-    except Exception:                                  # pragma: no cover - defensive
-        _cooldown_left = 0.0
-
-    try:
+    # ROUTING -- measured live 2026-11-03, twice, in both directions:
+    #   * the SHARED paced path queues behind the equity backfill: the same request
+    #     took 49 s and twice hit the gateway's 60 s limit (504). It is therefore
+    #     NEVER used for a chart open.
+    #   * the PRIORITY path is the fast lane (1-3 s), but it is a GLOBAL
+    #     "1 user repair per 20 s" slot, so a second chart opened within 20 s used
+    #     to fail immediately.
+    # So: always take the fast lane, and when the slot is occupied WAIT for it
+    # (bounded to ~10 s, well inside the gateway's 60 s), rather than dropping to a
+    # path that cannot answer in time. If nothing can be fetched, serve the last
+    # known-good history (flagged stale) instead of an empty chart.
+    _SLOT_BUSY = "priority slot busy"
+    _MAX_WAIT_SEC = float(os.getenv("OPTIONS_CANDLE_SLOT_WAIT_SEC", "10"))
+    _waited = 0.0
+    rows = None
+    last_exc = None
+    while True:
         try:
-            rows = _fetch(_cooldown_left > 0)
-        except hist.HistoricalFetchError as _first:
-            if "priority slot busy" in str(_first).lower():
-                rows = _fetch(False)                   # paced path instead
-            else:
-                raise
-    except hist.HistoricalFetchError as exc:
+            rows = _fetch(True)
+            break
+        except hist.HistoricalFetchError as exc:
+            last_exc = exc
+            if _SLOT_BUSY not in str(exc).lower() or _waited >= _MAX_WAIT_SEC:
+                break
+            time.sleep(1.0)                       # the slot frees within ~20 s
+            _waited += 1.0
+        except Exception as exc:                  # pragma: no cover - defensive
+            raise OptionCandleProviderError("historical fetch failed: %s" % exc) from exc
+
+    if rows is None:
         fallback = _stale_get(cache_key)
         if fallback is not None:
             payload, age = fallback
             logger.warning(
                 "option candles for %s served from the last good fetch (%.0fs old): %s",
-                contract.symbol, age, exc)
+                contract.symbol, age, last_exc)
             return {**payload, "cached": True, "stale": True,
                     "stale_age_sec": round(age, 1)}
-        raise OptionCandleProviderError(str(exc)) from exc
-    except Exception as exc:                       # pragma: no cover - defensive
-        raise OptionCandleProviderError("historical fetch failed: %s" % exc) from exc
+        raise OptionCandleProviderError(str(last_exc))
 
     if not rows:
         # The call SUCCEEDED and the provider genuinely has no rows for this
