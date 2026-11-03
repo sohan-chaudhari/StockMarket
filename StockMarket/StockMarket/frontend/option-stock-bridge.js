@@ -336,22 +336,11 @@
     }, SETTLE_MS);
   });
 
-  // Self-healing: the page must never sit silently empty for a contract. If the
-  // confirm resolved but no bars and no message ever appeared, ask again.
-  var _healTries = 0;
-  var _healTimer = setInterval(function () {
-    if (contract) {
-      var priceEl = document.getElementById('chart-ticker-price');
-      var msgEl = document.getElementById('option-contract-msg');
-      var showing = msgEl && msgEl.style.display !== 'none' && msgEl.textContent;
-      if (!showing && priceEl && (priceEl.textContent || '').trim() === '--') {
-        loadOption(window.activeRange || '5m', contract);
-      } else {
-        clearInterval(_healTimer);
-      }
-    }
-    if (++_healTries > 20) { clearInterval(_healTimer); }
-  }, 1500);
+  // Deliberately NO client-side retry loop: every attempt is a provider call, and
+  // the historical quota is shared with the equity backfill. A retry storm made the
+  // throttling worse (measured: 7 calls in 18 s, all 503). One request per open; if
+  // it fails the message says so, and the backend caches a success for 30 s so a
+  // reload is instant.
 
   // Diagnostics / testability (read-only surface).
   window.__optionBridge = {
