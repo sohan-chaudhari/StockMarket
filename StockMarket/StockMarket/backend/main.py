@@ -12166,6 +12166,17 @@ async def startup():
             )
             # Step 1: fast — delete phantom 15:30 candles (idempotent)
             await asyncio.to_thread(cleanup_phantom_slot_candles)
+            # Steps 2 and 3 are HISTORICAL PREFILLS: thousands of provider calls.
+            # The historical quota is account-wide, so running them while the market
+            # is open starves every chart a user opens (measured 2026-11-03: a
+            # restart at 12:00 started a 3,481-ticker prefill and contract charts
+            # began answering 503). They are repairs, so they wait for the close --
+            # the nightly scheduler already runs them there.
+            if is_market_open_now():
+                print("[IntradayPrefill] Market open: deferring startup recovery "
+                      "(historical backfill + catchup) until after the close so "
+                      "user charts own the provider quota.")
+                return
             # Step 2: heavy — fill the Jul-Aug ingestion gap (skips if already done)
             if await asyncio.to_thread(needs_historical_backfill):
                 await asyncio.to_thread(run_historical_backfill)
