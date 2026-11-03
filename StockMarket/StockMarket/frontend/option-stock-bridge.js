@@ -96,7 +96,12 @@
       'body.option-contract-mode #tradePanelOverlay,',
       'body.option-contract-mode #openPositionsPanel,',
       'body.option-contract-mode #ticker-news-container,',
-      'body.option-contract-mode [onclick*="toggleTradeModal"]',
+      'body.option-contract-mode [onclick*="toggleTradeModal"],',
+      // The equity controller paints 'No chart data for <ticker>' whenever its own
+      // request comes back empty -- which it always does for a contract. That
+      // overlay landed on top of the ticker/price header, so two lines printed over
+      // each other (measured 2026-11-03). The option chart is the real source.
+      'body.option-contract-mode #error-msg',
       '{ display: none !important; }',
       '#option-contract-strip { display:flex; gap:10px; align-items:center; flex-wrap:wrap;',
       '  margin:8px 0 0; padding:8px 12px; border:1px solid #2a2e39; border-radius:10px;',
@@ -258,6 +263,13 @@
           return;
         }
         try { if (window.bigChart) { window.bigChart.timeScale().fitContent(); } } catch (e) {}
+
+        // Belt and braces: if the equity path painted its empty-state anyway,
+        // remove it now that real candles are on screen.
+        try {
+          var errEl = document.getElementById('error-msg');
+          if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+        } catch (e) {}
 
         // Header price = the latest candle's close (real historical data, not a
         // fabricated live tick). The 1D change is left blank: there is no previous
