@@ -31,6 +31,11 @@
 
   var contract = null;
   var mounted = false;
+  // Last series actually painted. A failed refresh must NEVER paint an error
+  // banner over candles the visitor can already see (measured live 2026-11-03:
+  // the second of two requests answered 503 and the banner covered a good chart).
+  var lastBars = null;
+  var lastMapped = null;
   var originalLoadData = null;
   var renderSeq = 0;
 
@@ -189,6 +194,24 @@
     el.style.display = 'block';
   }
 
+  // Report a problem ONLY when there is nothing on screen; otherwise keep the
+  // candles and leave a quiet note on the provider badge.
+  function reportProblem(text) {
+    if (lastBars && lastBars.length) {
+      try {
+        var badge = document.getElementById('ocs-provider');
+        if (badge) {
+          badge.className = 'ocs-badge unverified';
+          badge.textContent = 'live \u00b7 refresh failed';
+          badge.title = String(text);
+        }
+      } catch (e) {}
+      try { console.warn('[option chart] refresh failed, keeping the candles shown:', text); } catch (e) {}
+      return;
+    }
+    showMessage(text);
+  }
+
   function clearMessage() {
     var el = document.getElementById('option-contract-msg');
     if (el) { el.style.display = 'none'; }
@@ -243,10 +266,10 @@
         return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
       })
       .then(function (res) {
-        if (!res.ok) { showMessage(describeError(res.status, res.body)); return; }
+        if (!res.ok) { reportProblem(describeError(res.status, res.body)); return; }
         var d = res.body || {};
         if (d.supported === false) {
-          showMessage('No history available for this contract (' + (d.reason || 'unsupported') + ').');
+          reportProblem('No history available for this contract (' + (d.reason || 'unsupported') + ').');
           return;
         }
         var bars = (d.candles || []).map(function (k) {
@@ -256,7 +279,7 @@
                    close: k.close, volume: k.volume || 0 };
         }).filter(Boolean);
 
-        if (!bars.length) { showMessage('No usable candles in the response.'); return; }
+        if (!bars.length) { reportProblem('No usable candles in the response.'); return; }
 
         // Reuse the page's own renderer: identical axis, volume, drawings, zoom.
         if (typeof window._renderChartData === 'function') {
@@ -265,6 +288,8 @@
           showMessage('The chart renderer is unavailable on this page.');
           return;
         }
+        lastBars = bars;
+        lastMapped = mapped;
         try { if (window.bigChart) { window.bigChart.timeScale().fitContent(); } } catch (e) {}
 
         // Belt and braces: if the equity path painted its empty-state anyway,
@@ -283,7 +308,7 @@
         var nameEl = document.getElementById('chart-ticker-name') || document.getElementById('header-ticker');
         if (nameEl) { nameEl.textContent = c.symbol || ticker; }
       })
-      .catch(function (e) { showMessage('Could not load candles: ' + (e && e.message ? e.message : e)); });
+      .catch(function (e) { reportProblem('Could not load candles: ' + (e && e.message ? e.message : e)); });
   }
 
   function install() {
@@ -344,9 +369,18 @@
       showMessage('Could not request candles: ' + (e && e.message ? e.message : e));
       return;
     }
+    // The equity controller can paint its empty state over our series a moment after
+    // we drew it. Re-apply the series we ALREADY have instead of asking the provider
+    // a second time -- that duplicate request is what produced a 503 and an error
+    // banner on top of a correct chart (measured live 2026-11-03).
     setTimeout(function () {
-      if (seq === renderSeq && window.__optionPending) {
-        loadOption(window.activeRange || range, c);
+      if (seq === renderSeq && lastBars && lastBars.length) {
+        try {
+          if (typeof window._renderChartData === 'function') {
+            window._renderChartData(lastBars, lastMapped || mapped);
+          }
+          if (window.bigChart) { window.bigChart.timeScale().fitContent(); }
+        } catch (e) {}
       }
     }, SETTLE_MS);
   });
