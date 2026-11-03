@@ -71,7 +71,11 @@
           { status: 200, headers: { 'Content-Type': 'application/json' } }));
       }
     } catch (e) { /* fall through to the real fetch */ }
-    return _origFetch.apply(this, arguments);
+    // NOTE: fetch must be invoked with the window as `this`; calling it
+    // with an undefined receiver throws "Illegal invocation" and would break
+    // EVERY request on the page (caught by the bridge's own catch, so it failed
+    // silently -- measured 2026-11-03).
+    return _origFetch.call(window, input, init);
   };
 
   window.__optionPending = ticker;
