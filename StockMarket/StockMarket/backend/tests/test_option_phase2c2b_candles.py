@@ -17,6 +17,15 @@ import option_chain_service as svc
 import option_instruments as oi
 from routers import option_chain_router as router
 
+
+@pytest.fixture(autouse=True)
+def _clear_candle_cache():
+    """option_candles keeps a short 30 s cache of successful histories (a real
+    quota saving in production). Tests must not inherit each other's payloads."""
+    oc._CANDLE_CACHE.clear()
+    yield
+    oc._CANDLE_CACHE.clear()
+
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AS_OF = date(2026, 11, 1)
 SYMBOL = "NIFTY29DEC2624000CE"
@@ -201,3 +210,19 @@ def test_live_verified_fixture_is_labelled_live(live_env, fake_hist):
     out = oc.fetch_option_candles(SYMBOL, "5m", 5)
     assert out["mode"] == "live"
     assert out["exchange"] == "NFO"
+
+def test_repeat_request_is_served_from_cache(live_env, fake_hist):
+    fake_hist(rows=CANDLES)
+    first = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    second = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert first["count"] == second["count"] == len(CANDLES)
+    assert first["cached"] is False
+    assert second["cached"] is True, "a repeat inside the TTL must not call the provider"
+
+
+def test_empty_result_is_never_cached(live_env, fake_hist):
+    fake_hist(rows=[])
+    oc.fetch_option_candles(SYMBOL, "5m", 5)
+    fake_hist(rows=CANDLES)
+    out = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert out["count"] == len(CANDLES), "an empty body must not poison the cache"
