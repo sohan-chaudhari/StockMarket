@@ -12166,16 +12166,19 @@ async def startup():
             )
             # Step 1: fast — delete phantom 15:30 candles (idempotent)
             await asyncio.to_thread(cleanup_phantom_slot_candles)
-            # Steps 2 and 3 are HISTORICAL PREFILLS: thousands of provider calls.
-            # The historical quota is account-wide, so running them while the market
-            # is open starves every chart a user opens (measured 2026-11-03: a
-            # restart at 12:00 started a 3,481-ticker prefill and contract charts
-            # began answering 503). They are repairs, so they wait for the close --
-            # the nightly scheduler already runs them there.
-            if is_market_open_now():
-                print("[IntradayPrefill] Market open: deferring startup recovery "
-                      "(historical backfill + catchup) until after the close so "
-                      "user charts own the provider quota.")
+            # Steps 2 and 3 are HISTORICAL PREFILLS: thousands of provider calls and
+            # heavy DB writes. On this 1 vCPU box they starve user-facing queries --
+            # measured 2026-11-03: a deploy-restart at 19:33 started a 3,481-ticker
+            # catchup and /api/screener answered 504 for minutes, while the app was
+            # actually serving that same request in 0.1 s. They are repairs, so they
+            # run only in the night window (23:00-06:00 IST); the nightly scheduler
+            # covers the day.
+            _now_ist = database.get_ist_now()
+            _night = (_now_ist.hour >= 23 or _now_ist.hour < 6)
+            if is_market_open_now() or not _night:
+                print("[IntradayPrefill] deferring startup recovery (historical "
+                      "backfill + catchup): market open, or outside the night window "
+                      "23:00-06:00 IST, so user requests own the box.")
                 return
             # Step 2: heavy — fill the Jul-Aug ingestion gap (skips if already done)
             if await asyncio.to_thread(needs_historical_backfill):
