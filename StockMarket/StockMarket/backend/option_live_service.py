@@ -395,6 +395,42 @@ def inflight_info() -> Dict[str, int]:
 # Live chain
 # ---------------------------------------------------------------------------
 
+# --- provider quota pacing (measured constraint) ---------------------------
+# The provider documents the batch-quote endpoint at ONE request per second
+# (screenshot evidence + our own measurements). A 41-strike window needs two
+# 50-token batches, which would otherwise fire back-to-back and draw 429s.
+QUOTE_MIN_INTERVAL_ENV = "OPTIONS_QUOTE_MIN_INTERVAL_SEC"
+DEFAULT_QUOTE_MIN_INTERVAL_SEC = 1.0
+_QUOTE_GATE_LOCK = threading.Lock()
+_QUOTE_NEXT_ALLOWED = 0.0
+
+
+def quote_min_interval() -> float:
+    raw = os.getenv(QUOTE_MIN_INTERVAL_ENV, str(DEFAULT_QUOTE_MIN_INTERVAL_SEC))
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_QUOTE_MIN_INTERVAL_SEC
+    return 0.0 if value <= 0 else min(value, 5.0)
+
+
+def _pace_quote_call() -> None:
+    """Space batch-quote calls by at least the documented interval.
+
+    A plain monotonic gate (no thread, no timer). Concurrent chains serialise on
+    the same gate, which is correct: the quota is account-wide.
+    """
+    global _QUOTE_NEXT_ALLOWED
+    interval = quote_min_interval()
+    if interval <= 0:
+        return
+    with _QUOTE_GATE_LOCK:
+        wait = _QUOTE_NEXT_ALLOWED - time.time()
+        if wait > 0:
+            time.sleep(min(wait, interval))
+        _QUOTE_NEXT_ALLOWED = time.time() + interval
+
+
 def _spot_price(underlying: str) -> Optional[float]:
     """Live spot for the underlying, from the ticks the platform already holds.
 
@@ -531,6 +567,7 @@ def live_chain(underlying: str,
         greeks = prov.fetch_option_greek(sess, und, exp, timeout=timeout, http_post=http_post)
         quote_rows = []
         for batch in batches:                       # same batches the budget was sized from
+            _pace_quote_call()                      # provider: 1 request/second
             quote_rows.extend(prov.fetch_quote_full(sess, batch, prov.EXCH_SEG,
                                                     timeout=timeout, http_post=http_post))
 
@@ -721,4 +758,5 @@ __all__ = [
     "live_cache_info", "cached_live", "session_from_service", "live_chain",
     "provider_status", "reset_snapshots", "reset_inflight", "inflight_info",
     "plan_wait_budget", "probe_option_greek", "probe_option_quote",
+    "quote_min_interval",
 ]

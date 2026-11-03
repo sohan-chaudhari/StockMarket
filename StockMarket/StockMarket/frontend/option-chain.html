@@ -260,8 +260,9 @@
           if (!side) { return '<td class="' + cls + '"><span class="na">—</span></td>'; }
           var label = fmt(side.ltp);
           if (!side.symbol) { return '<td class="' + cls + '">' + label + '</td>'; }
-          var href = 'stock.html?ticker=' + encodeURIComponent(side.symbol) +
-                     '&interval=' + encodeURIComponent(state.interval);
+          // A contract cell opens the SAME overview page a normal ticker opens
+      // (Phase 2C.2G, per user request); the chart is one click further in.
+      var href = 'overview.html?ticker=' + encodeURIComponent(side.symbol);
           return '<td class="' + cls + '"><a class="oc-link" title="Open ' + side.symbol +
                  ' chart" href="' + href + '">' + label + '</a></td>';
         }
