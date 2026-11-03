@@ -240,10 +240,12 @@
       .catch(function (e) { setState('Could not load expiries (' + e.message + ').'); });
   }
 
-  function loadChain() {
+  function loadChain(silent) {
     var expiry = el('expirySelect').value;
     if (!expiry) { return; }
-    setState('Loading chain…');
+    // A background refresh must NOT blank the table: keep showing the last
+    // prices and swap them in place, so the numbers move instead of reloading.
+    if (!silent) { setState('Loading chain…'); }
     fetch('/api/options/chain?underlying=' + encodeURIComponent(state.underlying) +
           '&expiry=' + encodeURIComponent(expiry),
           { credentials: 'same-origin' })
@@ -300,7 +302,10 @@
         }
         el('meta').textContent = meta.join(' · ');
       })
-      .catch(function (e) { setState('Chain unavailable: ' + e.message); });
+      .catch(function (e) {
+        if (silent) { el('meta').textContent = 'refresh failed: ' + e.message + ' — showing the last prices'; return; }
+        setState('Chain unavailable: ' + e.message);
+      });
   }
 
   window.selectUnderlying = selectUnderlying;
@@ -315,12 +320,12 @@
     _ocTimer = setInterval(function () {
       if (document.hidden) { return; }
       if (el('state').style.display !== 'none') { return; }   // still loading/error
-      loadChain();
+      loadChain(true);
     }, OC_REFRESH_MS);
   }
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && state.enabled && el('state').style.display === 'none') {
-      loadChain();
+      loadChain(true);
     }
   });
 

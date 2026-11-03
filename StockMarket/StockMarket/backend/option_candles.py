@@ -148,6 +148,11 @@ def fetch_option_candles(symbol: str,
             datetime.combine(to_date, datetime.max.time()),
             exchange=contract.exch_seg,
             raise_on_error=True,
+            # A user just opened this contract's chart: take the dedicated
+            # priority slot (1 per 20 s) instead of being refused by the shared
+            # EQUITY backfill cooldown, which otherwise blocks option history for
+            # 90 s at a time during market hours (measured 2026-11-03).
+            priority=True,
         )
     except hist.HistoricalFetchError as exc:
         raise OptionCandleProviderError(str(exc)) from exc

@@ -52,6 +52,28 @@
     })
     .catch(function () { return null; });
 
+
+  // The equity chart controller starts loading SYNCHRONOUSLY while dashboard.js
+  // is parsed -- i.e. before this file runs -- and then retries. Those requests
+  // go to /api/stock-data/* with a derivative ticker, which the backend must not
+  // serve, so they abort and paint "Failed to fetch" over the chart. Answer them
+  // locally with an empty series so the equity loader settles quietly; the option
+  // chart below is the real source.
+  var _origFetch = window.fetch;
+  var _enc = encodeURIComponent(ticker);
+  window.fetch = function (input, init) {
+    try {
+      var url = (typeof input === 'string') ? input : (input && input.url) || '';
+      if (url.indexOf('/api/stock-data/') !== -1 &&
+          (url.indexOf(ticker) !== -1 || url.indexOf(_enc) !== -1)) {
+        return Promise.resolve(new Response(
+          JSON.stringify({ data: [], backfill_status: null, option_contract: true }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+    } catch (e) { /* fall through to the real fetch */ }
+    return _origFetch.apply(this, arguments);
+  };
+
   window.__optionPending = ticker;
 
   function css() {
