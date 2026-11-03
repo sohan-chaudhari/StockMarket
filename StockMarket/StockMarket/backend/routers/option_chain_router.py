@@ -217,6 +217,7 @@ def _require_probe_token(request: Request) -> None:
 def probe_provider(
     request: Request,
     underlying: str = Query("NIFTY", max_length=32),
+    kind: str = Query("greek", max_length=8),
     timeout: float = Query(10.0, ge=1.0, le=30.0),
 ):
     """One real `optionGreek` call using the EXISTING session (no login).
@@ -227,6 +228,8 @@ def probe_provider(
     _require_probe_token(request)
 
     try:
+        if (kind or "greek").strip().lower() == "quote":
+            return live_svc.probe_option_quote(underlying, timeout=timeout)
         return live_svc.probe_option_greek(underlying, timeout=timeout)
     except prov.OptionProviderError as exc:
         raise HTTPException(

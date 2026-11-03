@@ -608,6 +608,61 @@ def probe_option_greek(underlying: str = "NIFTY", *,
     }
 
 
+def probe_option_quote(underlying: str = "NIFTY", *,
+                       sample_tokens: int = 5,
+                       timeout: Optional[float] = None,
+                       http_post=None) -> dict:
+    """ONE FULL-quote call for a few ATM contracts, to verify the quote path.
+
+    Same rules as ``probe_option_greek``: existing session only (never logs in),
+    one provider request, no credential in the response.
+    """
+    und = svc._validate_underlying(underlying)
+    master = svc._master(require_fresh=False)
+    as_of = svc.now_ist_date()
+    live_expiries = master.expiries(und, as_of=as_of, include_expired=False)
+    if not live_expiries:
+        raise svc.OptionContractNotFound("%s has no live expiry in the master" % und)
+    exp = live_expiries[0]
+    ladder = master.strikes(und, exp)
+    if not ladder:
+        raise svc.OptionContractNotFound("%s %s has no strikes" % (und, exp.isoformat()))
+
+    mid = len(ladder) // 2
+    tokens = []
+    for strike in ladder[max(0, mid - 2): mid + 3]:
+        for option_type in ("CE", "PE"):
+            contract = master.contract(und, exp, strike, option_type)
+            if contract is not None:
+                tokens.append(str(contract.token))
+    tokens = tokens[:max(1, int(sample_tokens))]
+
+    session = session_from_service()
+    started = time.time()
+    rows = prov.fetch_quote_full(session, tokens, prov.EXCH_SEG,
+                                 timeout=timeout, http_post=http_post)
+    latency_ms = round((time.time() - started) * 1000.0, 1)
+
+    watched = ("ltp", "oi", "oi_change_percent", "volume", "bid", "ask")
+    fields = {}
+    for name in watched:
+        values = [r.get(name) for r in rows if r.get(name) is not None]
+        fields[name] = {"present": len(values), "of": len(rows),
+                        "type": type(values[0]).__name__ if values else None}
+
+    return {
+        "underlying": und,
+        "expiry": exp.isoformat(),
+        "tokens_requested": len(tokens),
+        "row_count": len(rows),
+        "latency_ms": latency_ms,
+        "fields": fields,
+        "all_fields_present": all(f["present"] > 0 for f in fields.values()),
+        "sample": rows[:3],
+        "endpoint": prov.QUOTE_PATH,
+    }
+
+
 def provider_status() -> dict:
     """Self-describing provider state for ``/api/options/status``."""
     return {
@@ -631,5 +686,5 @@ __all__ = [
     "live_cache_ttl", "live_verified", "provider_state", "reset_live_cache",
     "live_cache_info", "cached_live", "session_from_service", "live_chain",
     "provider_status", "reset_snapshots", "reset_inflight", "inflight_info",
-    "plan_wait_budget", "probe_option_greek",
+    "plan_wait_budget", "probe_option_greek", "probe_option_quote",
 ]
