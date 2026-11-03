@@ -20,11 +20,51 @@ inventing one would be worse than saying so.
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from datetime import date, datetime, timedelta
 from typing import Dict, Optional
 
 import option_chain_service as svc
 import option_instruments as oi
+
+
+#: A short in-process cache of SUCCESSFUL contract histories. The provider's
+#: historical quota is the scarce resource on this box (the equity backfill shares
+#: it), and a chart is re-requested on every open / self-heal retry, so caching the
+#: answer for a few seconds removes almost all of that traffic. Only fully parsed
+#: payloads with at least one candle are ever stored: an error or an empty body is
+#: never cached, so a transient failure can always self-correct on the next call.
+_CANDLE_CACHE = {}
+_CANDLE_CACHE_LOCK = threading.Lock()
+_CANDLE_TTL_SEC = 30
+
+
+def _cache_key(symbol, interval, days, as_of):
+    return (str(symbol).upper(), str(interval).lower(), int(days),
+            as_of.isoformat() if as_of else "")
+
+
+def _cache_get(key):
+    now = time.time()
+    with _CANDLE_CACHE_LOCK:
+        entry = _CANDLE_CACHE.get(key)
+        if not entry:
+            return None
+        expires_at, payload = entry
+        if expires_at <= now:
+            _CANDLE_CACHE.pop(key, None)
+            return None
+        return payload
+
+
+def _cache_put(key, payload):
+    with _CANDLE_CACHE_LOCK:
+        _CANDLE_CACHE[key] = (time.time() + _CANDLE_TTL_SEC, payload)
+        if len(_CANDLE_CACHE) > 128:                  # bounded, never grows forever
+            for stale in sorted(_CANDLE_CACHE, key=lambda k: _CANDLE_CACHE[k][0])[:32]:
+                _CANDLE_CACHE.pop(stale, None)
+
 
 logger = logging.getLogger(__name__)
 

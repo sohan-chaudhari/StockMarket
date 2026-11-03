@@ -52,7 +52,9 @@
   }
 
   function poll() {
-    fetch('/api/options/contract-quote?symbol=' + encodeURIComponent(ticker),
+    // Cache-buster: a live premium must never come from a cached response.
+    fetch('/api/options/contract-quote?symbol=' + encodeURIComponent(ticker) +
+          '&_t=' + Date.now(),
           { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (q) { if (q && q.ltp !== undefined) { paint(q); } })

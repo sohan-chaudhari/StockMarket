@@ -224,8 +224,12 @@
     var days = (mapped === '1D') ? 90 : 5;
     clearMessage();
 
+    // The gateway micro-caches /api/ and can serve a STALE body (measured:
+    // x-cache-status STALE with count=0 after the backend was fixed), so live
+    // option history needs a unique query parameter.
     return fetch('/api/options/candles?symbol=' + encodeURIComponent(c.symbol || ticker) +
-                 '&interval=' + encodeURIComponent(mapped) + '&days=' + days,
+                 '&interval=' + encodeURIComponent(mapped) + '&days=' + days +
+                 '&_t=' + Date.now(),
                  { credentials: 'same-origin' })
       .then(function (r) {
         return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
