@@ -63,10 +63,12 @@
         { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (c) {
-      if (!c || !c.token) { return; }
-      contract = c;
+      // The endpoint nests the contract: { contract: { token, symbol, ... } }.
+      var cc = (c && c.contract) ? c.contract : c;
+      if (!cc || !cc.token) { return; }
+      contract = cc;
       var title = document.querySelector('.overview-title, h1');
-      if (title && c.symbol) { title.textContent = c.symbol; }
+      if (title && contract.symbol) { title.textContent = contract.symbol; }
       poll();
       setInterval(function () { if (!document.hidden) { poll(); } }, REFRESH_MS);
     })

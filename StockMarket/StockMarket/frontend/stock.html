@@ -2,6 +2,33 @@
 <html lang="en">
 
 <head>
+<script>
+/* Contract guard -- MUST run before dashboard.js, which begins loading the equity
+   candle endpoints SYNCHRONOUSLY while it is parsed. For a contract-shaped ticker
+   those requests can never be served; answering them locally with an empty series
+   lets the equity loader settle quietly instead of aborting and painting
+   "Failed to fetch" over the option chart. */
+(function () {
+  var p = new URLSearchParams(window.location.search);
+  var t = (p.get('ticker') || '').trim().toUpperCase();
+  if (!t || !/^[A-Z0-9&._-]+\d{2}[A-Z]{3}\d{2}\d+(CE|PE)$/.test(t)) { return; }
+  var orig = window.fetch, enc = encodeURIComponent(t);
+  window.__optionGuardInstalled = true;
+  window.fetch = function (input, init) {
+    try {
+      var url = (typeof input === 'string') ? input : (input && input.url) || '';
+      if (url.indexOf('/api/stock-data/') !== -1 &&
+          (url.indexOf(t) !== -1 || url.indexOf(enc) !== -1)) {
+        return Promise.resolve(new Response(
+          JSON.stringify({ data: [], backfill_status: null, option_contract: true }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+    } catch (e) { /* fall through to the real fetch */ }
+    return orig.call(window, input, init);
+  };
+})();
+</script>
+
   <style>
     html, body {
       background-color: #0A0A0B !important;
@@ -957,7 +984,7 @@
   <script src="drawing-props-wire.js?v=24"></script>
 <!-- Phase 2C.2B: opens an option CONTRACT in this same chart page. No-op unless
      the URL ticker is a contract confirmed by /api/options/contract. -->
-<script src="option-stock-bridge.js?v=6"></script>
+<script src="option-stock-bridge.js?v=7"></script>
 </body>
 </html>
 

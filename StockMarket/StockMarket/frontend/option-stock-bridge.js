@@ -47,8 +47,12 @@
                              { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (c) {
-      if (!c || !c.token || String(c.exch_seg || '').toUpperCase() !== 'NFO') { return null; }
-      return c;
+      // /api/options/contract answers { as_of, contract: {...} } -- the contract
+      // itself is NESTED; reading a top-level token made this bail silently for
+      // every contract (measured 2026-11-03).
+      var cc = (c && c.contract) ? c.contract : c;
+      if (!cc || !cc.token || String(cc.exch_seg || '').toUpperCase() !== 'NFO') { return null; }
+      return cc;
     })
     .catch(function () { return null; });
 
