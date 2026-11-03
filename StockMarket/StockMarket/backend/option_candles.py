@@ -61,6 +61,12 @@ _LAST_GOOD_DISK_TTL_SEC = 86400
 _EXECUTOR = None
 _EXECUTOR_LOCK = threading.Lock()
 _INFLIGHT_REFRESH = set()
+#: cache_key -> running provider future. A retry for the same contract must JOIN
+#: the call already in flight instead of queueing another one behind the broker's
+#: 1-per-20s slot (measured: rapid opens made every retry start a fresh call and
+#: all of them timed out).
+_INFLIGHT_FUTURES = {}
+_FUTURES_LOCK = threading.Lock()
 
 
 def _executor():
@@ -71,6 +77,17 @@ def _executor():
             _EXECUTOR = concurrent.futures.ThreadPoolExecutor(
                 max_workers=2, thread_name_prefix="opt-candles")
         return _EXECUTOR
+
+
+def _shared_future(key, factory):
+    """One provider call per cache key, shared by every caller that wants it."""
+    with _FUTURES_LOCK:
+        future = _INFLIGHT_FUTURES.get(key)
+        if future is None or future.done():
+            future = _executor().submit(factory)
+            _INFLIGHT_FUTURES[key] = future
+            future.add_done_callback(lambda _f: _INFLIGHT_FUTURES.pop(key, None))
+        return future
 
 
 def _refresh_in_background(key, symbol, fn) -> None:
@@ -442,8 +459,8 @@ def fetch_option_candles(symbol: str,
     # provider. Bound it well inside the gateway's 60 s so the browser gets an
     # answer it can show instead of a 504 -- the worker keeps running and stores
     # the result, so the next attempt is instant.
-    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "20"))
-    future = _executor().submit(_provider_payload)
+    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "30"))
+    future = _shared_future(cache_key, _provider_payload)
     try:
         payload = future.result(timeout=wait_sec)
     except concurrent.futures.TimeoutError:

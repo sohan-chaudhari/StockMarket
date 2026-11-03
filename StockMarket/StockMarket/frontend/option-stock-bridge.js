@@ -205,14 +205,19 @@
     } catch (e) {}
   }
 
-  // A cold contract can take a while on the provider. The chart used to sit
-  // blank with no explanation; one quiet retry (the server caches the fetch that
-  // is still running, so the retry is usually instant) fixes the common case.
-  function maybeRetry(range, c, isRetry) {
-    if (isRetry || (lastBars && lastBars.length)) { return; }
+  // A cold contract queues behind the broker's 1-per-20s history slot. The chart
+  // used to sit blank with no explanation. Two quiet retries (5s, then 20s) cover
+  // that: the server now SHARES the in-flight provider call, so a retry joins the
+  // running fetch instead of queueing another one -- it lands as soon as the
+  // history arrives.
+  var RETRY_DELAYS = [5000, 20000];
+  function maybeRetry(range, c, attempt) {
+    if (lastBars && lastBars.length) { return; }
+    attempt = attempt || 0;
+    if (attempt >= RETRY_DELAYS.length) { return; }
     setTimeout(function () {
-      if (!lastBars || !lastBars.length) { loadOption(range, c, true); }
-    }, 5000);
+      if (!lastBars || !lastBars.length) { loadOption(range, c, attempt + 1); }
+    }, RETRY_DELAYS[attempt]);
   }
 
   function reportProblem(text) {
@@ -269,7 +274,7 @@
     return isNaN(ms) ? null : Math.floor(ms / 1000);
   }
 
-  function loadOption(range, c, isRetry) {
+  function loadOption(range, c, attempt) {
     var mapped = RANGE_TO_INTERVAL[range] || '5m';
     var days = (mapped === '1D') ? 90 : 5;
     clearMessage();
@@ -286,7 +291,7 @@
         return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
       })
       .then(function (res) {
-        if (!res.ok) { reportProblem(describeError(res.status, res.body)); maybeRetry(range, c, isRetry); return; }
+        if (!res.ok) { reportProblem(describeError(res.status, res.body)); maybeRetry(range, c, attempt); return; }
         var d = res.body || {};
         if (d.supported === false) {
           reportProblem('No history available for this contract (' + (d.reason || 'unsupported') + ').');
@@ -299,7 +304,7 @@
                    close: k.close, volume: k.volume || 0 };
         }).filter(Boolean);
 
-        if (!bars.length) { reportProblem('No usable candles in the response.'); maybeRetry(range, c, isRetry); return; }
+        if (!bars.length) { reportProblem('No usable candles in the response.'); maybeRetry(range, c, attempt); return; }
 
         // Reuse the page's own renderer: identical axis, volume, drawings, zoom.
         if (typeof window._renderChartData === 'function') {
@@ -331,7 +336,7 @@
       })
       .catch(function (e) {
         reportProblem('Could not load candles: ' + (e && e.message ? e.message : e));
-        maybeRetry(range, c, isRetry);
+        maybeRetry(range, c, attempt);
       });
   }
 
