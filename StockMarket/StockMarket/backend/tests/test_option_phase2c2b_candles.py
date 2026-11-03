@@ -17,17 +17,6 @@ import option_chain_service as svc
 import option_instruments as oi
 from routers import option_chain_router as router
 
-
-@pytest.fixture(autouse=True)
-def _clear_candle_cache():
-    """option_candles keeps a fresh 30 s cache plus a longer last-known-good copy
-    (a real quota saving in production). Tests must not inherit each other's data."""
-    oc._CANDLE_CACHE.clear()
-    oc._LAST_GOOD.clear()
-    yield
-    oc._CANDLE_CACHE.clear()
-    oc._LAST_GOOD.clear()
-
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AS_OF = date(2026, 11, 1)
 SYMBOL = "NIFTY29DEC2624000CE"
@@ -45,6 +34,19 @@ def _master_rows():
                          "instrumenttype": "OPTIDX", "exch_seg": "NFO",
                          "tick_size": "0.050000", "freeze_qty": "0"})
     return rows
+
+
+@pytest.fixture(autouse=True)
+def _clear_candle_cache(tmp_path, monkeypatch):
+    """option_candles keeps a fresh 30 s cache, a longer last-known-good copy and an
+    on-disk copy of that (a real quota saving in production). Tests must not inherit
+    each other's data, so every layer is isolated per test."""
+    monkeypatch.setattr(oc, "_LAST_GOOD_DIR", str(tmp_path / "option_candles"), raising=False)
+    oc._CANDLE_CACHE.clear()
+    oc._LAST_GOOD.clear()
+    yield
+    oc._CANDLE_CACHE.clear()
+    oc._LAST_GOOD.clear()
 
 
 @pytest.fixture()

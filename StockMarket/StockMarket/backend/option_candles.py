@@ -19,7 +19,9 @@ inventing one would be worse than saying so.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -46,6 +48,14 @@ _CANDLE_TTL_SEC = 30
 _LAST_GOOD = {}
 _LAST_GOOD_TTL_SEC = 900
 
+#: The last known-good payload is also written to disk. This box restarts the
+#: service regularly (every deploy, and it is a 1 GB instance that has been
+#: OOM-restarted before), and an in-memory-only copy meant that a restart during a
+#: provider throttle left a contract chart blank until the broker allowed a call
+#: again. Disk copies are keyed per contract/window and bounded by the same age.
+_LAST_GOOD_DIR = os.getenv("OPTIONS_CANDLE_CACHE_DIR", "/tmp/leverage_option_candles")
+_LAST_GOOD_DISK_TTL_SEC = 86400
+
 
 def _cache_key(symbol, interval, days, as_of):
     return (str(symbol).upper(), str(interval).lower(), int(days),
@@ -56,14 +66,20 @@ def _stale_get(key):
     """Last known-good payload, or None when there is none / it is too old."""
     with _CANDLE_CACHE_LOCK:
         entry = _LAST_GOOD.get(key)
-        if not entry:
-            return None
-        stored_at, payload = entry
-        age = time.time() - stored_at
-        if age > _LAST_GOOD_TTL_SEC:
+        if entry:
+            stored_at, payload = entry
+            age = time.time() - stored_at
+            if age <= _LAST_GOOD_TTL_SEC:
+                return payload, age
             _LAST_GOOD.pop(key, None)
-            return None
+    # Memory empty (e.g. the service restarted mid-throttle): use the disk copy.
+    disk = _disk_load(key)
+    if disk is not None:
+        payload, age = disk
+        with _CANDLE_CACHE_LOCK:
+            _LAST_GOOD[key] = (time.time() - age, payload)
         return payload, age
+    return None
 
 
 def _cache_get(key):
@@ -79,6 +95,39 @@ def _cache_get(key):
         return payload
 
 
+def _disk_path(key):
+    symbol, interval, days, as_of = key
+    safe = "".join(ch if (ch.isalnum() or ch in "-_") else "_" for ch in symbol)
+    return os.path.join(_LAST_GOOD_DIR, "%s_%s_%s_%s.json" % (safe, interval, days, as_of or "na"))
+
+
+def _disk_save(key, payload, stored_at):
+    try:
+        os.makedirs(_LAST_GOOD_DIR, exist_ok=True)
+        tmp = _disk_path(key) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump({"stored_at": stored_at, "payload": payload}, handle)
+        os.replace(tmp, _disk_path(key))
+    except Exception as exc:                       # never break a request for a cache
+        logger.debug("option candle disk cache write failed: %s", exc)
+
+
+def _disk_load(key):
+    try:
+        with open(_disk_path(key), encoding="utf-8") as handle:
+            blob = json.load(handle)
+        stored_at = float(blob.get("stored_at") or 0)
+        age = time.time() - stored_at
+        if age > _LAST_GOOD_DISK_TTL_SEC:
+            return None
+        payload = blob.get("payload")
+        if isinstance(payload, dict) and payload.get("candles"):
+            return payload, age
+    except Exception:
+        return None
+    return None
+
+
 def _cache_put(key, payload):
     now = time.time()
     with _CANDLE_CACHE_LOCK:
@@ -90,6 +139,7 @@ def _cache_put(key, payload):
         if len(_CANDLE_CACHE) > 128:                  # bounded, never grows forever
             for stale in sorted(_CANDLE_CACHE, key=lambda k: _CANDLE_CACHE[k][0])[:32]:
                 _CANDLE_CACHE.pop(stale, None)
+    _disk_save(key, payload, now)
 
 
 logger = logging.getLogger(__name__)
