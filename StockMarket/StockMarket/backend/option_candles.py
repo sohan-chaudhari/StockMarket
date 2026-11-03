@@ -97,6 +97,38 @@ def _refresh_in_background(key, symbol, fn) -> None:
                      name="opt-candles-refresh").start()
 
 
+def _merge_forming(payload: dict, contract, interval: str) -> dict:
+    """Fold the tick-built forming bar into a candle payload.
+
+    Only for a contract we are actually streaming (the forming store is populated
+    by ``option_live_ws.publish()``), and only when its IST bucket is at or after
+    the last provider candle -- so it can extend the series but never rewrite
+    history. Buckets match because both are aligned in IST.
+    """
+    try:
+        import option_live_ws as live_ws
+        forming = live_ws.forming_for(contract.token, interval)
+    except Exception:                               # pragma: no cover - defensive
+        return payload
+    if not forming:
+        return payload
+
+    candles = list(payload.get("candles") or [])
+    if candles:
+        last_time = str(candles[-1].get("time") or "")
+        if forming["time"] == last_time:
+            candles[-1] = forming
+        elif forming["time"] > last_time:
+            candles.append(forming)
+        else:
+            return payload                              # older bucket: leave history alone
+    else:
+        candles = [forming]
+
+    return {**payload, "candles": candles, "count": len(candles),
+            "forming": forming, "live_bar": True}
+
+
 def _cache_key(symbol, interval, days, as_of):
     return (str(symbol).upper(), str(interval).lower(), int(days),
             as_of.isoformat() if as_of else "")
@@ -280,7 +312,7 @@ def fetch_option_candles(symbol: str,
     cache_key = _cache_key(contract.symbol, interval, window_days, today)
     cached_payload = _cache_get(cache_key)
     if cached_payload is not None:
-        return {**cached_payload, "cached": True}
+        return _merge_forming({**cached_payload, "cached": True}, contract, interval)
 
     # Never request past the contract's own expiry: an option has no life after it.
     to_date = min(today, contract.expiry)
@@ -403,8 +435,8 @@ def fetch_option_candles(symbol: str,
     if stale is not None:
         payload, age = stale
         _refresh_in_background(cache_key, contract.symbol, _provider_payload)
-        return {**payload, "cached": True, "stale": True,
-                "stale_age_sec": round(age, 1)}
+        return _merge_forming({**payload, "cached": True, "stale": True,
+                               "stale_age_sec": round(age, 1)}, contract, interval)
 
     # Nothing cached at all: this is the only case that must wait for the
     # provider. Bound it well inside the gateway's 60 s so the browser gets an
@@ -418,7 +450,7 @@ def fetch_option_candles(symbol: str,
         raise OptionCandleProviderError(
             "Still fetching this contract's history from the provider; "
             "it will appear on the next attempt.")
-    return {**payload, "cached": False}
+    return _merge_forming({**payload, "cached": False}, contract, interval)
 
 
 __all__ = ["INTERVALS", "DEFAULT_INTERVAL", "OptionCandleError",

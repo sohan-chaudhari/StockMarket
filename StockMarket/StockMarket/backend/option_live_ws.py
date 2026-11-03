@@ -61,7 +61,59 @@ _LOCK = threading.RLock()
 _watched: Dict[str, str] = {}          # token -> symbol
 _last_sig: Dict[str, Tuple[float, int]] = {}
 _last_frame_at: float = 0.0
+#: Seconds per candle interval. A forming bar is bucketed in IST, exactly like the
+#: provider's own candles, so a tick-built bar slots into the history without a
+#: seam (a UTC bucket would be 5h30m out).
+INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800, "1h": 3600}
+_IST_OFFSET = 19800  # +05:30
+_forming: Dict[Tuple[str, str], dict] = {}
 _last_watch_error: Optional[str] = None
+
+
+def ist_bucket(ts: float, interval: str) -> int:
+    """Start of the IST candle bucket that contains ``ts`` (epoch seconds)."""
+    size = INTERVAL_SECONDS.get(str(interval).lower(), 300)
+    return int((int(ts) + _IST_OFFSET) // size) * size - _IST_OFFSET
+
+
+def update_forming(token: str, ltp: float, ts: float, volume=None) -> None:
+    """Fold one tick into the forming bar of every interval it belongs to."""
+    token = str(token)
+    for interval in INTERVAL_SECONDS:
+        start = ist_bucket(ts, interval)
+        key = (token, interval)
+        bar = _forming.get(key)
+        if bar is None or bar["start"] != start:
+            _forming[key] = {"start": start, "open": ltp, "high": ltp,
+                             "low": ltp, "close": ltp,
+                             "volume": int(volume or 0)}
+            continue
+        if ltp > bar["high"]:
+            bar["high"] = ltp
+        if ltp < bar["low"]:
+            bar["low"] = ltp
+        bar["close"] = ltp
+        if volume is not None:
+            bar["volume"] = int(volume)
+
+
+def forming_for(token: str, interval: str) -> Optional[dict]:
+    """The forming bar as a candle row, or None when there is nothing live."""
+    bar = _forming.get((str(token), str(interval).lower()))
+    if not bar:
+        return None
+    return {
+        "time": _iso_ist(bar["start"]),
+        "open": bar["open"], "high": bar["high"],
+        "low": bar["low"], "close": bar["close"],
+        "volume": bar["volume"],
+    }
+
+
+def _iso_ist(epoch: int) -> str:
+    import datetime as _dt
+    moment = _dt.datetime.utcfromtimestamp(epoch + _IST_OFFSET)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S") + "+05:30"
 
 
 def _service():
@@ -84,6 +136,7 @@ def reset() -> None:
     with _LOCK:
         _watched.clear()
         _last_sig.clear()
+        _forming.clear()
         _last_frame_at = 0.0
         _last_watch_error = None
 
@@ -227,6 +280,9 @@ def publish(now: Optional[float] = None) -> Optional[List[list]]:
             oi = int(float(tick.get("oi") or 0))
         except (TypeError, ValueError):
             oi = 0
+        # Build the forming candle from the same tick, so a contract chart's last
+        # bar moves between REST fetches instead of waiting for the provider.
+        update_forming(token, ltp, float(received or moment), tick.get("volume"))
         sig = (ltp, oi)
         new_sig[token] = sig
         if _last_sig.get(token) != sig:
