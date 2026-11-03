@@ -539,7 +539,8 @@ def _normalise_quote_row(raw: dict, exchange: str) -> Tuple[Optional[dict], Opti
     if ltp is not None and ltp <= 0:
         ltp = None
 
-    oi = _int_or_none(raw.get("oi"))
+    # Measured 2026-11-03: the FULL quote carries OI as "opnInterest" (not "oi").
+    oi = _int_or_none(raw.get("oi", raw.get("opnInterest", raw.get("openInterest"))))
     if oi is not None and oi < 0:
         oi = None
 
@@ -554,6 +555,22 @@ def _normalise_quote_row(raw: dict, exchange: str) -> Tuple[Optional[dict], Opti
     ask = ask if (ask is not None and ask > 0) else None
 
     depth = raw.get("depth") if isinstance(raw.get("depth"), dict) else {}
+
+    def _best_level(side):
+        """Top-of-book from the depth ladder (FULL mode has no bidprice/askprice)."""
+        levels = depth.get(side)
+        if isinstance(levels, list) and levels and isinstance(levels[0], dict):
+            return _num(levels[0].get("price")), _int_or_none(levels[0].get("quantity"))
+        return None, None
+
+    if bid is None:
+        bid, _bq = _best_level("buy")
+        if bid is not None and bid <= 0:
+            bid = None
+    if ask is None:
+        ask, _aq = _best_level("sell")
+        if ask is not None and ask <= 0:
+            ask = None
 
     return {
         "token": token,
@@ -571,8 +588,8 @@ def _normalise_quote_row(raw: dict, exchange: str) -> Tuple[Optional[dict], Opti
         "volume": volume,
         "bid": bid,
         "ask": ask,
-        "bid_qty": _int_or_none(raw.get("bidqty", raw.get("bid_qty"))),
-        "ask_qty": _int_or_none(raw.get("askqty", raw.get("ask_qty"))),
+        "bid_qty": _int_or_none(raw.get("bidqty", raw.get("bid_qty"))) or _best_level("buy")[1],
+        "ask_qty": _int_or_none(raw.get("askqty", raw.get("ask_qty"))) or _best_level("sell")[1],
         "depth": {
             "buy": depth.get("buy") if isinstance(depth.get("buy"), list) else None,
             "sell": depth.get("sell") if isinstance(depth.get("sell"), list) else None,
@@ -590,7 +607,8 @@ def fetch_quote_full(session: ProviderSession,
                      *,
                      timeout: Optional[float] = None,
                      http_post=None,
-                     path: Optional[str] = None) -> List[dict]:
+                     path: Optional[str] = None,
+                     capture: Optional[list] = None) -> List[dict]:
     """POST the FULL quote for a batch of contract tokens.
 
     The provider's batch cap is unverified, so the caller must size the batch
@@ -617,6 +635,9 @@ def fetch_quote_full(session: ProviderSession,
         rows_raw = wrapped if isinstance(wrapped, list) else []
     if not isinstance(rows_raw, list):
         raise ProviderMalformed("'data' was not a list")
+
+    if capture is not None:
+        capture.extend(rows_raw)
 
     out: List[dict] = []
     for raw in rows_raw:

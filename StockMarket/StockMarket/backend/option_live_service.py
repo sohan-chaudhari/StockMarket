@@ -640,8 +640,10 @@ def probe_option_quote(underlying: str = "NIFTY", *,
 
     session = session_from_service()
     started = time.time()
+    raw_rows: list = []
     rows = prov.fetch_quote_full(session, tokens, prov.EXCH_SEG,
-                                 timeout=timeout, http_post=http_post, path=path)
+                                 timeout=timeout, http_post=http_post, path=path,
+                                 capture=raw_rows)
     latency_ms = round((time.time() - started) * 1000.0, 1)
 
     watched = ("ltp", "oi", "oi_change_percent", "volume", "bid", "ask")
@@ -661,6 +663,10 @@ def probe_option_quote(underlying: str = "NIFTY", *,
         "all_fields_present": all(f["present"] > 0 for f in fields.values()),
         "sample": rows[:3],
         "endpoint": path or prov.quote_path(),
+        # Raw provider keys + one truncated raw row, so a field-name mismatch is
+        # visible instead of guessed. Market data only: no token, no headers.
+        "raw_keys": sorted(raw_rows[0].keys()) if raw_rows else [],
+        "raw_sample": (str(raw_rows[0])[:600] if raw_rows else None),
     }
 
 

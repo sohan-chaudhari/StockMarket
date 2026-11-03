@@ -114,7 +114,8 @@ def test_probe_calls_the_provider_once(env, monkeypatch):
 
     monkeypatch.setattr(live, "probe_option_greek", fake_probe)
     monkeypatch.setattr(router, "_require_probe_token", lambda request: None)
-    out = router.probe_provider.__wrapped__(StubRequest(), underlying="NIFTY", timeout=5)
+    out = router.probe_provider.__wrapped__(StubRequest(), underlying="NIFTY",
+                                           kind="greek", path=None, timeout=5)
     assert out["row_count"] == 1
     assert counter["calls"] == 1
 
