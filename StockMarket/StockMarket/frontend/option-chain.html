@@ -32,8 +32,11 @@
   .oc-mock.oc-blocked { color:var(--danger); background:rgba(242,54,69,.12);
                         border-color:rgba(242,54,69,.4); }
   /* a contract cell links to that contract's own chart */
-  .oc-link { color:inherit; text-decoration:none; border-bottom:1px dotted rgba(209,212,220,.35); }
-  .oc-link:hover { border-bottom-color:currentColor; }
+  /* The whole price cell is the click target: a bare number was too small to hit,
+     especially on mobile. */
+  .oc-link { display:block; color:inherit; text-decoration:none; cursor:pointer;
+             padding:8px 6px; margin:-8px -6px; border-radius:6px; }
+  .oc-link:hover { background:rgba(37,99,235,.14); text-decoration:underline; }
   .oc-ctl { display:flex; gap:var(--space-2, 8px); flex-wrap:wrap; align-items:center;
             margin-bottom:var(--space-3, 12px); }
   .oc-btn { background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-primary);
@@ -303,6 +306,24 @@
   window.selectUnderlying = selectUnderlying;
   window.loadChain = loadChain;
 
+  // Live prices must MOVE: re-fetch on a timer (the server caches ~10s and paces
+  // provider calls at 1 req/s, so this is quota-safe). Paused while hidden.
+  var OC_REFRESH_MS = 10000;
+  var _ocTimer = null;
+  function startAutoRefresh() {
+    if (_ocTimer) { return; }
+    _ocTimer = setInterval(function () {
+      if (document.hidden) { return; }
+      if (el('state').style.display !== 'none') { return; }   // still loading/error
+      loadChain();
+    }, OC_REFRESH_MS);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.enabled && el('state').style.display === 'none') {
+      loadChain();
+    }
+  });
+
   // Bootstrap: ask the backend whether the feature is enabled. Nothing is
   // fetched (and nothing renders as market data) unless it says yes.
   fetch('/api/options/status', { credentials: 'same-origin' })
@@ -314,6 +335,7 @@
       }
       state.enabled = true;
       paintMode(s);
+      startAutoRefresh();
       selectUnderlying('NIFTY');
     })
     .catch(function () { setState('Option Chain is currently unavailable.'); });

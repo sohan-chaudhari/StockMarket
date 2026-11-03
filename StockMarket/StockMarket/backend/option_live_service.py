@@ -734,6 +734,57 @@ def probe_option_quote(underlying: str = "NIFTY", *,
     }
 
 
+def contract_quote(symbol: str, *, timeout: Optional[float] = None,
+                   http_post=None) -> dict:
+    """Live quote for ONE contract -- what the overview page needs.
+
+    One paced FULL-quote request (the provider documents 1 req/s), reusing the
+    existing session. OI change is derived only from a snapshot of the same day
+    and session (never invented).
+    """
+    und = None
+    master = svc._master(require_fresh=False)
+    contract = master.resolve(symbol)
+    if contract is None:
+        raise svc.OptionContractNotFound(
+            "%s is not a contract in the instrument master" % symbol)
+    und = contract.underlying
+
+    session = session_from_service()
+    _pace_quote_call()
+    rows = prov.fetch_quote_full(session, [str(contract.token)], prov.EXCH_SEG,
+                                 timeout=timeout, http_post=http_post)
+    row = rows[0] if rows else {}
+
+    sid = _session_id(session)
+    as_of = svc.now_ist_date()
+    key = (round(float(contract.strike), 2), contract.option_type)
+    previous = _snapshot_get(und, contract.expiry, sid)
+
+    return {
+        "symbol": contract.symbol,
+        "token": contract.token,
+        "underlying": und,
+        "expiry": contract.expiry.isoformat(),
+        "strike": round(float(contract.strike), 2),
+        "option_type": contract.option_type,
+        "exchange": contract.exch_seg,
+        "ltp": row.get("ltp"),
+        "oi": row.get("oi"),
+        "oi_change": merge.oi_change(previous, key, row.get("oi"), as_of, sid),
+        "volume": row.get("volume"),
+        "bid": row.get("bid"),
+        "ask": row.get("ask"),
+        "bid_qty": row.get("bid_qty"),
+        "ask_qty": row.get("ask_qty"),
+        "as_of": as_of.isoformat(),
+        "mode": "live",
+        "mock": False,
+        "provider_state": provider_state(),
+        "source": "angelone:quote_full",
+    }
+
+
 def provider_status() -> dict:
     """Self-describing provider state for ``/api/options/status``."""
     return {
@@ -758,5 +809,5 @@ __all__ = [
     "live_cache_info", "cached_live", "session_from_service", "live_chain",
     "provider_status", "reset_snapshots", "reset_inflight", "inflight_info",
     "plan_wait_budget", "probe_option_greek", "probe_option_quote",
-    "quote_min_interval",
+    "quote_min_interval", "contract_quote",
 ]

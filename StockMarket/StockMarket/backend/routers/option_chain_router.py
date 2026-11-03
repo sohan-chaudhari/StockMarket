@@ -186,6 +186,21 @@ def get_candles(
     )
 
 
+@router.get("/contract-quote", summary="Live quote for one option contract")
+@limiter.limit("60/minute")
+def get_contract_quote(
+    request: Request,
+    symbol: str = Query(..., max_length=64,
+                        description="Contract symbol, e.g. NIFTY29DEC2624000CE"),
+):
+    """LTP / OI / volume / bid-ask for a single contract (one paced provider call).
+
+    This is what the overview page uses for a contract, because the equity
+    live-price endpoint deliberately excludes derivatives.
+    """
+    return _run(live_svc.contract_quote, symbol=symbol)
+
+
 @router.get("/live-status", summary="Live provider state (no market data)")
 @limiter.limit("120/minute")
 def get_live_status(request: Request):
