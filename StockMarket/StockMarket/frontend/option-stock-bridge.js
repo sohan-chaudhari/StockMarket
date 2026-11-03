@@ -196,6 +196,25 @@
 
   // Report a problem ONLY when there is nothing on screen; otherwise keep the
   // candles and leave a quiet note on the provider badge.
+  function setBadge(text, cls) {
+    try {
+      var b = document.getElementById('ocs-provider');
+      if (!b) { return; }
+      b.className = 'ocs-badge ' + (cls || 'unverified');
+      b.textContent = text;
+    } catch (e) {}
+  }
+
+  // A cold contract can take a while on the provider. The chart used to sit
+  // blank with no explanation; one quiet retry (the server caches the fetch that
+  // is still running, so the retry is usually instant) fixes the common case.
+  function maybeRetry(range, c, isRetry) {
+    if (isRetry || (lastBars && lastBars.length)) { return; }
+    setTimeout(function () {
+      if (!lastBars || !lastBars.length) { loadOption(range, c, true); }
+    }, 5000);
+  }
+
   function reportProblem(text) {
     if (lastBars && lastBars.length) {
       try {
@@ -250,10 +269,11 @@
     return isNaN(ms) ? null : Math.floor(ms / 1000);
   }
 
-  function loadOption(range, c) {
+  function loadOption(range, c, isRetry) {
     var mapped = RANGE_TO_INTERVAL[range] || '5m';
     var days = (mapped === '1D') ? 90 : 5;
     clearMessage();
+    if (!lastBars || !lastBars.length) { setBadge('loading candles\u2026', 'unverified'); }
 
     // The gateway micro-caches /api/ and can serve a STALE body (measured:
     // x-cache-status STALE with count=0 after the backend was fixed), so live
@@ -266,7 +286,7 @@
         return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
       })
       .then(function (res) {
-        if (!res.ok) { reportProblem(describeError(res.status, res.body)); return; }
+        if (!res.ok) { reportProblem(describeError(res.status, res.body)); maybeRetry(range, c, isRetry); return; }
         var d = res.body || {};
         if (d.supported === false) {
           reportProblem('No history available for this contract (' + (d.reason || 'unsupported') + ').');
@@ -279,7 +299,7 @@
                    close: k.close, volume: k.volume || 0 };
         }).filter(Boolean);
 
-        if (!bars.length) { reportProblem('No usable candles in the response.'); return; }
+        if (!bars.length) { reportProblem('No usable candles in the response.'); maybeRetry(range, c, isRetry); return; }
 
         // Reuse the page's own renderer: identical axis, volume, drawings, zoom.
         if (typeof window._renderChartData === 'function') {
@@ -290,6 +310,7 @@
         }
         lastBars = bars;
         lastMapped = mapped;
+        setBadge('live', 'live');
         try { if (window.bigChart) { window.bigChart.timeScale().fitContent(); } } catch (e) {}
 
         // Belt and braces: if the equity path painted its empty-state anyway,
@@ -308,7 +329,10 @@
         var nameEl = document.getElementById('chart-ticker-name') || document.getElementById('header-ticker');
         if (nameEl) { nameEl.textContent = c.symbol || ticker; }
       })
-      .catch(function (e) { reportProblem('Could not load candles: ' + (e && e.message ? e.message : e)); });
+      .catch(function (e) {
+        reportProblem('Could not load candles: ' + (e && e.message ? e.message : e));
+        maybeRetry(range, c, isRetry);
+      });
   }
 
   function install() {

@@ -297,3 +297,38 @@ def test_the_slot_busy_case_retries_the_fast_lane(live_env, fake_hist, monkeypat
     out = oc.fetch_option_candles(SYMBOL, "5m", 5)
     assert out["count"] == len(CANDLES)
     assert [c["priority"] for c in fake.calls] == [True, True]
+
+# ===========================================================================
+# Stale-while-revalidate + a bounded provider wait (live 2026-11-03: a contract
+# that had NEVER been opened took 44-61 s, so the chart sat blank or 504'd).
+# ===========================================================================
+
+def test_a_known_contract_loads_instantly_from_the_last_good_copy(live_env, fake_hist, monkeypatch):
+    monkeypatch.setattr(oc, "_refresh_in_background", lambda *a, **k: None)
+    fake = fake_hist(rows=CANDLES)
+    first = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert first["count"] == len(CANDLES)
+
+    oc._CANDLE_CACHE.clear()          # the 30 s freshness window has expired
+    fake.calls.clear()
+    second = oc.fetch_option_candles(SYMBOL, "5m", 5)
+
+    assert second["count"] == len(CANDLES), "the chart still gets its candles"
+    assert second["stale"] is True and second["stale_age_sec"] >= 0
+    assert fake.calls == [], "the visitor never waits for a provider call"
+
+
+def test_a_cold_contract_gives_up_instead_of_hanging(live_env, fake_hist, monkeypatch):
+    """Nothing cached: wait is bounded, and the answer is a typed error the UI can
+    explain -- not a 60 s gateway timeout."""
+    import time as _time
+    monkeypatch.setenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "0.2")
+
+    class Slow(FakeHistorical):
+        def get_historical_candles(self, *a, **k):
+            _time.sleep(0.6)
+            return list(CANDLES)
+
+    monkeypatch.setattr(hist, "historical_service", Slow())
+    with pytest.raises(oc.OptionCandleProviderError):
+        oc.fetch_option_candles(SYMBOL, "5m", 5)

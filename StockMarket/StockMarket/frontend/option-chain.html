@@ -128,13 +128,18 @@
   .oc-note { font-size: 0.7rem; color: var(--oc-muted); margin-bottom: 6px; line-height: 1.5; }
 
   /* ---------- table ---------- */
+  /* The table used to live in its own scroll box, which produced a second
+     (nested) scrollbar under the chain. There is exactly one scroll now: the
+     page. The header still sticks because the panel is no longer a scroll
+     container. */
   .oc-panel {
     border: 1px solid var(--oc-border); border-radius: 10px; background: #0b0c0f;
-    overflow: auto; max-height: calc(100vh - 250px);
+    overflow: visible;
   }
-  table.oc-table { border-collapse: collapse; width: 100%; min-width: 820px; }
+  table.oc-table { border-collapse: collapse; width: 100%; min-width: 0; table-layout: auto; }
   table.oc-table.is-narrow { min-width: 0; }
   .oc-table thead { position: sticky; top: 0; z-index: 2; background: #0b0c0f; }
+  .oc-table th, .oc-table td { padding-left: 7px; padding-right: 7px; }
   .oc-table th { padding: 6px 9px; font-weight: 600; }
   .oc-band-calls, .oc-band-puts {
     font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
@@ -201,6 +206,13 @@
     .oc-controls { margin-left: 0; width: 100%; }
     .oc-select, .oc-pill { flex: 1 1 auto; text-align: center; }
     .oc-panel { max-height: none; }
+  }
+  @media (max-width: 1100px) {
+    .oc-col-wide { display: none; }        /* Bid/Ask/Vol/Intrinsic/M'ness first */
+  }
+  @media (max-width: 900px) {
+    .oc-col-mid { display: none; }         /* Time Value / greeks next */
+    .oc-table td, .oc-table th { padding: 4px 6px; font-size: 0.72rem; }
   }
   @media (max-width: 640px) {
     .oc-wrap { padding: 10px; }
@@ -512,12 +524,14 @@
     var html = '';
     ch.forEach(function (h) {
       var wide = (h === 'Bid' || h === 'Ask' || h === 'Vol' || h === 'Intrinsic' || h === "M'ness");
-      html += '<th class="oc-colhdr ce' + (wide ? ' oc-col-wide' : '') + '">' + h + '</th>';
+      var mid = (h === 'Time Val' || h === 'Delta' || h === 'Gamma' || h === 'Theta' || h === 'Vega' || h === 'POP');
+      html += '<th class="oc-colhdr ce' + (wide ? ' oc-col-wide' : '') + (mid ? ' oc-col-mid' : '') + '">' + h + '</th>';
     });
     html += '<th class="oc-colhdr strike">Strike</th>';
     ph.forEach(function (h) {
       var wide = (h === 'Bid' || h === 'Ask' || h === 'Vol' || h === 'Intrinsic' || h === "M'ness");
-      html += '<th class="oc-colhdr pe' + (wide ? ' oc-col-wide' : '') + '">' + h + '</th>';
+      var mid2 = (h === 'Time Val' || h === 'Delta' || h === 'Gamma' || h === 'Theta' || h === 'Vega' || h === 'POP');
+      html += '<th class="oc-colhdr pe' + (wide ? ' oc-col-wide' : '') + (mid2 ? ' oc-col-mid' : '') + '">' + h + '</th>';
     });
     el('colHead').innerHTML = html;
   }
@@ -555,15 +569,15 @@
 
   function greeksCells(side, cls) {
     if (state.view !== 'GREEKS') {
-      return cell(side, side && side.strike, cls, fmt(timeValue(side, num(side && side.strike)), 2));
+      return cell(side, side && side.strike, cls, fmt(timeValue(side, num(side && side.strike)), 2), { mid: true });
     }
     var out = '';
     if (cls === 'ce') {
-      out += cell(side, null, cls, fmtGreek(side && side.delta));
-      out += cell(side, null, cls, fmtGreek(side && side.gamma, 4));
-      out += cell(side, null, cls, fmtGreek(side && side.theta));
-      out += cell(side, null, cls, fmtGreek(side && side.vega));
-      out += cell(side, null, cls, fmtPop(pop(side)));
+      out += cell(side, null, cls, fmtGreek(side && side.delta), { mid: true });
+      out += cell(side, null, cls, fmtGreek(side && side.gamma, 4), { mid: true });
+      out += cell(side, null, cls, fmtGreek(side && side.theta), { mid: true });
+      out += cell(side, null, cls, fmtGreek(side && side.vega), { mid: true });
+      out += cell(side, null, cls, fmtPop(pop(side)), { mid: true });
     } else {
       out += cell(side, null, cls, fmtPop(pop(side)));
       out += cell(side, null, cls, fmtGreek(side && side.vega));

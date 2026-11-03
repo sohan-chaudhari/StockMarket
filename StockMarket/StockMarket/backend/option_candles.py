@@ -19,6 +19,7 @@ inventing one would be worse than saying so.
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import logging
 import os
@@ -55,6 +56,45 @@ _LAST_GOOD_TTL_SEC = 900
 #: again. Disk copies are keyed per contract/window and bounded by the same age.
 _LAST_GOOD_DIR = os.getenv("OPTIONS_CANDLE_CACHE_DIR", "/tmp/leverage_option_candles")
 _LAST_GOOD_DISK_TTL_SEC = 86400
+
+
+_EXECUTOR = None
+_EXECUTOR_LOCK = threading.Lock()
+_INFLIGHT_REFRESH = set()
+
+
+def _executor():
+    """Small bounded pool for provider fetches (never one thread per request)."""
+    global _EXECUTOR
+    with _EXECUTOR_LOCK:
+        if _EXECUTOR is None:
+            _EXECUTOR = concurrent.futures.ThreadPoolExecutor(
+                max_workers=2, thread_name_prefix="opt-candles")
+        return _EXECUTOR
+
+
+def _refresh_in_background(key, symbol, fn) -> None:
+    """Refresh a cached contract without making the visitor wait.
+
+    Deduplicated per cache key so repeated opens cannot pile up threads, and
+    every failure is swallowed -- the caller already has usable data.
+    """
+    with _EXECUTOR_LOCK:
+        if key in _INFLIGHT_REFRESH:
+            return
+        _INFLIGHT_REFRESH.add(key)
+
+    def _run():
+        try:
+            fn()
+        except Exception as exc:
+            logger.info("background refresh for %s failed: %s", symbol, exc)
+        finally:
+            with _EXECUTOR_LOCK:
+                _INFLIGHT_REFRESH.discard(key)
+
+    threading.Thread(target=_run, daemon=True,
+                     name="opt-candles-refresh").start()
 
 
 def _cache_key(symbol, interval, days, as_of):
@@ -277,90 +317,107 @@ def fetch_option_candles(symbol: str,
             priority=use_priority,
         )
 
-    # ROUTING -- measured live 2026-11-03, twice, in both directions:
-    #   * the SHARED paced path queues behind the equity backfill: the same request
-    #     took 49 s and twice hit the gateway's 60 s limit (504). It is therefore
-    #     NEVER used for a chart open.
-    #   * the PRIORITY path is the fast lane (1-3 s), but it is a GLOBAL
-    #     "1 user repair per 20 s" slot, so a second chart opened within 20 s used
-    #     to fail immediately.
-    # So: always take the fast lane, and when the slot is occupied WAIT for it
-    # (bounded to ~10 s, well inside the gateway's 60 s), rather than dropping to a
-    # path that cannot answer in time. If nothing can be fetched, serve the last
-    # known-good history (flagged stale) instead of an empty chart.
-    _SLOT_BUSY = "priority slot busy"
-    _MAX_WAIT_SEC = float(os.getenv("OPTIONS_CANDLE_SLOT_WAIT_SEC", "10"))
-    _waited = 0.0
-    rows = None
-    last_exc = None
-    while True:
-        try:
-            rows = _fetch(True)
-            break
-        except hist.HistoricalFetchError as exc:
-            last_exc = exc
-            if _SLOT_BUSY not in str(exc).lower() or _waited >= _MAX_WAIT_SEC:
-                break
-            time.sleep(1.0)                       # the slot frees within ~20 s
-            _waited += 1.0
-        except Exception as exc:                  # pragma: no cover - defensive
-            raise OptionCandleProviderError("historical fetch failed: %s" % exc) from exc
+    def _provider_payload():
+        """Fetch from the provider and store. Raises OptionCandleProviderError.
 
-    if rows is None:
-        fallback = _stale_get(cache_key)
-        if fallback is not None:
-            payload, age = fallback
-            logger.warning(
-                "option candles for %s served from the last good fetch (%.0fs old): %s",
-                contract.symbol, age, last_exc)
-            return {**payload, "cached": True, "stale": True,
-                    "stale_age_sec": round(age, 1)}
-        raise OptionCandleProviderError(str(last_exc))
-
-    if not rows:
-        # The call SUCCEEDED and the provider genuinely has no rows for this
-        # contract/window. That is "unsupported", not an outage.
-        return {**base, "supported": False,
-                "reason": "provider_returned_no_candles",
-                "candles": [], "count": 0}
-
-    candles = []
-    for row in rows:
-        # historical_service returns DICTS ({timestamp, open, high, low, close,
-        # volume}). Accepting only lists/tuples silently dropped every row, so a
-        # good provider response came back as supported=1, count=0 and the
-        # contract chart stayed empty (measured 2026-11-03).
-        if isinstance(row, dict):
+        ROUTING, measured live 2026-11-03 in both directions: the SHARED paced
+        path queues behind the equity backfill (49 s, two gateway 504s), so it is
+        never used for a chart open; the PRIORITY path is the fast lane but is a
+        global "1 user repair per 20 s" slot. So always take the fast lane and,
+        when the slot is occupied, wait for it (bounded) rather than dropping to a
+        path that cannot answer in time.
+        """
+        slot_busy = "priority slot busy"
+        max_wait = float(os.getenv("OPTIONS_CANDLE_SLOT_WAIT_SEC", "10"))
+        waited = 0.0
+        rows = None
+        last_exc = None
+        while True:
             try:
-                ts = row.get("timestamp") or row.get("time")
+                rows = _fetch(True)
+                break
+            except hist.HistoricalFetchError as exc:
+                last_exc = exc
+                if slot_busy not in str(exc).lower() or waited >= max_wait:
+                    break
+                time.sleep(1.0)
+                waited += 1.0
+            except Exception as exc:              # pragma: no cover - defensive
+                raise OptionCandleProviderError(
+                    "historical fetch failed: %s" % exc) from exc
+
+        if rows is None:
+            raise OptionCandleProviderError(str(last_exc))
+
+        if not rows:
+            # The call SUCCEEDED and the provider genuinely has no rows for this
+            # contract/window. That is "unsupported", not an outage.
+            return {**base, "supported": False,
+                    "reason": "provider_returned_no_candles",
+                    "candles": [], "count": 0}
+
+        candles = []
+        for row in rows:
+            # historical_service returns DICTS ({timestamp, open, high, low,
+            # close, volume}). Accepting only lists/tuples silently dropped every
+            # row, so a good provider response came back as supported=1, count=0
+            # and the contract chart stayed empty (measured 2026-11-03).
+            if isinstance(row, dict):
+                try:
+                    ts = row.get("timestamp") or row.get("time")
+                    candles.append({
+                        "time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
+                        "open": float(row["open"]),
+                        "high": float(row["high"]),
+                        "low": float(row["low"]),
+                        "close": float(row["close"]),
+                        "volume": int(float(row.get("volume") or 0)),
+                    })
+                except (KeyError, TypeError, ValueError):
+                    continue
+                continue
+            if not isinstance(row, (list, tuple)) or len(row) < 6:
+                continue
+            ts = row[0]
+            try:
                 candles.append({
                     "time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
-                    "open": float(row["open"]),
-                    "high": float(row["high"]),
-                    "low": float(row["low"]),
-                    "close": float(row["close"]),
-                    "volume": int(float(row.get("volume") or 0)),
+                    "open": float(row[1]), "high": float(row[2]),
+                    "low": float(row[3]), "close": float(row[4]),
+                    "volume": int(float(row[5])),
                 })
-            except (KeyError, TypeError, ValueError):
+            except (TypeError, ValueError):
                 continue
-            continue
-        if not isinstance(row, (list, tuple)) or len(row) < 6:
-            continue
-        ts = row[0]
-        try:
-            candles.append({
-                "time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
-                "open": float(row[1]), "high": float(row[2]),
-                "low": float(row[3]), "close": float(row[4]),
-                "volume": int(float(row[5])),
-            })
-        except (TypeError, ValueError):
-            continue
 
-    payload = {**base, "supported": True, "reason": None,
-               "candles": candles, "count": len(candles)}
-    if candles:                                  # never cache an empty/partial body
-        _cache_put(cache_key, payload)
+        payload = {**base, "supported": True, "reason": None,
+                   "candles": candles, "count": len(candles)}
+        if candles:                              # never cache an empty/partial body
+            _cache_put(cache_key, payload)
+        return payload
+
+    # ------------------------------------------------ STALE-WHILE-REVALIDATE
+    # A contract that has EVER loaded keeps loading instantly: the last good
+    # history (memory, then disk) is returned at once and refreshed in the
+    # background. This is what stops the chart sitting blank for 40-60 s.
+    stale = _stale_get(cache_key)
+    if stale is not None:
+        payload, age = stale
+        _refresh_in_background(cache_key, contract.symbol, _provider_payload)
+        return {**payload, "cached": True, "stale": True,
+                "stale_age_sec": round(age, 1)}
+
+    # Nothing cached at all: this is the only case that must wait for the
+    # provider. Bound it well inside the gateway's 60 s so the browser gets an
+    # answer it can show instead of a 504 -- the worker keeps running and stores
+    # the result, so the next attempt is instant.
+    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "20"))
+    future = _executor().submit(_provider_payload)
+    try:
+        payload = future.result(timeout=wait_sec)
+    except concurrent.futures.TimeoutError:
+        raise OptionCandleProviderError(
+            "Still fetching this contract's history from the provider; "
+            "it will appear on the next attempt.")
     return {**payload, "cached": False}
 
 
