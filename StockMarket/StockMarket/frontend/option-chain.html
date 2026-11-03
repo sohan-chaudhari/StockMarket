@@ -502,11 +502,14 @@
   }
 
   /* ------------------------------ table render ----------------------------- */
-  // "All Columns" means ALL of them: the greek columns are part of the full set
-  // (the reference ties them to Greeks View alone, which is why switching All
-  // Columns there still showed Time Value). Greeks View keeps working on its own
-  // in the curated layout.
-  function greeksShown() { return state.view === 'GREEKS' || state.allColumns; }
+  // The MIDDLE block (Time Value vs the five greeks) is driven ONLY by the view
+  // toggle, exactly as the reference does it:
+  //   LTP View    -> Time Val
+  //   Greeks View -> Delta / Gamma / Theta / Vega / POP
+  // "All Columns" adds Bid / Ask / Vol / Intrinsic / M'ness around that block --
+  // it does NOT replace it. (I had made All Columns force greeks, which silently
+  // removed Time Value from the full layout.)
+  function greeksShown() { return state.view === 'GREEKS'; }
 
   function ceHeaders() {
     var mid = greeksShown() ? ['Delta', 'Gamma', 'Theta', 'Vega', 'POP'] : ['Time Val'];
