@@ -168,6 +168,24 @@ def fetch_option_candles(symbol: str,
 
     candles = []
     for row in rows:
+        # historical_service returns DICTS ({timestamp, open, high, low, close,
+        # volume}). Accepting only lists/tuples silently dropped every row, so a
+        # good provider response came back as supported=1, count=0 and the
+        # contract chart stayed empty (measured 2026-11-03).
+        if isinstance(row, dict):
+            try:
+                ts = row.get("timestamp") or row.get("time")
+                candles.append({
+                    "time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
+                    "open": float(row["open"]),
+                    "high": float(row["high"]),
+                    "low": float(row["low"]),
+                    "close": float(row["close"]),
+                    "volume": int(float(row.get("volume") or 0)),
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+            continue
         if not isinstance(row, (list, tuple)) or len(row) < 6:
             continue
         ts = row[0]
