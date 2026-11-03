@@ -611,7 +611,8 @@ def probe_option_greek(underlying: str = "NIFTY", *,
 def probe_option_quote(underlying: str = "NIFTY", *,
                        sample_tokens: int = 5,
                        timeout: Optional[float] = None,
-                       http_post=None) -> dict:
+                       http_post=None,
+                       path: Optional[str] = None) -> dict:
     """ONE FULL-quote call for a few ATM contracts, to verify the quote path.
 
     Same rules as ``probe_option_greek``: existing session only (never logs in),
@@ -640,7 +641,7 @@ def probe_option_quote(underlying: str = "NIFTY", *,
     session = session_from_service()
     started = time.time()
     rows = prov.fetch_quote_full(session, tokens, prov.EXCH_SEG,
-                                 timeout=timeout, http_post=http_post)
+                                 timeout=timeout, http_post=http_post, path=path)
     latency_ms = round((time.time() - started) * 1000.0, 1)
 
     watched = ("ltp", "oi", "oi_change_percent", "volume", "bid", "ask")
@@ -659,7 +660,7 @@ def probe_option_quote(underlying: str = "NIFTY", *,
         "fields": fields,
         "all_fields_present": all(f["present"] > 0 for f in fields.values()),
         "sample": rows[:3],
-        "endpoint": prov.QUOTE_PATH,
+        "endpoint": path or prov.quote_path(),
     }
 
 

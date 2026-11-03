@@ -218,6 +218,7 @@ def probe_provider(
     request: Request,
     underlying: str = Query("NIFTY", max_length=32),
     kind: str = Query("greek", max_length=8),
+    path: Optional[str] = Query(None, max_length=80),
     timeout: float = Query(10.0, ge=1.0, le=30.0),
 ):
     """One real `optionGreek` call using the EXISTING session (no login).
@@ -229,7 +230,14 @@ def probe_provider(
 
     try:
         if (kind or "greek").strip().lower() == "quote":
-            return live_svc.probe_option_quote(underlying, timeout=timeout)
+            # Route discovery only: the host is fixed, the path must be one of the
+            # provider's own quote routes. Anything else is refused.
+            candidate = (path or "").strip() or None
+            if candidate is not None:
+                if not candidate.startswith("/rest/secure/angelbroking/") \
+                        or "?" in candidate or ".." in candidate:
+                    raise HTTPException(status_code=400, detail="unsupported probe path")
+            return live_svc.probe_option_quote(underlying, timeout=timeout, path=candidate)
         return live_svc.probe_option_greek(underlying, timeout=timeout)
     except prov.OptionProviderError as exc:
         raise HTTPException(

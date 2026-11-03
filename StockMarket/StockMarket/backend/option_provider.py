@@ -26,6 +26,7 @@ free and the test suite never touches the network.
 from __future__ import annotations
 
 import json
+import os
 import logging
 from dataclasses import dataclass, field
 from datetime import date
@@ -38,10 +39,19 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 BASE_URL = "https://apiconnect.angelone.in"
 OPTION_GREEK_PATH = "/rest/secure/angelbroking/marketData/v1/optionGreek"
-#: The SDK route for the Quote API is ``marketData/v1/quote``; the sibling calls
-#: it through ``getMarketData``. Kept here as a single configurable constant so a
-#: staging run can correct it without touching call sites.
-QUOTE_PATH = "/rest/secure/angelbroking/marketData/v1/quote"
+#: FULL-quote route. Measured 2026-11-03: `marketData/v1/quote` is REJECTED by the
+#: provider's WAF ("Request Rejected" HTML), while `optionGreek` on the
+#: `marketData` family is accepted. The documented Market Data route lives on the
+#: `market` family; `OPTIONS_QUOTE_PATH` allows an operator to override it
+#: without a code change if the provider moves it again.
+QUOTE_PATH = "/rest/secure/angelbroking/market/v1/quote"
+QUOTE_PATH_ENV = "OPTIONS_QUOTE_PATH"
+
+
+def quote_path() -> str:
+    """Effective quote route (env override, else the measured default)."""
+    override = (os.getenv(QUOTE_PATH_ENV, "") or "").strip()
+    return override or QUOTE_PATH
 
 DEFAULT_TIMEOUT_SEC = 10.0
 MAX_TIMEOUT_SEC = 30.0
@@ -579,7 +589,8 @@ def fetch_quote_full(session: ProviderSession,
                      exchange: str = EXCH_SEG,
                      *,
                      timeout: Optional[float] = None,
-                     http_post=None) -> List[dict]:
+                     http_post=None,
+                     path: Optional[str] = None) -> List[dict]:
     """POST the FULL quote for a batch of contract tokens.
 
     The provider's batch cap is unverified, so the caller must size the batch
@@ -591,7 +602,7 @@ def fetch_quote_full(session: ProviderSession,
     exch = (exchange or EXCH_SEG).strip().upper()
     payload = {"mode": "FULL", "exchangeTokens": {exch: tok_list}}
 
-    data = _post_json(QUOTE_PATH, payload, session, timeout, http_post=http_post)
+    data = _post_json(path or quote_path(), payload, session, timeout, http_post=http_post)
 
     if data.get("status") is False:
         message = _text_or_none(data.get("message")) or ""
@@ -637,5 +648,5 @@ __all__ = [
     "ProviderAccessDenied", "ProviderThrottled", "ProviderUnavailable",
     "ProviderMalformed", "SingleFlightTimeout", "render_expiry",
     "fetch_option_greek", "fetch_quote_full",
-    "chunked", "classify_provider_message", "resolve_timeout",
+    "chunked", "classify_provider_message", "resolve_timeout", "quote_path", "QUOTE_PATH_ENV",
 ]
