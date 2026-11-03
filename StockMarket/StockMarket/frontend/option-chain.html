@@ -502,15 +502,21 @@
   }
 
   /* ------------------------------ table render ----------------------------- */
+  // "All Columns" means ALL of them: the greek columns are part of the full set
+  // (the reference ties them to Greeks View alone, which is why switching All
+  // Columns there still showed Time Value). Greeks View keeps working on its own
+  // in the curated layout.
+  function greeksShown() { return state.view === 'GREEKS' || state.allColumns; }
+
   function ceHeaders() {
-    var mid = state.view === 'GREEKS' ? ['Delta', 'Gamma', 'Theta', 'Vega', 'POP'] : ['Time Val'];
+    var mid = greeksShown() ? ['Delta', 'Gamma', 'Theta', 'Vega', 'POP'] : ['Time Val'];
     return state.allColumns
       ? ['Bid', 'Ask', 'Vol', 'OI Chg%', 'OI', '', 'IV'].concat(mid, ['Intrinsic', "M'ness", 'LTP'])
       : ['OI Chg%', 'OI', '', 'IV'].concat(mid, ['LTP']);
   }
 
   function peHeaders() {
-    var mid = state.view === 'GREEKS' ? ['POP', 'Vega', 'Theta', 'Gamma', 'Delta'] : ['Time Val'];
+    var mid = greeksShown() ? ['POP', 'Vega', 'Theta', 'Gamma', 'Delta'] : ['Time Val'];
     return state.allColumns
       ? ['LTP', "M'ness", 'Intrinsic'].concat(mid, ['IV', '', 'OI', 'OI Chg%', 'Vol', 'Bid', 'Ask'])
       : ['LTP'].concat(mid, ['IV', '', 'OI', 'OI Chg%']);
@@ -568,7 +574,7 @@
   }
 
   function greeksCells(side, cls) {
-    if (state.view !== 'GREEKS') {
+    if (!greeksShown()) {
       return cell(side, side && side.strike, cls, fmt(timeValue(side, num(side && side.strike)), 2), { mid: true });
     }
     var out = '';
