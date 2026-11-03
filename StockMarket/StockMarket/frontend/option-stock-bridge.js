@@ -285,7 +285,12 @@
         }
         contract = c;
         mountChrome(c);
-        return loadOption(range, c);
+        try {
+          return loadOption(range, c);
+        } catch (e) {
+          showMessage('Could not request candles: ' + (e && e.message ? e.message : e));
+          return null;
+        }
       });
     };
   }
@@ -306,14 +311,50 @@
   confirmPromise.then(function (c) {
     if (!c) { window.__optionPending = null; return; }
     contract = c;
-    mountChrome(c);
+    try {
+      mountChrome(c);
+    } catch (e) {
+      showMessage('Could not prepare the contract view: ' + (e && e.message ? e.message : e));
+      return;
+    }
     var range = window.activeRange || '5m';
     var seq = ++renderSeq;
-    loadOption(range, c);
+    try {
+      loadOption(range, c);
+    } catch (e) {
+      showMessage('Could not request candles: ' + (e && e.message ? e.message : e));
+      return;
+    }
     setTimeout(function () {
       if (seq === renderSeq && window.__optionPending) {
         loadOption(window.activeRange || range, c);
       }
     }, SETTLE_MS);
   });
+
+  // Self-healing: the page must never sit silently empty for a contract. If the
+  // confirm resolved but no bars and no message ever appeared, ask again.
+  var _healTries = 0;
+  var _healTimer = setInterval(function () {
+    if (contract) {
+      var priceEl = document.getElementById('chart-ticker-price');
+      var msgEl = document.getElementById('option-contract-msg');
+      var showing = msgEl && msgEl.style.display !== 'none' && msgEl.textContent;
+      if (!showing && priceEl && (priceEl.textContent || '').trim() === '--') {
+        loadOption(window.activeRange || '5m', contract);
+      } else {
+        clearInterval(_healTimer);
+      }
+    }
+    if (++_healTries > 20) { clearInterval(_healTimer); }
+  }, 1500);
+
+  // Diagnostics / testability (read-only surface).
+  window.__optionBridge = {
+    confirm: confirmPromise,
+    contract: function () { return contract; },
+    loadOption: function (range) {
+      return confirmPromise.then(function (c) { return loadOption(range || '5m', c || contract); });
+    }
+  };
 })();
