@@ -199,7 +199,10 @@
     if (detail && typeof detail === 'object') {
       var map = {
         live_mode_required: 'This deployment is in mock mode: it has no option price history, so no candles are shown.',
-        provider_error: 'The data provider could not be reached. No candles are shown rather than stale or invented ones.',
+        // Say WHY. "could not be reached" was shown even when the real cause was the
+        // provider pacing (verified live, market open), making a temporary condition
+        // look like an outage.
+        provider_error: 'No candles shown: ' + String((detail && detail.message) || 'the data provider is unavailable').slice(0, 110) + '.',
         throttled: 'The data provider is rate-limiting requests. Try again shortly.',
         not_authorized: 'No authorised market-data session is available.',
         access_denied: 'The provider refused the request (entitlement or throttling — reason unknown).',

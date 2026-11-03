@@ -94,9 +94,14 @@
 
     updateDayRange(q.low, q.high, ltp);
 
+    // A far-month / deep-OTM contract often has NO trade today: the provider then
+    // sends open=high=low=0 and volume=0. Saying so is clearer than four dashes.
+    var noTrades = (!q.open && !q.high && !q.low && !q.volume);
+
     var timeEl = el('liveTime');
     if (timeEl) {
       var bits = ['live'];
+      if (noTrades) { bits.push('no trades today'); }
       if (q.option_type) { bits.push(q.option_type + ' ' + fmtPlain(q.strike)); }
       if (q.expiry) { bits.push(q.expiry); }
       if (q.oi !== null && q.oi !== undefined) { bits.push('OI ' + fmtPlain(q.oi)); }
