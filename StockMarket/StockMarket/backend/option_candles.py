@@ -157,6 +157,15 @@ def fetch_option_candles(symbol: str,
 
     contract = resolve_contract(symbol, require_fresh=require_fresh)
     today = as_of or svc.now_ist_date()
+
+    # Serve a recent identical request from memory: the provider's historical
+    # quota is the scarce resource here (the equity backfill shares it), and a
+    # chart is re-requested on open and on every self-heal retry.
+    cache_key = _cache_key(contract.symbol, interval, window_days, today)
+    cached_payload = _cache_get(cache_key)
+    if cached_payload is not None:
+        return {**cached_payload, "cached": True}
+
     # Never request past the contract's own expiry: an option has no life after it.
     to_date = min(today, contract.expiry)
     from_date = to_date - timedelta(days=window_days)
@@ -239,8 +248,11 @@ def fetch_option_candles(symbol: str,
         except (TypeError, ValueError):
             continue
 
-    return {**base, "supported": True, "reason": None,
-            "candles": candles, "count": len(candles)}
+    payload = {**base, "supported": True, "reason": None,
+               "candles": candles, "count": len(candles)}
+    if candles:                                  # never cache an empty/partial body
+        _cache_put(cache_key, payload)
+    return {**payload, "cached": False}
 
 
 __all__ = ["INTERVALS", "DEFAULT_INTERVAL", "OptionCandleError",
