@@ -22,6 +22,19 @@
        · ITM wash on the in-the-money half, gold ATM row
        · strike stepper + LTP / GREEKS / ALL COLUMNS view switches
      =========================================================================== */
+  /* Scrollbars, exactly as the reference repo styles them (its index.css):
+     thin, 6px, TRANSPARENT track, slate thumb. It also lets the chain scroll --
+     that is what makes a wide column set usable -- but the bar no longer reads as
+     a bright stripe under the table. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #475569 transparent;
+  }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+  *::-webkit-scrollbar-thumb:hover { background: #8A9CB5; }
+
   :root {
     /* Instrument identity colours (same hues as the reference repo's theme). */
     --oc-call: #4FD1C5;
@@ -140,16 +153,8 @@
     border: 1px solid var(--oc-border); border-radius: 10px; background: #0b0c0f;
     overflow-x: auto;
     overflow-y: visible;
-    color-scheme: dark;                 /* dark native scrollbars */
-    scrollbar-width: thin;              /* Firefox */
-    scrollbar-color: #2f3540 #0b0c0f;
+    color-scheme: dark;
   }
-  .oc-panel::-webkit-scrollbar { height: 7px; }
-  .oc-panel::-webkit-scrollbar-track { background: #0b0c0f; border-radius: 4px; }
-  .oc-panel::-webkit-scrollbar-thumb {
-    background: #2f3540; border-radius: 4px; border: 1px solid #0b0c0f;
-  }
-  .oc-panel::-webkit-scrollbar-thumb:hover { background: #3c444f; }
   /* Tighter cells in the dense layouts so the table usually fits without any
      horizontal scroll at all (Greeks view adds eight narrow numeric columns). */
   .oc-panel table.oc-table.is-wide th,
@@ -555,20 +560,15 @@
   // (visible as the green band running wider than the orange one). Mirroring the
   // reference, the layout is chosen from the viewport and then the header array,
   // the row cells AND the colSpans all come from that same decision.
-  function layoutMode() {
-    var w = window.innerWidth || document.documentElement.clientWidth || 1024;
-    if (w <= 560) { return 'narrow'; }     // phone: strike + OI + LTP only
-    if (w <= 980) { return 'compact'; }    // laptop: full curated set, slim scroll
-    return 'full';
-  }
+  // Columns are NEVER dropped for width any more. The reference lets the chain
+  // scroll horizontally so every column stays reachable, and so do we -- one thin
+  // transparent-tracked bar (see the global scrollbar rules) instead of hiding
+  // Time Val / greeks on a phone, which made "Greeks View" empty there.
+  function layoutMode() { return 'full'; }
 
-  function wideLayout() {
-    // The Bid/Ask/Vol/Intrinsic/M'ness extras need real width.
-    return !!state.allColumns && layoutMode() === 'full';
-  }
+  function wideLayout() { return !!state.allColumns; }
 
   function ceHeaders() {
-    if (layoutMode() === 'narrow') { return ['OI', 'LTP']; }
     var mid = greeksShown() ? ['Delta', 'Gamma', 'Theta', 'Vega', 'POP'] : ['Time Val'];
     return wideLayout()
       ? ['Bid', 'Ask', 'Vol', 'OI Chg%', 'OI', '', 'IV'].concat(mid, ['Intrinsic', "M'ness", 'LTP'])
@@ -576,7 +576,6 @@
   }
 
   function peHeaders() {
-    if (layoutMode() === 'narrow') { return ['LTP', 'OI']; }
     var mid = greeksShown() ? ['POP', 'Vega', 'Theta', 'Gamma', 'Delta'] : ['Time Val'];
     return wideLayout()
       ? ['LTP', "M'ness", 'Intrinsic'].concat(mid, ['IV', '', 'OI', 'OI Chg%', 'Vol', 'Bid', 'Ask'])
@@ -701,17 +700,6 @@
       var ce = r.ce, pe = r.pe;
       html += '<tr' + (isAtm ? ' class="atm"' : '') + '>';
 
-      var narrowMode = (layoutMode() === 'narrow');
-      if (narrowMode) {
-        html += oiBarCell(ce, 'ce', maxCe);
-        html += ltpCell(ce, 'ce');
-        html += '<td class="strike">' + fmt(strike) + '</td>';
-        html += ltpCell(pe, 'pe');
-        html += oiBarCell(pe, 'pe', maxPe);
-        html += '</tr>';
-        return;
-      }
-
       if (wideLayout()) {
         html += cell(ce, strike, 'ce oc-col-wide', fmt(num(ce && ce.bid), 2), { isAtm: isAtm });
         html += cell(ce, strike, 'ce oc-col-wide', fmt(num(ce && ce.ask), 2), { isAtm: isAtm });
@@ -752,7 +740,6 @@
 
     el('chainBody').innerHTML = html;
     el('chainTable').className = 'oc-table' +
-                                (layoutMode() === 'narrow' ? ' is-narrow' : '') +
                                 (wideLayout() ? ' is-wide' : '') +
                                 (greeksShown() && !wideLayout() ? ' is-greeks' : '');
     state.maxCe = maxCe;
@@ -848,8 +835,7 @@
           return;
         }
         state.chain = r.body || {};
-        state.narrow = (layoutMode() === 'narrow');
-        _lastLayout = layoutMode();
+        state.narrow = isNarrow();
         state.mode = state.chain.mode;
         renderHead();
         renderRows(state.chain);
@@ -1012,14 +998,13 @@
     applyDeltas(d && d.rows);
   });
 
-  var _lastLayout = null;
   window.addEventListener('resize', function () {
-    var mode = layoutMode();
-    var n = (mode === 'narrow');
+    // The column SET no longer depends on width (it never drops columns), but the
+    // OI label switches to L/Cr on a phone-sized screen -- so re-render on change.
+    var n = isNarrow();
+    if (n === state.narrow) { return; }
     state.narrow = n;
-    if (mode === _lastLayout) { return; }
-    _lastLayout = mode;
-    if (state.chain) { renderHead(); renderRows(state.chain); }
+    if (state.chain) { renderRows(state.chain); }
   });
 
   el('stepVal').textContent = state.window;
