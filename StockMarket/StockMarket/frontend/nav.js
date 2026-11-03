@@ -771,16 +771,38 @@
     // ── Phase 2B: reveal the gated "Option Chain" nav item ──────────────────
     // The item ships hidden (inline display:none) and is revealed only when the
     // backend reports OPTIONS_ENABLED=1. Fail closed: any error leaves it hidden.
+    // The item used to appear only AFTER an /api/options/status round-trip, so on
+    // every page load the menu visibly grew a moment later (measured ~1 s on a
+    // mobile link) while Markets/Stocks/News were already there. The last known
+    // answer is now cached, so the item paints on the FIRST frame and the fetch
+    // below merely confirms (or corrects) it.
+    var OPTIONS_NAV_CACHE_KEY = 'leverage_options_nav_enabled';
+
     function revealOptionsNavIfEnabled() {
       var nodes = document.querySelectorAll('[data-options-gated="1"]');
       if (!nodes.length) return;
+
+      function paint(enabled) {
+        for (var i = 0; i < nodes.length; i++) {
+          nodes[i].style.display = enabled ? '' : 'none';
+        }
+      }
+
+      // 1) instant paint from the last confirmed answer (fail closed on a first
+      //    visit: no cache means nothing is shown until the backend answers).
+      var cached = null;
+      try { cached = localStorage.getItem(OPTIONS_NAV_CACHE_KEY); } catch (e) {}
+      if (cached === '1') { paint(true); }
+
+      // 2) confirm with the backend; this is authoritative and heals a stale cache.
       fetch('/api/options/status', { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (s) {
-          if (!s || !s.enabled) return;
-          for (var i = 0; i < nodes.length; i++) { nodes[i].style.display = ''; }
+          var enabled = !!(s && s.enabled);
+          try { localStorage.setItem(OPTIONS_NAV_CACHE_KEY, enabled ? '1' : '0'); } catch (e) {}
+          paint(enabled);
         })
-        .catch(function () { /* stays hidden */ });
+        .catch(function () { /* no answer: whatever the cache painted stands */ });
     }
 
     if (document.readyState === 'loading') {
