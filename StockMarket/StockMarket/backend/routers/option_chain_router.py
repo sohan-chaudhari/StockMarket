@@ -77,7 +77,8 @@ def _run(fn, *args, enabled_required: bool = True, **kwargs):
     except candles_svc.OptionCandleError as exc:
         raise HTTPException(
             status_code=getattr(exc, "status", 503),
-            detail={"code": exc.code, "message": str(exc), "retryable": False},
+            detail={"code": exc.code, "message": str(exc),
+                    "retryable": bool(getattr(exc, "retryable", False))},
         )
     except svc.OptionsLiveNotAuthorized as exc:
         raise HTTPException(status_code=503, detail=str(exc))

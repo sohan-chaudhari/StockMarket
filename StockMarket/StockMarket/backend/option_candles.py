@@ -252,6 +252,10 @@ class OptionCandleError(Exception):
 
     code = "option_candle_error"
     status = 503
+    #: True when retrying shortly is likely to succeed (a fetch still running,
+    #: a busy provider slot). The chart uses this to keep showing "loading"
+    #: instead of declaring a failure.
+    retryable = False
 
 
 class OptionCandleUnsupported(OptionCandleError):
@@ -464,9 +468,14 @@ def fetch_option_candles(symbol: str,
     try:
         payload = future.result(timeout=wait_sec)
     except concurrent.futures.TimeoutError:
-        raise OptionCandleProviderError(
+        # TRANSIENT: the fetch is still running (the shared future keeps going and
+        # will populate the cache). Marked retryable so the chart keeps showing
+        # "loading candles..." and retries instead of declaring a failure.
+        still_loading = OptionCandleProviderError(
             "Still fetching this contract's history from the provider; "
             "it will appear on the next attempt.")
+        still_loading.retryable = True
+        raise still_loading
     return _merge_forming({**payload, "cached": False}, contract, interval)
 
 

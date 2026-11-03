@@ -210,7 +210,18 @@
   // that: the server now SHARES the in-flight provider call, so a retry joins the
   // running fetch instead of queueing another one -- it lands as soon as the
   // history arrives.
-  var RETRY_DELAYS = [5000, 20000];
+  var RETRY_DELAYS = [5000, 15000, 30000, 45000];
+
+  // A retryable provider answer ("still fetching", slot busy, rate-limited) is a
+  // WAIT, not a failure: the request is still running on the server. Keep the
+  // "loading candles..." badge and try again instead of painting an error over an
+  // empty chart (that is exactly what the user saw: an error while it was loading).
+  function isTransient(body) {
+    var d = body && body.detail;
+    if (!d || typeof d !== 'object') { return false; }
+    if (d.retryable === true) { return true; }
+    return /still fetching|slot busy|rate.?limit/i.test(String(d.message || ''));
+  }
   function maybeRetry(range, c, attempt) {
     if (lastBars && lastBars.length) { return; }
     attempt = attempt || 0;
@@ -291,7 +302,17 @@
         return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
       })
       .then(function (res) {
-        if (!res.ok) { reportProblem(describeError(res.status, res.body)); maybeRetry(range, c, attempt); return; }
+        if (!res.ok) {
+          if (isTransient(res.body) && (attempt || 0) < RETRY_DELAYS.length) {
+            // keep loading, quietly
+            setBadge('loading candles\u2026', 'unverified');
+            maybeRetry(range, c, attempt);
+            return;
+          }
+          reportProblem(describeError(res.status, res.body));
+          maybeRetry(range, c, attempt);
+          return;
+        }
         var d = res.body || {};
         if (d.supported === false) {
           reportProblem('No history available for this contract (' + (d.reason || 'unsupported') + ').');
