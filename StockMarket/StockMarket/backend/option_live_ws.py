@@ -45,8 +45,12 @@ from typing import Dict, List, Optional, Tuple
 logger = logging.getLogger(__name__)
 
 #: Broker caps a socket at ~200 tokens (reference finding, same limit we enforce
-#: in ``angelone_service.option_subscription_max``).
-MAX_TOKENS = 200
+#: in ``angelone_service.option_subscription_max``). The cap is PER CONNECTION and
+#: the equity feed shares that same socket, so the chain deliberately claims only
+#: part of it: the default window (15 -> 62 contracts) fits comfortably, and a
+#: wider window is truncated here rather than pushing the equity feed over the
+#: broker's limit. Truncation is reported in the watch response, never silent.
+MAX_TOKENS = 120
 #: 2.5 Hz, the reference's chosen ceiling -- fast enough to read as live, cheap
 #: enough that a phone on mobile data is not paying for every tick.
 _MIN_INTERVAL = 0.4
@@ -61,8 +65,17 @@ _last_watch_error: Optional[str] = None
 
 
 def _service():
-    import angelone_service
-    return angelone_service
+    """The AngelOne service INSTANCE.
+
+    ``angelone_service`` the module exposes a singleton instance of the same
+    name (module attribute ``angelone_service.angelone_service``); the tick store
+    and the subscribe/unsubscribe methods live on that instance, which is why
+    ``main.py`` reaches ``angelone_service.latest_ticks`` and works. Resolve the
+    instance explicitly, falling back to the module only if it is absent so the
+    deltas degrade to "nothing to send" rather than raising.
+    """
+    import angelone_service as mod
+    return getattr(mod, "angelone_service", mod)
 
 
 def reset() -> None:
@@ -130,6 +143,15 @@ def watch(underlying: str, expiry, strike_window: int) -> dict:
                 _watched.pop(token, None)
                 _last_sig.pop(token, None)
 
+    # The feed has its own switch (OPTIONS_WS_ENABLED) that is OFF by default, and
+    # nothing else in the app turns it on. Enabling it here keeps the option feed
+    # scoped to "somebody is actually looking at a chain": no chain view, no tokens.
+    if not getattr(svc_obj, "option_subscriptions_enabled", False):
+        try:
+            svc_obj.enable_option_subscriptions(True)
+        except Exception as exc:                        # pragma: no cover - defensive
+            logger.warning("[OptionWS] could not enable the option feed: %s", exc)
+
     payload = [{"symbol": sym, "token": tok, "exch_seg": "NFO"} for tok, sym in wanted]
     try:
         summary = svc_obj.subscribe_option_contracts(payload)
@@ -150,7 +172,7 @@ def watch(underlying: str, expiry, strike_window: int) -> dict:
         "underlying": und,
         "expiry": exp.isoformat(),
         "window": window,
-        "requested": summary.get("requested", len(payload)),
+        "requested": summary.get("requested") or len(payload),
         "subscribed": len(summary.get("subscribed") or []),
         "already_watching": len(summary.get("skipped") or []),
         "watching": active,

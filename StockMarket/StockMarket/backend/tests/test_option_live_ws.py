@@ -125,12 +125,15 @@ def test_zero_or_missing_ltp_is_skipped(svc):
     assert frame == [["333", 12.5, 30]]
 
 
-def test_the_token_cap_is_reported():
-    assert ws.MAX_TOKENS == 200, "must mirror the broker's per-connection cap"
+def test_the_token_budget_leaves_room_for_the_equity_feed():
+    """The ~200-token cap is PER CONNECTION and equities share the socket, so the
+    chain must claim only part of it rather than starving the equity feed."""
+    assert 0 < ws.MAX_TOKENS < 200
+    assert ws.MAX_TOKENS == 120
 
 
 def test_stats_reports_the_bounds(svc):
     info = ws.stats()
     assert info["watching"] == 0
-    assert info["max_tokens"] == 200
+    assert info["max_tokens"] == ws.MAX_TOKENS
     assert info["min_interval_sec"] == 0.4
