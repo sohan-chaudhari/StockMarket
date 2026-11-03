@@ -10724,7 +10724,17 @@ async def _backfill_job_worker():
             # claimed while it is hot.
             import historical_service as _hs_mod
             _cool = _hs_mod.rate_limit_backoff_remaining()
-            done = await asyncio.to_thread(bj.run_batch, batch, None, _cool > 1)
+            # THE SESSION BELONGS TO THE USER. The historical API quota is
+            # account-wide, so a background repair competes with the chart a person
+            # is opening right now: with ~1,300 retry_wait jobs this is exactly what
+            # made a contract chart return 503 (measured 2026-11-03: 36 rate-limit
+            # hits in 30 minutes). While the market is open only user-triggered
+            # (priority) repairs are claimed; the backlog drains after the close,
+            # where the batch is larger anyway. Revert with
+            # BACKFILL_PAUSE_MARKET_HOURS=0.
+            _pause_bg = os.getenv("BACKFILL_PAUSE_MARKET_HOURS", "1") != "0"
+            user_only = (_cool > 1) or (market_open and _pause_bg)
+            done = await asyncio.to_thread(bj.run_batch, batch, None, user_only)
             if done:
                 print(f"[BackfillWorker] {len(done)} job(s) processed (market_open={market_open})")
             await asyncio.to_thread(bj.cleanup)
