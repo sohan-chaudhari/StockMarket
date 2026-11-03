@@ -34,6 +34,7 @@ import option_chain_service as svc
 import option_candles as candles_svc
 import option_instruments as oi
 import option_live_service as live_svc
+import option_live_ws as live_ws
 import option_provider as prov
 from rate_limiter import limiter
 
@@ -313,6 +314,27 @@ def get_strikes(
         expiry=expiry,
         require_fresh=require_fresh,
     )
+
+
+@router.post("/watch", summary="Keep this chain window tick-live on the broker socket")
+@limiter.limit("60/minute")
+def watch_chain(
+    request: Request,
+    underlying: str = Query(..., max_length=32),
+    expiry: str = Query(..., max_length=32),
+    window: int = Query(15, ge=1, le=40),
+):
+    """Subscribe exactly the contracts this chain window shows.
+
+    The premiums then arrive over the dashboard WebSocket as delta-only
+    ``[[token, ltp, oi]]`` frames, so the browser no longer has to re-fetch the
+    whole chain (one optionGreek + one-to-two quote calls) just to see the
+    prices move. Calling it again with a different expiry REPLACES the set.
+
+    Never raises for a broker-side refusal: the response says whether the socket
+    accepted it, and the chain keeps working over REST either way.
+    """
+    return _run(live_ws.watch, underlying, expiry, window)
 
 
 @router.get("/contract", summary="Resolve one option contract")

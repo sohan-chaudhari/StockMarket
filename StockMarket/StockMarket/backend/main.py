@@ -9112,6 +9112,37 @@ async def _broadcast_angel_ticks():
 # about. A plain list is enough here -- workers=1 (gunicorn.conf.py) means
 # there is exactly one process appending to it, all from the same event
 # loop, so no lock is needed.
+async def _broadcast_option_chain():
+    """Push live option premiums for the chain a visitor is looking at.
+
+    Modelled on the reference implementation: the visible contracts are kept
+    tick-live on the broker socket (mode 3, the only mode carrying open
+    interest) and only the ones that MOVED are sent, at most 2.5 Hz, as
+    ``[[token, ltp, oi], ...]``. The table patches those cells in place, so the
+    chain no longer needs a REST re-fetch (1 optionGreek + 1-2 quote calls) just
+    to make its prices tick.
+
+    Costs nothing when nobody is watching: ``publish()`` returns None for an
+    empty watch set and the loop simply sleeps.
+    """
+    import option_live_ws as _live_ws
+    while True:
+        try:
+            frame = _live_ws.publish()
+            if frame:
+                await manager.broadcast({
+                    "type": "option_chain_delta",
+                    "data": frame,
+                    "ts": datetime.now(IST).isoformat(),
+                })
+                await asyncio.sleep(0.2)
+            else:
+                await asyncio.sleep(0.25)
+        except Exception as e:
+            print(f"[OptionChainWS] Broadcast error: {e}")
+            await asyncio.sleep(0.5)
+
+
 _background_tasks: list = []
 
 
@@ -11378,6 +11409,7 @@ async def startup():
     # Start broadcast loops
     bc1 = _track_task(asyncio.create_task(_broadcast_dashboard()))
     bc2 = _track_task(asyncio.create_task(_broadcast_angel_ticks()))
+    bc3 = _track_task(asyncio.create_task(_broadcast_option_chain()))
     bc1.add_done_callback(_log_task_error)
     bc2.add_done_callback(_log_task_error)
 

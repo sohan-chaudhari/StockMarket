@@ -281,6 +281,9 @@
   <div id="meta" class="oc-meta"></div>
 </main>
 
+<!-- ws.js carries the live option premiums (option_chain_delta). Versioned
+     because nginx serves .js with a 30-day immutable cache. -->
+<script src="ws.js?v=5"></script>
 <script src="nav.js?v=16"></script>
 <script>
 (function () {
@@ -300,7 +303,12 @@
     spot: null,
     spotAt: 0,
     chain: null,
-    narrow: false
+    narrow: false,
+    byToken: null,        // token -> { ltp: <td>, oi: <td> } for in-place patching
+    maxCe: 0,
+    maxPe: 0,
+    wsLive: false,        // true once a delta frame actually arrives
+    watch: null           // last /api/options/watch summary
   };
 
   function el(id) { return document.getElementById(id); }
@@ -530,7 +538,8 @@
       inner = '<a href="overview.html?ticker=' + encodeURIComponent(side.symbol) +
               '" title="Open ' + side.symbol + '">' + inner + '</a>';
     }
-    return '<td class="' + cls + ' ltp">' + inner + '</td>';
+    return '<td class="' + cls + ' ltp" data-kind="ltp" data-tok="' +
+           (side && side.token ? side.token : '') + '">' + inner + '</td>';
   }
 
   function oiBarCell(side, cls, maxOi) {
@@ -540,7 +549,8 @@
     var bar = '<div class="oc-bar ' + (cls === 'ce' ? 'ce' : 'pe') + '">' +
               (pct > 0 ? '<i style="width:' + pct.toFixed(1) + '%"></i>' : '') +
               '<b>' + (label === null ? '<span class="oc-na">&#8212;</span>' : label) + '</b></div>';
-    return '<td class="' + cls + '">' + bar + '</td>';
+    return '<td class="' + cls + '" data-kind="oi" data-tok="' +
+           (side && side.token ? side.token : '') + '">' + bar + '</td>';
   }
 
   function greeksCells(side, cls) {
@@ -620,6 +630,21 @@
 
     el('chainBody').innerHTML = html;
     el('chainTable').className = 'oc-table' + (state.narrow ? ' is-narrow' : '');
+    state.maxCe = maxCe;
+    state.maxPe = maxPe;
+
+    // Index the patchable cells once per render: a delta frame then touches an
+    // element directly instead of re-rendering the table.
+    state.byToken = {};
+    var tagged = el('chainBody').querySelectorAll('td[data-tok]');
+    for (var ti = 0; ti < tagged.length; ti++) {
+      var td = tagged[ti];
+      var tok = td.getAttribute('data-tok');
+      if (!tok) { continue; }
+      var entry = state.byToken[tok] || (state.byToken[tok] = {});
+      entry[td.getAttribute('data-kind')] = td;
+    }
+
     renderInsight(rows);
   }
 
@@ -659,6 +684,7 @@
     if (typeof chain.data_age_sec === 'number') { m.push('age ' + chain.data_age_sec.toFixed(1) + 's'); }
     m.push(((chain.strikes || []).length) + ' strikes');
     if (state.spot) { m.push('spot ' + Number(state.spot).toLocaleString('en-IN', { maximumFractionDigits: 2 })); }
+    if (state.wsLive) { m.push('live ' + (state.watch && state.watch.watching ? state.watch.watching + ' contracts' : 'WS')); }
     if (chain.unavailable_fields && chain.unavailable_fields.length) {
       m.push('missing: ' + chain.unavailable_fields.join(', '));
     }
@@ -672,6 +698,7 @@
     var expiry = el('expirySelect').value;
     if (!expiry) { return; }
     var requestedUnderlying = state.underlying;
+    state.wsLive = false;
     var seq = ++_reqSeq;
     if (!silent) { setState('Loading chain\u2026'); }
 
@@ -703,6 +730,7 @@
         el('state').style.display = 'none';
         el('tableWrap').style.display = 'block';
         renderMeta(state.chain);
+        watchChain(requestedUnderlying, expiry);
       })
       .catch(function (e) {
         if (seq !== _reqSeq) { return; }
@@ -710,6 +738,64 @@
         if (silent && state.chain) { el('meta').textContent = 'refresh failed: ' + msg + ' \u2014 showing the last prices'; return; }
         setState('Chain unavailable: ' + msg, true);
       });
+  }
+
+  // Ask the server to keep exactly these contracts tick-live on the broker
+  // socket. Calling it again (new expiry / wider window) REPLACES the set, so
+  // the socket never accumulates tokens from a chain the visitor left.
+  var _watchSeq = 0;
+  function watchChain(underlying, expiry) {
+    var seq = ++_watchSeq;
+    fetch('/api/options/watch?underlying=' + encodeURIComponent(underlying) +
+          '&expiry=' + encodeURIComponent(expiry) + '&window=' + encodeURIComponent(state.window),
+          { method: 'POST', credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (seq !== _watchSeq || !d) { return; }
+        state.watch = d;
+        if (state.chain) { renderMeta(state.chain); }
+      })
+      .catch(function () { /* REST polling still works */ });
+  }
+
+  // Delta-only frame: [[token, ltp, oi], ...]. Patch the two price cells that
+  // belong to that contract -- no re-render, no scroll jump, no REST call.
+  function applyDeltas(rows) {
+    if (!state.byToken || !rows || !rows.length) { return; }
+    var touched = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var tok = String(rows[i][0]);
+      var entry = state.byToken[tok];
+      if (!entry) { continue; }
+
+      var ltp = Number(rows[i][1]);
+      var oi = Number(rows[i][2]);
+      var ltpTd = entry.ltp;
+      if (ltpTd && isFinite(ltp)) {
+        var text = ltp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        var anchor = ltpTd.querySelector('a');
+        if (anchor) { anchor.textContent = text; } else { ltpTd.textContent = text; }
+      }
+
+      var oiTd = entry.oi;
+      if (oiTd && isFinite(oi)) {
+        var bar = oiTd.querySelector('.oc-bar');
+        var fill = oiTd.querySelector('.oc-bar > i');
+        var label = oiTd.querySelector('.oc-bar > b');
+        var isCe = bar && bar.classList.contains('ce');
+        var max = isCe ? state.maxCe : state.maxPe;
+        if (max > 0 && fill) { fill.style.width = Math.min(100, (oi / max) * 100).toFixed(1) + '%'; }
+        if (label) {
+          var shown = state.narrow ? compactOi(oi) : fmtOi(oi);
+          label.innerHTML = (shown === null || shown === undefined) ? '<span class="oc-na">&#8212;</span>' : shown;
+        }
+      }
+      touched++;
+    }
+    if (touched && !state.wsLive) {
+      state.wsLive = true;
+      if (state.chain) { renderMeta(state.chain); }
+    }
   }
 
   function loadExpiries() {
@@ -776,18 +862,28 @@
   window.loadChain = loadChain;
 
   /* ------------------------------ boot ------------------------------------- */
+  // Poll cadence follows the socket: while delta frames are arriving, the REST
+  // call is only needed for the slow-moving fields (IV, greeks, OI-change), so it
+  // drops to one a minute. Without a live socket it stays at the old 10 s.
   var _timer = null;
   function startAutoRefresh() {
     if (_timer) { return; }
-    _timer = setInterval(function () {
-      if (document.hidden) { return; }
-      if (el('state').style.display !== 'none') { return; }
+    function tick() {
+      if (document.hidden) { _timer = setTimeout(tick, REFRESH_MS); return; }
+      if (el('state').style.display !== 'none') { _timer = setTimeout(tick, REFRESH_MS); return; }
       loadChain(true);
-    }, REFRESH_MS);
+      _timer = setTimeout(tick, state.wsLive ? 60000 : REFRESH_MS);
+    }
+    _timer = setTimeout(tick, REFRESH_MS);
   }
 
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && el('state').style.display === 'none') { loadChain(true); }
+  });
+
+  window.addEventListener('option_chain_delta', function (evt) {
+    var d = evt && evt.detail;
+    applyDeltas(d && d.rows);
   });
 
   window.addEventListener('resize', function () {

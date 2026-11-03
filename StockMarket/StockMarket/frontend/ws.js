@@ -107,6 +107,13 @@
           window.dispatchEvent(new CustomEvent('dashboard_market_status', { detail: msg }));
           break;
 
+        case 'option_chain_delta':
+          // Delta-only option premiums: [[token, ltp, oi], ...]. The chain page
+          // patches those cells in place, so a live premium never needs a REST
+          // re-fetch of the whole chain.
+          window.dispatchEvent(new CustomEvent('option_chain_delta', { detail: { rows: msg.data, serverTs: msg.ts } }));
+          break;
+
         case 'pong':
           break;
 
