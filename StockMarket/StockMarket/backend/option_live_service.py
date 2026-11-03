@@ -395,8 +395,35 @@ def inflight_info() -> Dict[str, int]:
 # Live chain
 # ---------------------------------------------------------------------------
 
+def _spot_price(underlying: str) -> Optional[float]:
+    """Live spot for the underlying, from the ticks the platform already holds.
+
+    No provider call: the index feeds are already subscribed. Returns None when
+    there is no usable tick, in which case the ladder midpoint is used.
+    """
+    try:
+        import angelone_service as _asm
+        service = getattr(_asm, "angelone_service", None)
+        if service is None:
+            return None
+        with service.latest_ticks_lock:
+            tick = dict(service.latest_ticks.get(underlying) or {})
+        price = float(tick.get("current_price") or 0)
+        return price if price > 0 else None
+    except Exception:
+        return None
+
+
 def _contract_map(master, und: str, expiry: date, ladder, window: int) -> Dict[merge.Key, object]:
-    mid = len(ladder) // 2
+    # Centre on the strike NEAREST THE SPOT, not on the ladder midpoint: a NIFTY
+    # ladder spans far beyond the money, so the midpoint lands deep ITM where the
+    # provider publishes no IV/greeks (measured 2026-11-03: 12 of 22 rows had
+    # greeks). Falls back to the midpoint when no spot tick is available.
+    spot = _spot_price(und)
+    if spot is not None:
+        mid = min(range(len(ladder)), key=lambda i: abs(float(ladder[i]) - spot))
+    else:
+        mid = len(ladder) // 2
     lo, hi = max(0, mid - window), min(len(ladder), mid + window + 1)
     contracts: Dict[merge.Key, object] = {}
     for strike in ladder[lo:hi]:
