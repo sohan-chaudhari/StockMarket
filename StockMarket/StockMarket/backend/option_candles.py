@@ -265,20 +265,43 @@ def fetch_option_candles(symbol: str,
     import historical_service as hist
 
     service = hist.historical_service
-    try:
-        rows = service.get_historical_candles(
+
+    def _fetch(use_priority: bool):
+        return service.get_historical_candles(
             contract.symbol,
             provider_interval,
             datetime.combine(from_date, datetime.min.time()),
             datetime.combine(to_date, datetime.max.time()),
             exchange=contract.exch_seg,
             raise_on_error=True,
-            # A user just opened this contract's chart: take the dedicated
-            # priority slot (1 per 20 s) instead of being refused by the shared
-            # EQUITY backfill cooldown, which otherwise blocks option history for
-            # 90 s at a time during market hours (measured 2026-11-03).
-            priority=True,
+            priority=use_priority,
         )
+
+    # ROUTING (measured live 2026-11-03, market open):
+    #   * the PRIORITY path is a global "1 user repair per 20 s" slot. Using it
+    #     unconditionally meant that opening a second contract chart -- or a 1D
+    #     chart right after a 5m one -- answered 503 "priority slot busy", even
+    #     though the provider was perfectly willing to serve it.
+    #   * the SHARED path is paced and always available unless the account-wide
+    #     cooldown is hot (that cooldown is what the priority slot exists to
+    #     escape).
+    # So: use the shared path when it is open, take the priority slot only when
+    # the cooldown is hot, and if the slot is taken anyway, retry on the shared
+    # path. The last-known-good fallback below still covers a genuine outage.
+    _cooldown_left = 0.0
+    try:
+        _cooldown_left = hist.rate_limit_backoff_remaining()
+    except Exception:                                  # pragma: no cover - defensive
+        _cooldown_left = 0.0
+
+    try:
+        try:
+            rows = _fetch(_cooldown_left > 0)
+        except hist.HistoricalFetchError as _first:
+            if "priority slot busy" in str(_first).lower():
+                rows = _fetch(False)                   # paced path instead
+            else:
+                raise
     except hist.HistoricalFetchError as exc:
         fallback = _stale_get(cache_key)
         if fallback is not None:
