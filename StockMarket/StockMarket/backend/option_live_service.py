@@ -770,6 +770,13 @@ def contract_quote(symbol: str, *, timeout: Optional[float] = None,
         "option_type": contract.option_type,
         "exchange": contract.exch_seg,
         "ltp": row.get("ltp"),
+        # The FULL quote already carries the day's OHLC (the previous close arrives
+        # as "close"). The overview page needs these to fill Key Statistics; they
+        # were never surfaced before, so every field read "--".
+        "open": row.get("open"),
+        "high": row.get("high"),
+        "low": row.get("low"),
+        "prev_close": row.get("close"),
         "oi": row.get("oi"),
         "oi_change": merge.oi_change(previous, key, row.get("oi"), as_of, sid),
         "volume": row.get("volume"),
