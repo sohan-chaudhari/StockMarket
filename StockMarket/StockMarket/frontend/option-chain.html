@@ -4,364 +4,811 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Option Chain - LEVERAGE</title>
-<!-- Same shared stylesheet stack the rest of the platform uses (stock.html /
-     markets.html), so this page inherits the real design tokens, nav and
-     responsive rules instead of defining its own palette. -->
+<!-- Same shared stylesheet stack the rest of the platform uses, so this page
+     inherits the real design tokens, nav and responsive rules. -->
 <link rel="stylesheet" href="tokens.css?v=2">
 <link rel="stylesheet" href="index.css?v=85">
 <link rel="stylesheet" href="nav.css?v=15">
 <link rel="stylesheet" href="responsive.css?v=13">
 <style>
-  /* Chain-specific styling only; every colour comes from tokens.css. */
-  :root { --up: var(--success); --down: var(--danger); --mock: var(--warning); }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg-color); color:var(--text-primary);
-         font-family:var(--font-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); }
-  .oc-wrap { max-width:1180px; margin:0 auto; padding:var(--space-4, 16px); }
-  .oc-head { display:flex; align-items:center; gap:var(--space-3, 12px); flex-wrap:wrap;
-             margin-bottom:var(--space-3, 12px); }
-  .oc-head h1 { font-size:1.35rem; margin:0; font-weight:700; letter-spacing:-0.02em; }
-  .oc-mock { background:rgba(245,158,11,.14); border:1px solid rgba(245,158,11,.4);
-             color:var(--mock); font-size:.72rem; font-weight:700; letter-spacing:.04em;
-             padding:4px 9px; border-radius:var(--radius-pill, 999px); text-transform:uppercase; }
-  /* live, verified: green. live, unverified: amber (default .oc-mock colour). */
-  .oc-mock.oc-live { color:var(--up); background:rgba(38,166,154,.14);
-                     border-color:rgba(38,166,154,.4); }
-  .oc-mock.oc-unverified { color:var(--mock); }
-  /* live mode selected but OPTIONS_LIVE_AUTHORIZED is not set: nothing is served */
-  .oc-mock.oc-blocked { color:var(--danger); background:rgba(242,54,69,.12);
-                        border-color:rgba(242,54,69,.4); }
-  /* a contract cell links to that contract's own chart */
-  /* The whole price cell is the click target: a bare number was too small to hit,
-     especially on mobile. */
-  .oc-link { display:block; color:inherit; text-decoration:none; cursor:pointer;
-             padding:8px 6px; margin:-8px -6px; border-radius:6px; }
-  .oc-link:hover { background:rgba(37,99,235,.14); text-decoration:underline; }
-  .oc-ctl { display:flex; gap:var(--space-2, 8px); flex-wrap:wrap; align-items:center;
-            margin-bottom:var(--space-3, 12px); }
-  .oc-btn { background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-primary);
-            padding:7px 14px; border-radius:var(--radius-sm, 8px); cursor:pointer; font-size:.85rem; }
-  .oc-btn.active { border-color:var(--up); color:var(--up); }
-  select { background:var(--card-bg); border:1px solid var(--border-color); color:var(--text-primary);
-           padding:7px 10px; border-radius:var(--radius-sm, 8px); font-size:.85rem; max-width:100%; }
-  .oc-meta { color:var(--text-secondary); font-size:.78rem; margin-left:auto; }
-  .oc-note { background:rgba(245,158,11,.08); border:1px solid rgba(245,158,11,.25);
-             color:#fbbf24; font-size:.78rem; padding:9px 12px;
-             border-radius:var(--radius-sm, 8px); margin-bottom:var(--space-3, 12px); }
-  table { width:100%; border-collapse:collapse; font-size:.82rem; }
-  thead th { position:sticky; top:0; background:var(--bg-color); color:var(--text-secondary);
-             font-weight:600; font-size:.72rem; text-transform:uppercase;
-             letter-spacing:.04em; padding:8px 6px; border-bottom:1px solid var(--border-color); }
-  tbody td { padding:6px; border-bottom:1px solid rgba(51,51,51,.6); text-align:right; }
-  tbody td.strike { text-align:center; font-weight:700; background:rgba(38,166,154,.06); }
-  .ce { color:var(--up); } .pe { color:var(--down); }
-  .na { color:var(--text-muted); }
-  tbody tr:hover { background:var(--hover-overlay); }
-  .oc-state { padding:22px; text-align:center; color:var(--text-secondary); font-size:.85rem;
-              border:1px dashed var(--border-color); border-radius:var(--radius-sm, 8px); }
-  .oc-scroll { overflow-x:auto; border:1px solid var(--border-color);
-               border-radius:var(--radius-sm, 8px); }
-  @media (max-width:768px) {
-    .oc-head h1 { font-size:1.1rem; }
-    .oc-meta { margin-left:0; width:100%; }
-    table { font-size:.76rem; }
+  /* ===========================================================================
+     Option-chain layout, ported from the reference chain UI
+     (Taksh-Shah/Options-Upgradation :: ChainAnalyticsSection) onto this
+     platform's own tokens. Their component is React + inline styles; this page
+     is plain HTML, so the same visual language is expressed in CSS:
+       · CALLS / PUTS band headers in the instrument colours
+       · a mirrored CE | Strike | PE table
+       · OI "wall" bars scaled to the largest OI in the visible window
+       · ITM wash on the in-the-money half, gold ATM row
+       · strike stepper + LTP / GREEKS / ALL COLUMNS view switches
+     =========================================================================== */
+  :root {
+    /* Instrument identity colours (same hues as the reference repo's theme). */
+    --oc-call: #4FD1C5;
+    --oc-put: #DD6B20;
+    --oc-call-text: #6FE3D6;
+    --oc-put-text: #F0955E;
+    --oc-atm: #C9B473;
+    --oc-atm-bg: rgba(201, 180, 115, 0.08);
+    --oc-atm-strong: rgba(201, 180, 115, 0.10);
+    --oc-itm-call: rgba(79, 209, 197, 0.16);
+    --oc-itm-put: rgba(221, 107, 32, 0.16);
+    --oc-bull: #5CD68A;
+    --oc-bear: #E89191;
+    --oc-muted: #94A3B8;
+    --oc-primary: #E2E8F0;
+    --oc-border: rgba(255, 255, 255, 0.08);
+    --oc-track: rgba(255, 255, 255, 0.04);
+    --oc-toggle-on-bg: rgba(74, 127, 179, 0.18);
+    --oc-toggle-on-border: rgba(74, 127, 179, 0.4);
+    --oc-toggle-on-text: #7FB2E5;
+    /* Density floor used by the reference chain: 0.8rem cells, 0.75rem secondary. */
+    --oc-cell: 0.8rem;
+    --oc-cell-sm: 0.75rem;
+    --oc-head: 0.8rem;
+    --oc-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Roboto Mono', monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg-color); color: var(--text-primary);
+    font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+  }
+  .oc-wrap { max-width: 1400px; margin: 0 auto; padding: var(--space-4, 16px); }
+
+  /* ---------- header + the three controls (kept from our own page) ---------- */
+  .oc-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .oc-head h1 { font-size: 1.25rem; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+  .oc-badge {
+    font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 3px 9px; border-radius: 999px; border: 1px solid transparent;
+  }
+  .oc-badge.live { color: #26a69a; background: rgba(38, 166, 154, 0.14); border-color: rgba(38, 166, 154, 0.4); }
+  .oc-badge.warn { color: #f59e0b; background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.35); }
+  .oc-badge.blocked { color: #ff6b7a; background: rgba(242, 54, 69, 0.12); border-color: rgba(242, 54, 69, 0.35); }
+
+  .oc-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+  .oc-pill {
+    font: inherit; font-size: 0.82rem; font-weight: 600; line-height: 1;
+    padding: 9px 18px; border-radius: 9px; cursor: pointer;
+    background: #0e0f12; color: #d1d4dc; border: 1px solid #2a2e39;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  }
+  .oc-pill:hover { border-color: #3a4050; }
+  .oc-pill.active { color: #26a69a; border-color: #26a69a; background: rgba(38, 166, 154, 0.07); }
+
+  .oc-select-wrap { position: relative; display: inline-flex; align-items: center; }
+  .oc-select {
+    font: inherit; font-size: 0.82rem; font-weight: 600;
+    padding: 9px 34px 9px 14px; border-radius: 9px; cursor: pointer;
+    background: #0e0f12; color: #d1d4dc; border: 1px solid #2a2e39;
+    appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  }
+  .oc-select:focus { outline: none; border-color: #26a69a; }
+  .oc-select-wrap::after {
+    content: ''; position: absolute; right: 13px; top: 50%; width: 7px; height: 7px;
+    border-right: 1.6px solid #d1d4dc; border-bottom: 1.6px solid #d1d4dc;
+    transform: translateY(-70%) rotate(45deg); pointer-events: none;
+  }
+
+  /* ---------- insight banner (reference InsightBanner) ---------- */
+  .oc-insight {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 11px 14px; border-radius: 8px; margin: 6px 0 12px;
+    border: 1px solid var(--oc-border); border-left-width: 3px;
+    font-family: var(--oc-mono); font-size: 0.78rem; line-height: 1.5; color: var(--oc-primary);
+  }
+  .oc-insight .oc-ico { font-size: 0.9rem; line-height: 1; margin-top: 1px; }
+  .oc-insight.bullish { border-left-color: var(--oc-bull); background: rgba(92, 214, 138, 0.06); }
+  .oc-insight.bearish { border-left-color: var(--oc-bear); background: rgba(232, 145, 145, 0.06); }
+  .oc-insight.neutral { border-left-color: var(--oc-muted); background: rgba(100, 116, 139, 0.06); }
+
+  /* ---------- toolbar: legend + stepper + view switches ---------- */
+  .oc-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 10px; margin-bottom: 8px;
+  }
+  .oc-legend { font-size: 0.72rem; color: var(--oc-muted); }
+  .oc-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .oc-stepper { display: inline-flex; align-items: center; gap: 6px; }
+  .oc-stepper .lbl { font-size: 0.72rem; color: var(--oc-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .oc-step {
+    width: 28px; height: 28px; border-radius: 6px; cursor: pointer;
+    background: var(--oc-track); border: 1px solid var(--oc-border); color: var(--oc-muted);
+    font-size: 0.85rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .oc-step:hover { color: #fff; border-color: #3a4050; }
+  .oc-step:disabled { opacity: 0.35; cursor: not-allowed; }
+  .oc-step-val { font-family: var(--oc-mono); font-size: 0.75rem; color: var(--oc-primary); min-width: 1.6em; text-align: center; }
+  .oc-toggle {
+    font: inherit; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em;
+    font-family: var(--oc-mono); min-height: 32px; padding: 0 11px; border-radius: 6px; cursor: pointer;
+    background: var(--oc-track); border: 1px solid var(--oc-border); color: var(--oc-muted);
+  }
+  .oc-toggle.active { background: var(--oc-toggle-on-bg); border-color: var(--oc-toggle-on-border); color: var(--oc-toggle-on-text); }
+  .oc-note { font-size: 0.7rem; color: var(--oc-muted); margin-bottom: 6px; line-height: 1.5; }
+
+  /* ---------- table ---------- */
+  .oc-panel {
+    border: 1px solid var(--oc-border); border-radius: 10px; background: #0b0c0f;
+    overflow: auto; max-height: calc(100vh - 250px);
+  }
+  table.oc-table { border-collapse: collapse; width: 100%; min-width: 820px; }
+  table.oc-table.is-narrow { min-width: 0; }
+  .oc-table thead { position: sticky; top: 0; z-index: 2; background: #0b0c0f; }
+  .oc-table th { padding: 6px 9px; font-weight: 600; }
+  .oc-band-calls, .oc-band-puts {
+    font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 6px 8px; text-align: center;
+  }
+  .oc-band-calls { color: var(--oc-call); background: rgba(79, 209, 197, 0.08); border-top-left-radius: 6px; }
+  .oc-band-puts { color: var(--oc-put); background: rgba(221, 107, 32, 0.08); border-top-right-radius: 6px; }
+  .oc-colhdr { font-size: var(--oc-head); text-transform: uppercase; font-weight: 600; white-space: nowrap; }
+  .oc-colhdr.ce { color: var(--oc-call); text-align: right; }
+  .oc-colhdr.pe { color: var(--oc-put); text-align: left; }
+  .oc-colhdr.strike { color: var(--text-secondary); text-align: center; }
+  .oc-table thead tr:last-child th { border-bottom: 1px solid var(--oc-border); }
+
+  .oc-table td {
+    padding: 5px 9px; font-family: var(--oc-mono); font-size: var(--oc-cell-sm);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .oc-table td.ce { text-align: right; }
+  .oc-table td.pe { text-align: left; }
+  .oc-table td.strike {
+    text-align: center; font-size: var(--oc-cell); font-weight: 700; color: var(--oc-primary);
+    border-left: 1px solid var(--oc-border); border-right: 1px solid var(--oc-border);
+  }
+  .oc-table tr.atm { background: var(--oc-atm-bg); }
+  .oc-table tr.atm td.strike { color: var(--oc-atm); background: var(--oc-atm-strong); }
+  .oc-table tr:hover td.strike { background: rgba(74, 127, 179, 0.12); }
+  .oc-table td.itm-ce { background: var(--oc-itm-call); }
+  .oc-table td.itm-pe { background: var(--oc-itm-put); }
+  .oc-table td.ltp { font-size: var(--oc-cell); font-weight: 700; }
+  .oc-table td.ltp a { color: inherit; text-decoration: none; border-bottom: 1px dotted rgba(209, 212, 220, 0.35); }
+  .oc-table td.ltp a:hover { border-bottom-color: currentColor; }
+  .oc-na { color: #5a6272; }
+
+  /* OI wall: faint full-width track + a near-edge gradient fill, so a small OI
+     and an empty cell never look alike. */
+  .oc-bar { position: relative; height: 21px; min-width: 78px; background: var(--oc-track); border-radius: 3px; overflow: hidden; }
+  .oc-bar > i { position: absolute; top: 0; bottom: 0; display: block; min-width: 3px; }
+  .oc-bar.ce > i { right: 0; background: linear-gradient(to left, rgba(79, 209, 197, 0.36), rgba(79, 209, 197, 0.14)); border-right: 2px solid var(--oc-call); }
+  .oc-bar.pe > i { left: 0; background: linear-gradient(to right, rgba(221, 107, 32, 0.36), rgba(221, 107, 32, 0.14)); border-left: 2px solid var(--oc-put); }
+  .oc-bar > b {
+    position: absolute; top: 0; line-height: 21px; font-weight: 600; font-size: var(--oc-cell-sm);
+    color: var(--oc-primary); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  }
+  .oc-bar.ce > b { right: 5px; }
+  .oc-bar.pe > b { left: 5px; }
+
+  .oc-chg { font-weight: 400; color: var(--oc-muted); }
+  .oc-chg.up { color: var(--oc-bull); }
+  .oc-chg.down { color: var(--oc-bear); }
+  .oc-chg.strong { font-weight: 700; }
+  .oc-dot { font-size: 0.6rem; }
+  .oc-dot.up { color: var(--oc-bull); }
+  .oc-dot.down { color: var(--oc-bear); }
+  .oc-mness.itm { color: var(--oc-call); }
+  .oc-mness.otm { color: var(--oc-put); }
+  .oc-mness.atm { color: var(--oc-atm); }
+
+  /* ---------- states ---------- */
+  .oc-state { padding: 26px 16px; text-align: center; color: var(--text-secondary); font-size: 0.88rem; }
+  .oc-state.err { color: #fbbf24; }
+  .oc-meta { font-size: 0.7rem; color: var(--text-secondary); margin-top: 8px; }
+
+  @media (max-width: 900px) {
+    .oc-controls { margin-left: 0; width: 100%; }
+    .oc-select, .oc-pill { flex: 1 1 auto; text-align: center; }
+    .oc-panel { max-height: none; }
+  }
+  @media (max-width: 640px) {
+    .oc-wrap { padding: 10px; }
+    .oc-head h1 { font-size: 1.05rem; }
+    .oc-insight { font-size: 0.72rem; padding: 9px 11px; }
+    .oc-toolbar { gap: 8px; }
+    .oc-legend { display: none; }
+    .oc-table td, .oc-table th { padding: 4px 6px; }
+    .oc-col-wide, .oc-col-mid { display: none; }   /* narrow: LTP + OI + strike only */
   }
 </style>
 </head>
 <body>
-<!-- nav.js mounts its header here: `document.getElementById('nav-root')`.
-     This is the same mount point every other page uses; with any other id the
-     header is silently not injected and the page has no navigation at all. -->
+
+<!-- nav.js mounts its header here: `document.getElementById('nav-root')`. Without
+     this element the whole site navigation is silently not injected. -->
 <div id="nav-root"></div>
-<main class="page-content">
-<div class="oc-wrap">
+
+<main class="oc-wrap">
   <div class="oc-head">
     <h1>Option Chain</h1>
-    <span class="oc-mock" id="modeBadge" style="display:none">Mock data</span>
-    <span class="oc-meta" id="meta"></span>
+    <span id="modeBadge" class="oc-badge live" style="display:none"></span>
+
+    <!-- The three controls we keep from our own page: underlying switch + expiry. -->
+    <div class="oc-controls">
+      <button class="oc-pill active" data-underlying="NIFTY" onclick="selectUnderlying('NIFTY')">NIFTY</button>
+      <button class="oc-pill" data-underlying="BANKNIFTY" onclick="selectUnderlying('BANKNIFTY')">BANKNIFTY</button>
+      <div class="oc-select-wrap">
+        <select id="expirySelect" class="oc-select" onchange="loadChain()" disabled>
+          <option value="">Loading expiries…</option>
+        </select>
+      </div>
+    </div>
   </div>
 
-  <div class="oc-ctl">
-    <button class="oc-btn" id="btnNIFTY" onclick="selectUnderlying('NIFTY')">NIFTY</button>
-    <button class="oc-btn" id="btnBANKNIFTY" onclick="selectUnderlying('BANKNIFTY')">BANKNIFTY</button>
-    <select id="expirySelect" onchange="loadChain()" disabled>
-      <option value="">Loading expiries…</option>
-    </select>
+  <div id="insight" class="oc-insight neutral" style="display:none">
+    <span class="oc-ico">&#9679;</span>
+    <div id="insightText"></div>
   </div>
 
-  <div class="oc-note" id="mockNote" style="display:none"></div>
-  <div id="state" class="oc-state">Loading…</div>
+  <div class="oc-toolbar">
+    <div class="oc-legend">
+      &#9650;/&#9660; = OI up / down &nbsp;&#183;&nbsp; gold row = ATM &nbsp;&#183;&nbsp; bars = OI relative to window max
+    </div>
+    <div class="oc-tools">
+      <div class="oc-stepper">
+        <span class="lbl">Strikes &plusmn;</span>
+        <button class="oc-step" id="stepDown" onclick="changeWindow(-1)" title="Show fewer strikes">&minus;</button>
+        <span class="oc-step-val" id="stepVal">15</span>
+        <button class="oc-step" id="stepUp" onclick="changeWindow(1)" title="Show more strikes">+</button>
+      </div>
+      <button class="oc-toggle active" data-view="LTP" onclick="setView('LTP')">LTP View</button>
+      <button class="oc-toggle" data-view="GREEKS" onclick="setView('GREEKS')">Greeks View</button>
+      <button class="oc-toggle" id="allColsBtn" onclick="toggleAllColumns()">All Columns</button>
+    </div>
+  </div>
 
-  <div class="oc-scroll" id="tableWrap" style="display:none">
-    <table>
+  <div class="oc-note">
+    POP = |delta|-based probability of finishing ITM at expiry (approximation) &#8212; not a strategy's probability of profit.
+  </div>
+
+  <div id="state" class="oc-state">Loading option chain…</div>
+
+  <div id="tableWrap" class="oc-panel" style="display:none">
+    <table class="oc-table" id="chainTable">
       <thead>
         <tr>
-          <th colspan="4" class="ce">CALLS (CE)</th>
-          <th>STRIKE</th>
-          <th colspan="4" class="pe">PUTS (PE)</th>
+          <th class="oc-band-calls" id="bandCalls" colspan="6">Calls</th>
+          <th style="background:transparent"></th>
+          <th class="oc-band-puts" id="bandPuts" colspan="6">Puts</th>
         </tr>
-        <tr>
-          <th>LTP</th><th>OI</th><th>Vol</th><th>IV</th>
-          <th></th>
-          <th>IV</th><th>Vol</th><th>OI</th><th>LTP</th>
-        </tr>
+        <tr id="colHead"></tr>
       </thead>
       <tbody id="chainBody"></tbody>
     </table>
   </div>
-</div>
+
+  <div id="meta" class="oc-meta"></div>
 </main>
 
 <script src="nav.js?v=16"></script>
 <script>
 (function () {
-  var state = { underlying: 'NIFTY', mode: null, enabled: false, interval: '5m' };
+  'use strict';
+
+  var MIN_WINDOW = 5, MAX_WINDOW = 40, DEFAULT_WINDOW = 15;
+  var REFRESH_MS = 10000;
+  // Reference UI's lot sizes, used only by the "per lot" reading of OI.
+  var LOT_SIZE = { NIFTY: 75, BANKNIFTY: 40, FINNIFTY: 75 };
+
+  var state = {
+    underlying: 'NIFTY',
+    mode: null,
+    view: 'LTP',            // LTP | GREEKS
+    allColumns: false,
+    window: DEFAULT_WINDOW,
+    spot: null,
+    spotAt: 0,
+    chain: null,
+    narrow: false
+  };
 
   function el(id) { return document.getElementById(id); }
+  function isNarrow() { return window.matchMedia && window.matchMedia('(max-width: 640px)').matches; }
 
-  function fmt(v) {
-    // "unavailable" (null) is rendered as an em dash -- NEVER as 0.
-    if (v === null || v === undefined) { return '<span class="na">—</span>'; }
-    if (typeof v === 'number') { return v.toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
-    return String(v);
+  /* ------------------------------ formatting ------------------------------ */
+  function num(v) { return (v === null || v === undefined || isNaN(v)) ? null : Number(v); }
+
+  function fmt(v, dp) {
+    var n = num(v);
+    if (n === null) { return '<span class="oc-na">&#8212;</span>'; }
+    return n.toLocaleString('en-IN', { minimumFractionDigits: dp || 0, maximumFractionDigits: dp || 0 });
   }
 
-  function setState(msg) {
-    el('state').style.display = 'block';
-    el('state').textContent = msg;
+  function fmtOi(v) {
+    var n = num(v);
+    if (n === null) { return null; }
+    return n.toLocaleString('en-IN');
+  }
+
+  function compactOi(v) {
+    var n = num(v);
+    if (n === null) { return null; }
+    if (Math.abs(n) >= 1e7) { return (n / 1e7).toFixed(2) + 'Cr'; }
+    if (Math.abs(n) >= 1e5) { return (n / 1e5).toFixed(1) + 'L'; }
+    return Math.round(n).toLocaleString('en-IN');
+  }
+
+  function fmtGreek(v, dp) {
+    var n = num(v);
+    return n === null ? '<span class="oc-na">&#8212;</span>' : n.toFixed(dp === undefined ? 2 : dp);
+  }
+
+  function fmtPop(pop) {
+    var n = num(pop);
+    return n === null ? '<span class="oc-na">&#8212;</span>' : n.toFixed(1) + '%';
+  }
+
+  // oi_change from the API is an ABSOLUTE contract delta; the prior period is
+  // recoverable as (oi - oi_change), so the % is derived, never invented.
+  function oiChgPct(side) {
+    if (!side || num(side.oi) === null || num(side.oi_change) === null) { return null; }
+    var prior = num(side.oi) - num(side.oi_change);
+    if (prior <= 0) { return null; }
+    return (num(side.oi_change) / prior) * 100;
+  }
+
+  function chgHtml(side) {
+    var pct = oiChgPct(side);
+    if (pct === null) { return '<span class="oc-na">&#8212;</span>'; }
+    var r = Math.round(pct);
+    if (r === 0) { return '<span class="oc-chg">0%</span>'; }
+    var cls = 'oc-chg ' + (r > 0 ? 'up' : 'down') + (Math.abs(r) >= 50 ? ' strong' : '');
+    var arrow = r > 0 ? '&#9650;' : '&#9660;';
+    return '<span class="' + cls + '">' + arrow + ' ' + (r > 0 ? '+' : '') + r + '%</span>';
+  }
+
+  function dotHtml(side) {
+    var c = num(side && side.oi_change);
+    if (c === null || c === 0) { return ''; }
+    return c > 0 ? '<span class="oc-dot up" title="Open interest increased">&#9650;</span>'
+                 : '<span class="oc-dot down" title="Open interest decreased">&#9660;</span>';
+  }
+
+  /* ------------------------------ derived maths ---------------------------- */
+  function intrinsic(side, strike) {
+    if (!state.spot || num(side && side.ltp) === null) { return null; }
+    if (side.option_type === 'CE') { return Math.max(0, state.spot - strike); }
+    return Math.max(0, strike - state.spot);
+  }
+
+  function timeValue(side, strike) {
+    var iv = intrinsic(side, strike);
+    var ltp = num(side && side.ltp);
+    if (iv === null || ltp === null) { return null; }
+    return Math.max(0, ltp - iv);
+  }
+
+  function moneyness(strike) {
+    if (!state.spot) { return null; }
+    var d = strike - state.spot;
+    if (Math.abs(d) <= (state.underlying === 'BANKNIFTY' ? 50 : 25)) { return 'ATM'; }
+    return d > 0 ? 'OTM' : 'ITM';
+  }
+
+  function pop(side) {
+    var d = num(side && side.delta);
+    return d === null ? null : Math.abs(d) * 100;
+  }
+
+  function atmStrike(rows) {
+    if (!rows || !rows.length) { return null; }
+    if (state.spot) {
+      var best = null, bd = Infinity;
+      rows.forEach(function (r) {
+        var d = Math.abs(num(r.strike) - state.spot);
+        if (d < bd) { bd = d; best = num(r.strike); }
+      });
+      return best;
+    }
+    // No spot: the strike whose call delta is closest to 0.5 is the ATM.
+    var alt = null, ad = Infinity;
+    rows.forEach(function (r) {
+      var d = num(r.ce && r.ce.delta);
+      if (d === null) { return; }
+      var dist = Math.abs(d - 0.5);
+      if (dist < ad) { ad = dist; alt = num(r.strike); }
+    });
+    return alt;
+  }
+
+  /* ------------------------------ state text ------------------------------- */
+  function setState(msg, isError) {
+    var s = el('state');
+    s.style.display = 'block';
+    s.className = 'oc-state' + (isError ? ' err' : '');
+    s.textContent = msg;
     el('tableWrap').style.display = 'none';
   }
 
-  function paintMode(status) {
-    var isMock = status.mode === 'mock';
-    var live = status.live || {};
-    var providerState = live.provider_state || (isMock ? 'mock' : 'live_unverified');
-    var authorized = (live.authorized === undefined) ? true : !!live.authorized;
-
-    // The badge says exactly what the data is. PHASE 2C.2C (M1): a deployment in
-    // live mode WITHOUT OPTIONS_LIVE_AUTHORIZED must never advertise Live -- its
-    // every data call is refused. PHASE 2C.2D: ANY state that is not a serving
-    // live state (disabled / not_authorized / mode_unsupported / unknown) is
-    // rendered as blocked, so a new state can never accidentally read as "Live".
-    var badge = el('modeBadge');
-    badge.style.display = '';
-    var liveish = (providerState === 'live_verified' || providerState === 'live_unverified');
-    var blocked = (!isMock && !(liveish && authorized));
-    if (isMock) {
-      badge.textContent = 'Mock data';
-      badge.className = 'oc-mock';
-    } else if (blocked) {
-      badge.textContent = (providerState === 'not_authorized') ? 'Live not authorised'
-                        : (providerState === 'disabled') ? 'Disabled'
-                        : (providerState === 'mode_unsupported') ? 'Mode not served'
-                        : 'Live unavailable';
-      badge.className = 'oc-mock oc-blocked';
-    } else if (providerState === 'live_verified') {
-      badge.textContent = 'Live';
-      badge.className = 'oc-mock oc-live';
-    } else {
-      badge.textContent = 'Live (unverified)';
-      badge.className = 'oc-mock oc-unverified';
-    }
-
-    el('mockNote').style.display = 'block';
-    if (isMock) {
-      el('mockNote').textContent =
-        'MOCK DATA — premiums below are synthetic and are not market prices. ' +
-        'OI, volume, IV, bid/ask and greeks are unavailable and shown as —.';
-    } else if (blocked) {
-      el('mockNote').textContent =
-        'Live market data is NOT authorised on this deployment, so no chain can be ' +
-        'served. Nothing below is market data — missing values stay —, never 0.';
-    } else if (providerState === 'live_verified') {
-      el('mockNote').textContent =
-        'Live provider data. Fields the provider did not return are shown as —, never as 0.';
-    } else {
-      el('mockNote').textContent =
-        'Live provider data, NOT yet verified against a staged probe. Treat gaps as unknown, not as zero. ' +
-        'OI change is only shown when a previous snapshot from the same session and trading day exists.';
-    }
-
-    el('meta').textContent = 'mode: ' + status.mode;
-  }
-
-  // Typed provider failures arrive as {detail:{code,message,...}}; surface the
-  // code so an operator can tell "not entitled" from "throttled" from "down".
-  // Some refusals arrive as a plain string (deliberately, so the API contract is
-  // unchanged) -- those are matched on their text.
   function describeError(status, body) {
     var detail = body && body.detail;
     if (detail && typeof detail === 'object') {
-      // The provider says "No Data Available" for a series it has not published
-      // yet (far month). That is not an outage and should not look like one.
       if (detail.code === 'malformed_response' &&
           String(detail.provider_message || '').toLowerCase().indexOf('no data') !== -1) {
         return 'No options data is published for this expiry yet.';
       }
       var map = {
         not_authorized: 'No authorised market-data session is available.',
-        access_denied: 'The provider refused the request (entitlement or throttling — reason UNKNOWN).',
+        access_denied: 'The provider refused the request (entitlement or throttling).',
         throttled: 'The provider is rate-limiting requests. Try again shortly.',
         provider_unavailable: 'The provider is unreachable. No data is shown rather than stale data.',
         malformed_response: 'The provider returned an unexpected response.',
-        live_mode_required: 'Option history needs live mode.'
+        live_mode_required: 'Option data needs live mode.'
       };
       return map[detail.code] || (detail.message || ('HTTP ' + status));
     }
-    var text = String(detail || '');
-    if (text.indexOf('OPTIONS_LIVE_AUTHORIZED') !== -1) {
-      return 'Live market data is not authorised on this deployment, so no chain can be served.';
+    return String(detail || ('HTTP ' + status));
+  }
+
+  function paintMode(status) {
+    var badge = el('modeBadge');
+    var live = (status && status.live) || {};
+    var providerState = live.provider_state || (status && status.mode) || 'unknown';
+    var authorized = (live.authorized === undefined) ? true : !!live.authorized;
+    var liveish = providerState === 'live_verified' || providerState === 'live_unverified';
+    badge.style.display = '';
+    if (status && status.mode === 'mock') {
+      badge.className = 'oc-badge warn'; badge.textContent = 'Mock data';
+    } else if (!(liveish && authorized)) {
+      badge.className = 'oc-badge blocked'; badge.textContent = 'Live unavailable';
+    } else if (providerState === 'live_verified') {
+      badge.className = 'oc-badge live'; badge.textContent = 'Live';
+    } else {
+      badge.className = 'oc-badge warn'; badge.textContent = 'Live (unverified)';
     }
-    return detail || ('HTTP ' + status);
   }
 
-  function selectUnderlying(u) {
-    state.underlying = u;
-    el('btnNIFTY').classList.toggle('active', u === 'NIFTY');
-    el('btnBANKNIFTY').classList.toggle('active', u === 'BANKNIFTY');
-    loadExpiries();
-  }
-
-  function loadExpiries() {
-    el('expirySelect').disabled = true;
-    setState('Loading expiries…');
-    fetch('/api/options/expiries?underlying=' + encodeURIComponent(state.underlying),
-          { credentials: 'same-origin' })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  /* ------------------------------ spot price ------------------------------- */
+  function fetchSpot(force) {
+    var now = Date.now();
+    if (!force && state.spot && (now - state.spotAt) < 10000) { return Promise.resolve(state.spot); }
+    return fetch('/api/live-prices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ tickers: [state.underlying] })
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        var sel = el('expirySelect');
-        sel.innerHTML = '';
-        if (!d.expiries || !d.expiries.length) {
-          setState('No expiries available for ' + state.underlying + '.');
-          return;
-        }
-        d.expiries.forEach(function (e) {
-          var o = document.createElement('option');
-          o.value = e; o.textContent = e;
-          sel.appendChild(o);
-        });
-        sel.disabled = false;
-        loadChain();
+        // Indices answer with a current_price; anything missing leaves spot
+        // unknown (ATM then falls back to the 0.5-delta strike, never invented).
+        var row = d && d[state.underlying];
+        var px = num(row && (row.current_price || row.current || row.ltp));
+        if (px !== null && px > 0) { state.spot = px; state.spotAt = now; }
+        return state.spot;
       })
-      .catch(function (e) { setState('Could not load expiries (' + e.message + ').'); });
+      .catch(function () { return state.spot; });
   }
+
+  /* ------------------------------ table render ----------------------------- */
+  function ceHeaders() {
+    var mid = state.view === 'GREEKS' ? ['Delta', 'Gamma', 'Theta', 'Vega', 'POP'] : ['Time Val'];
+    return state.allColumns
+      ? ['Bid', 'Ask', 'Vol', 'OI Chg%', 'OI', '', 'IV'].concat(mid, ['Intrinsic', "M'ness", 'LTP'])
+      : ['OI Chg%', 'OI', '', 'IV'].concat(mid, ['LTP']);
+  }
+
+  function peHeaders() {
+    var mid = state.view === 'GREEKS' ? ['POP', 'Vega', 'Theta', 'Gamma', 'Delta'] : ['Time Val'];
+    return state.allColumns
+      ? ['LTP', "M'ness", 'Intrinsic'].concat(mid, ['IV', '', 'OI', 'OI Chg%', 'Vol', 'Bid', 'Ask'])
+      : ['LTP'].concat(mid, ['IV', '', 'OI', 'OI Chg%']);
+  }
+
+  function renderHead() {
+    var ch = ceHeaders(), ph = peHeaders();
+    el('bandCalls').colSpan = ch.length;
+    el('bandPuts').colSpan = ph.length;
+
+    var html = '';
+    ch.forEach(function (h) {
+      var wide = (h === 'Bid' || h === 'Ask' || h === 'Vol' || h === 'Intrinsic' || h === "M'ness");
+      html += '<th class="oc-colhdr ce' + (wide ? ' oc-col-wide' : '') + '">' + h + '</th>';
+    });
+    html += '<th class="oc-colhdr strike">Strike</th>';
+    ph.forEach(function (h) {
+      var wide = (h === 'Bid' || h === 'Ask' || h === 'Vol' || h === 'Intrinsic' || h === "M'ness");
+      html += '<th class="oc-colhdr pe' + (wide ? ' oc-col-wide' : '') + '">' + h + '</th>';
+    });
+    el('colHead').innerHTML = html;
+  }
+
+  function cell(side, strike, cls, html, extra) {
+    var narrowHide = (extra && extra.mid) ? ' oc-col-mid' : '';
+    var itm = '';
+    if (!extra || !extra.isAtm) {
+      if (num(strike) < state.spot && side && side.option_type === 'CE') { itm = ' itm-ce'; }
+      if (num(strike) > state.spot && side && side.option_type === 'PE') { itm = ' itm-pe'; }
+    }
+    return '<td class="' + cls + itm + narrowHide + '">' + html + '</td>';
+  }
+
+  function ltpCell(side, cls) {
+    var inner = fmt(side && side.ltp, 2);
+    if (side && side.symbol) {
+      inner = '<a href="overview.html?ticker=' + encodeURIComponent(side.symbol) +
+              '" title="Open ' + side.symbol + '">' + inner + '</a>';
+    }
+    return '<td class="' + cls + ' ltp">' + inner + '</td>';
+  }
+
+  function oiBarCell(side, cls, maxOi) {
+    var oi = num(side && side.oi);
+    var pct = (oi !== null && maxOi > 0) ? Math.min(100, (oi / maxOi) * 100) : 0;
+    var label = state.narrow ? compactOi(oi) : fmtOi(oi);
+    var bar = '<div class="oc-bar ' + (cls === 'ce' ? 'ce' : 'pe') + '">' +
+              (pct > 0 ? '<i style="width:' + pct.toFixed(1) + '%"></i>' : '') +
+              '<b>' + (label === null ? '<span class="oc-na">&#8212;</span>' : label) + '</b></div>';
+    return '<td class="' + cls + '">' + bar + '</td>';
+  }
+
+  function greeksCells(side, cls) {
+    if (state.view !== 'GREEKS') {
+      return cell(side, side && side.strike, cls, fmt(timeValue(side, num(side && side.strike)), 2));
+    }
+    var out = '';
+    if (cls === 'ce') {
+      out += cell(side, null, cls, fmtGreek(side && side.delta));
+      out += cell(side, null, cls, fmtGreek(side && side.gamma, 4));
+      out += cell(side, null, cls, fmtGreek(side && side.theta));
+      out += cell(side, null, cls, fmtGreek(side && side.vega));
+      out += cell(side, null, cls, fmtPop(pop(side)));
+    } else {
+      out += cell(side, null, cls, fmtPop(pop(side)));
+      out += cell(side, null, cls, fmtGreek(side && side.vega));
+      out += cell(side, null, cls, fmtGreek(side && side.theta));
+      out += cell(side, null, cls, fmtGreek(side && side.gamma, 4));
+      out += cell(side, null, cls, fmtGreek(side && side.delta));
+    }
+    return out;
+  }
+
+  function renderRows(chain) {
+    var rows = (chain.strikes || []).slice().sort(function (a, b) { return num(a.strike) - num(b.strike); });
+    var atm = atmStrike(rows);
+    var maxCe = 0, maxPe = 0;
+    rows.forEach(function (r) {
+      maxCe = Math.max(maxCe, num(r.ce && r.ce.oi) || 0);
+      maxPe = Math.max(maxPe, num(r.pe && r.pe.oi) || 0);
+    });
+
+    var html = '';
+    rows.forEach(function (r) {
+      var strike = num(r.strike);
+      var isAtm = (strike === atm);
+      var ce = r.ce, pe = r.pe;
+      html += '<tr' + (isAtm ? ' class="atm"' : '') + '>';
+
+      if (state.allColumns) {
+        html += cell(ce, strike, 'ce oc-col-wide', fmt(num(ce && ce.bid), 2), { isAtm: isAtm });
+        html += cell(ce, strike, 'ce oc-col-wide', fmt(num(ce && ce.ask), 2), { isAtm: isAtm });
+        html += cell(ce, strike, 'ce oc-col-wide', fmt(num(ce && ce.volume)), { isAtm: isAtm });
+      }
+      html += cell(ce, strike, 'ce', chgHtml(ce), { isAtm: isAtm });
+      html += oiBarCell(ce, 'ce', maxCe);
+      html += cell(ce, strike, 'ce', dotHtml(ce), { isAtm: isAtm });
+      html += cell(ce, strike, 'ce', num(ce && ce.iv) === null ? '<span class="oc-na">&#8212;</span>' : Number(ce.iv).toFixed(2) + '%', { isAtm: isAtm });
+      html += greeksCells(ce, 'ce');
+      if (state.allColumns) {
+        html += cell(ce, strike, 'ce oc-col-wide', fmt(intrinsic(ce, strike), 2), { isAtm: isAtm });
+        var m = moneyness(strike);
+        html += cell(ce, strike, 'ce oc-col-wide', m ? '<span class="oc-mness ' + m.toLowerCase() + '">' + m + '</span>' : '<span class="oc-na">&#8212;</span>', { isAtm: isAtm });
+      }
+      html += ltpCell(ce, 'ce');
+
+      html += '<td class="strike">' + fmt(strike) + '</td>';
+
+      html += ltpCell(pe, 'pe');
+      if (state.allColumns) {
+        var m2 = moneyness(strike);
+        html += cell(pe, strike, 'pe oc-col-wide', m2 ? '<span class="oc-mness ' + m2.toLowerCase() + '">' + m2 + '</span>' : '<span class="oc-na">&#8212;</span>', { isAtm: isAtm });
+        html += cell(pe, strike, 'pe oc-col-wide', fmt(intrinsic(pe, strike), 2), { isAtm: isAtm });
+      }
+      html += greeksCells(pe, 'pe');
+      html += cell(pe, strike, 'pe', num(pe && pe.iv) === null ? '<span class="oc-na">&#8212;</span>' : Number(pe.iv).toFixed(2) + '%', { isAtm: isAtm });
+      html += cell(pe, strike, 'pe', dotHtml(pe), { isAtm: isAtm });
+      html += oiBarCell(pe, 'pe', maxPe);
+      html += cell(pe, strike, 'pe', chgHtml(pe), { isAtm: isAtm });
+      if (state.allColumns) {
+        html += cell(pe, strike, 'pe oc-col-wide', fmt(num(pe && pe.volume)), { isAtm: isAtm });
+        html += cell(pe, strike, 'pe oc-col-wide', fmt(num(pe && pe.bid), 2), { isAtm: isAtm });
+        html += cell(pe, strike, 'pe oc-col-wide', fmt(num(pe && pe.ask), 2), { isAtm: isAtm });
+      }
+      html += '</tr>';
+    });
+
+    el('chainBody').innerHTML = html;
+    el('chainTable').className = 'oc-table' + (state.narrow ? ' is-narrow' : '');
+    renderInsight(rows);
+  }
+
+  // "Answer in three seconds": one line that says what the visible chain means.
+  function renderInsight(rows) {
+    var ceOi = 0, peOi = 0;
+    rows.forEach(function (r) {
+      ceOi += num(r.ce && r.ce.oi) || 0;
+      peOi += num(r.pe && r.pe.oi) || 0;
+    });
+    var box = el('insight');
+    if (!ceOi && !peOi) { box.style.display = 'none'; return; }
+    var pcr = ceOi > 0 ? peOi / ceOi : null;
+    var tone, text;
+    if (pcr === null) { tone = 'neutral'; text = 'Only one side of this chain is quoted.'; }
+    else if (pcr >= 1.1) {
+      tone = 'bearish';
+      text = 'Put OI outweighs Call OI ' + pcr.toFixed(2) + ':1 across the visible strikes \u2014 a put-heavy chain, typically read as support building below spot.';
+    } else if (pcr <= 0.91) {
+      tone = 'bullish';
+      text = 'Call OI outweighs Put OI ' + (1 / pcr).toFixed(2) + ':1 across the visible strikes \u2014 a call-heavy chain, typically read as resistance building above spot.';
+    } else {
+      tone = 'neutral';
+      text = 'Call and Put OI are roughly balanced (PCR ' + pcr.toFixed(2) + ') across the visible strikes \u2014 no strong side.';
+    }
+    box.className = 'oc-insight ' + tone;
+    box.style.display = 'flex';
+    el('insightText').textContent = text;
+  }
+
+  function renderMeta(chain) {
+    var m = [];
+    if (chain.mode) { m.push('mode: ' + chain.mode); }
+    if (chain.expiry) { m.push('expiry ' + chain.expiry); }
+    if (chain.provider_state) { m.push(chain.provider_state); }
+    if (chain.as_of) { m.push('as_of ' + chain.as_of); }
+    if (typeof chain.data_age_sec === 'number') { m.push('age ' + chain.data_age_sec.toFixed(1) + 's'); }
+    m.push(((chain.strikes || []).length) + ' strikes');
+    if (state.spot) { m.push('spot ' + Number(state.spot).toLocaleString('en-IN', { maximumFractionDigits: 2 })); }
+    if (chain.unavailable_fields && chain.unavailable_fields.length) {
+      m.push('missing: ' + chain.unavailable_fields.join(', '));
+    }
+    el('meta').textContent = m.join(' \u00b7 ');
+  }
+
+  /* ------------------------------ data loading ----------------------------- */
+  var _reqSeq = 0;
 
   function loadChain(silent) {
     var expiry = el('expirySelect').value;
     if (!expiry) { return; }
-    // Remember WHICH series this request is for. The response is only applied if
-    // the selection is still the same when it lands -- otherwise a slower, older
-    // response can repaint the table with the wrong expiry (measured 2026-11-03:
-    // the table showed 29 Dec prices while the dropdown read 23 Nov).
     var requestedUnderlying = state.underlying;
-    // A background refresh must NOT blank the table: keep showing the last
-    // prices and swap them in place, so the numbers move instead of reloading.
-    if (!silent) { setState('Loading chain…'); }
-    fetch('/api/options/chain?underlying=' + encodeURIComponent(state.underlying) +
-          '&expiry=' + encodeURIComponent(expiry),
-          { credentials: 'same-origin' })
-      .then(function (r) {
-        return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
-      })
+    var seq = ++_reqSeq;
+    if (!silent) { setState('Loading chain\u2026'); }
+
+    Promise.all([
+      fetchSpot(!!silent === false ? false : true),
+      fetch('/api/options/chain?underlying=' + encodeURIComponent(requestedUnderlying) +
+            '&expiry=' + encodeURIComponent(expiry) +
+            '&window=' + encodeURIComponent(state.window) +
+            '&_t=' + Date.now(), { credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; }); })
+    ])
       .then(function (res) {
-        if (expiry !== el('expirySelect').value ||
-            requestedUnderlying !== state.underlying) { return; }   // superseded
-        if (!res.ok) { setState('Chain unavailable: ' + describeError(res.status, res.body)); return; }
-        var d = res.body;
-        state.mode = d.mode;
-        var body = el('chainBody');
-        body.innerHTML = '';
-
-        // A contract cell links to that contract's own chart. `symbol` comes from
-        // the instrument master (never parsed out of the provider response).
-        function cell(side, cls) {
-          if (!side) { return '<td class="' + cls + '"><span class="na">—</span></td>'; }
-          var label = fmt(side.ltp);
-          if (!side.symbol) { return '<td class="' + cls + '">' + label + '</td>'; }
-          // A contract cell opens the SAME overview page a normal ticker opens
-      // (Phase 2C.2G, per user request); the chart is one click further in.
-      var href = 'overview.html?ticker=' + encodeURIComponent(side.symbol);
-          return '<td class="' + cls + '"><a class="oc-link" title="Open ' + side.symbol +
-                 ' chart" href="' + href + '">' + label + '</a></td>';
+        // A slow, older response must never repaint a newer selection.
+        if (seq !== _reqSeq ||
+            expiry !== el('expirySelect').value ||
+            requestedUnderlying !== state.underlying) { return; }
+        var r = res[1];
+        if (!r.ok) {
+          var msg = describeError(r.status, r.body);
+          if (silent && state.chain) { el('meta').textContent = 'refresh failed: ' + msg + ' \u2014 showing the last prices'; return; }
+          setState('Chain unavailable: ' + msg, true);
+          return;
         }
-
-        (d.strikes || []).forEach(function (row) {
-          var ce = row.ce, pe = row.pe;
-          var tr = document.createElement('tr');
-          tr.innerHTML =
-            cell(ce, 'ce') +
-            '<td>' + fmt(ce ? ce.oi : null) + '</td>' +
-            '<td>' + fmt(ce ? ce.volume : null) + '</td>' +
-            '<td>' + fmt(ce ? ce.iv : null) + '</td>' +
-            '<td class="strike">' + fmt(row.strike) + '</td>' +
-            '<td>' + fmt(pe ? pe.iv : null) + '</td>' +
-            '<td>' + fmt(pe ? pe.volume : null) + '</td>' +
-            '<td>' + fmt(pe ? pe.oi : null) + '</td>' +
-            cell(pe, 'pe');
-          body.appendChild(tr);
-        });
+        state.chain = r.body || {};
+        state.narrow = isNarrow();
+        state.mode = state.chain.mode;
+        renderHead();
+        renderRows(state.chain);
         el('state').style.display = 'none';
         el('tableWrap').style.display = 'block';
-
-        var meta = ['mode: ' + d.mode];
-        // Name the series being shown, so a visitor never has to guess whether the
-        // numbers on screen belong to the date they just picked.
-        meta.push('expiry ' + expiry);
-        if (d.provider_state) { meta.push(d.provider_state); }
-        if (d.as_of) { meta.push('as_of ' + d.as_of); }
-        if (typeof d.data_age_sec === 'number') {
-          meta.push('age ' + d.data_age_sec.toFixed(1) + 's');
-        }
-        meta.push((d.strike_count || 0) + ' strikes');
-        if (d.unavailable_fields && d.unavailable_fields.length) {
-          meta.push('missing: ' + d.unavailable_fields.join(', '));
-        }
-        el('meta').textContent = meta.join(' · ');
+        renderMeta(state.chain);
       })
       .catch(function (e) {
-        if (silent) { el('meta').textContent = 'refresh failed: ' + e.message + ' — showing the last prices'; return; }
-        if (expiry !== el('expirySelect').value ||
-            requestedUnderlying !== state.underlying) { return; }   // superseded
-        setState('Chain unavailable: ' + e.message);
+        if (seq !== _reqSeq) { return; }
+        var msg = (e && e.message) ? e.message : String(e);
+        if (silent && state.chain) { el('meta').textContent = 'refresh failed: ' + msg + ' \u2014 showing the last prices'; return; }
+        setState('Chain unavailable: ' + msg, true);
       });
   }
 
+  function loadExpiries() {
+    var underlying = state.underlying;
+    return fetch('/api/options/expiries?underlying=' + encodeURIComponent(underlying) + '&_t=' + Date.now(),
+                 { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (underlying !== state.underlying) { return null; }
+        var list = (d && d.expiries) || [];
+        var sel = el('expirySelect');
+        sel.innerHTML = list.map(function (e) {
+          return '<option value="' + e + '">' + e + '</option>';
+        }).join('') || '<option value="">No expiries</option>';
+        sel.disabled = list.length === 0;
+        return list[0] || null;
+      })
+      .catch(function () { return null; });
+  }
+
+  /* ------------------------------ controls --------------------------------- */
+  function selectUnderlying(name) {
+    state.underlying = name;
+    state.spot = null; state.spotAt = 0; state.chain = null;
+    Array.prototype.forEach.call(document.querySelectorAll('.oc-pill'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-underlying') === name);
+    });
+    setState('Loading expiries\u2026');
+    loadExpiries().then(function (first) {
+      if (!first) { setState('No expiries are listed for ' + name + '.', true); return; }
+      loadChain();
+    });
+  }
+
+  function setView(v) {
+    state.view = v;
+    Array.prototype.forEach.call(document.querySelectorAll('.oc-toggle[data-view]'), function (b) {
+      b.classList.toggle('active', b.getAttribute('data-view') === v);
+    });
+    if (state.chain) { renderHead(); renderRows(state.chain); }
+  }
+
+  function toggleAllColumns() {
+    state.allColumns = !state.allColumns;
+    el('allColsBtn').classList.toggle('active', state.allColumns);
+    el('allColsBtn').textContent = state.allColumns ? 'Curated Columns' : 'All Columns';
+    if (state.chain) { renderHead(); renderRows(state.chain); }
+  }
+
+  function changeWindow(delta) {
+    var next = Math.max(MIN_WINDOW, Math.min(MAX_WINDOW, state.window + delta));
+    if (next === state.window) { return; }
+    state.window = next;
+    el('stepVal').textContent = next;
+    el('stepDown').disabled = (next <= MIN_WINDOW);
+    el('stepUp').disabled = (next >= MAX_WINDOW);
+    loadChain();
+  }
+
   window.selectUnderlying = selectUnderlying;
+  window.setView = setView;
+  window.toggleAllColumns = toggleAllColumns;
+  window.changeWindow = changeWindow;
   window.loadChain = loadChain;
 
-  // Live prices must MOVE: re-fetch on a timer (the server caches ~10s and paces
-  // provider calls at 1 req/s, so this is quota-safe). Paused while hidden.
-  var OC_REFRESH_MS = 10000;
-  var _ocTimer = null;
+  /* ------------------------------ boot ------------------------------------- */
+  var _timer = null;
   function startAutoRefresh() {
-    if (_ocTimer) { return; }
-    _ocTimer = setInterval(function () {
+    if (_timer) { return; }
+    _timer = setInterval(function () {
       if (document.hidden) { return; }
-      if (el('state').style.display !== 'none') { return; }   // still loading/error
+      if (el('state').style.display !== 'none') { return; }
       loadChain(true);
-    }, OC_REFRESH_MS);
+    }, REFRESH_MS);
   }
+
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && state.enabled && el('state').style.display === 'none') {
-      loadChain(true);
-    }
+    if (!document.hidden && el('state').style.display === 'none') { loadChain(true); }
   });
 
-  // Bootstrap: ask the backend whether the feature is enabled. Nothing is
-  // fetched (and nothing renders as market data) unless it says yes.
+  window.addEventListener('resize', function () {
+    var n = isNarrow();
+    if (n !== state.narrow) { state.narrow = n; if (state.chain) { renderRows(state.chain); } }
+  });
+
+  el('stepVal').textContent = state.window;
+  el('stepDown').disabled = false;
+  el('stepUp').disabled = false;
+
   fetch('/api/options/status', { credentials: 'same-origin' })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (s) {
-      if (!s || !s.enabled) {
-        setState('Option Chain is currently disabled.');
-        return;
-      }
-      state.enabled = true;
+      if (!s) { setState('Option Chain is currently unavailable.', true); return; }
       paintMode(s);
+      if (!s.enabled) { setState('The option chain is disabled on this deployment.', true); return; }
       startAutoRefresh();
       selectUnderlying('NIFTY');
     })
-    .catch(function () { setState('Option Chain is currently unavailable.'); });
+    .catch(function () { setState('Option Chain is currently unavailable.', true); });
 })();
 </script>
 </body>
