@@ -39,10 +39,31 @@ _CANDLE_CACHE = {}
 _CANDLE_CACHE_LOCK = threading.Lock()
 _CANDLE_TTL_SEC = 30
 
+#: Last known-good payload per key, kept far longer than the fresh TTL. When the
+#: provider refuses a call (it is shared with the equity backfill and throttles in
+#: bursts) serving slightly older REAL candles beats an empty chart, provided the
+#: caller is told they are old -- which the payload always says.
+_LAST_GOOD = {}
+_LAST_GOOD_TTL_SEC = 900
+
 
 def _cache_key(symbol, interval, days, as_of):
     return (str(symbol).upper(), str(interval).lower(), int(days),
             as_of.isoformat() if as_of else "")
+
+
+def _stale_get(key):
+    """Last known-good payload, or None when there is none / it is too old."""
+    with _CANDLE_CACHE_LOCK:
+        entry = _LAST_GOOD.get(key)
+        if not entry:
+            return None
+        stored_at, payload = entry
+        age = time.time() - stored_at
+        if age > _LAST_GOOD_TTL_SEC:
+            _LAST_GOOD.pop(key, None)
+            return None
+        return payload, age
 
 
 def _cache_get(key):
@@ -59,8 +80,13 @@ def _cache_get(key):
 
 
 def _cache_put(key, payload):
+    now = time.time()
     with _CANDLE_CACHE_LOCK:
-        _CANDLE_CACHE[key] = (time.time() + _CANDLE_TTL_SEC, payload)
+        _CANDLE_CACHE[key] = (now + _CANDLE_TTL_SEC, payload)
+        _LAST_GOOD[key] = (now, payload)
+        if len(_LAST_GOOD) > 128:
+            for stale in sorted(_LAST_GOOD, key=lambda k: _LAST_GOOD[k][0])[:32]:
+                _LAST_GOOD.pop(stale, None)
         if len(_CANDLE_CACHE) > 128:                  # bounded, never grows forever
             for stale in sorted(_CANDLE_CACHE, key=lambda k: _CANDLE_CACHE[k][0])[:32]:
                 _CANDLE_CACHE.pop(stale, None)
@@ -204,6 +230,14 @@ def fetch_option_candles(symbol: str,
             priority=True,
         )
     except hist.HistoricalFetchError as exc:
+        fallback = _stale_get(cache_key)
+        if fallback is not None:
+            payload, age = fallback
+            logger.warning(
+                "option candles for %s served from the last good fetch (%.0fs old): %s",
+                contract.symbol, age, exc)
+            return {**payload, "cached": True, "stale": True,
+                    "stale_age_sec": round(age, 1)}
         raise OptionCandleProviderError(str(exc)) from exc
     except Exception as exc:                       # pragma: no cover - defensive
         raise OptionCandleProviderError("historical fetch failed: %s" % exc) from exc

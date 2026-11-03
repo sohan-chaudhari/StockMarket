@@ -20,11 +20,13 @@ from routers import option_chain_router as router
 
 @pytest.fixture(autouse=True)
 def _clear_candle_cache():
-    """option_candles keeps a short 30 s cache of successful histories (a real
-    quota saving in production). Tests must not inherit each other's payloads."""
+    """option_candles keeps a fresh 30 s cache plus a longer last-known-good copy
+    (a real quota saving in production). Tests must not inherit each other's data."""
     oc._CANDLE_CACHE.clear()
+    oc._LAST_GOOD.clear()
     yield
     oc._CANDLE_CACHE.clear()
+    oc._LAST_GOOD.clear()
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AS_OF = date(2026, 11, 1)
@@ -226,3 +228,22 @@ def test_empty_result_is_never_cached(live_env, fake_hist):
     fake_hist(rows=CANDLES)
     out = oc.fetch_option_candles(SYMBOL, "5m", 5)
     assert out["count"] == len(CANDLES), "an empty body must not poison the cache"
+
+def test_provider_failure_falls_back_to_the_last_good_history(live_env, fake_hist):
+    """A throttle must not blank a chart we already have real candles for."""
+    fake_hist(rows=CANDLES)
+    first = oc.fetch_option_candles(SYMBOL, "5m", 5)
+    assert first["count"] == len(CANDLES)
+
+    oc._CANDLE_CACHE.clear()              # the fresh window has expired
+    fake_hist(error=hist.HistoricalFetchError("rate limited", retryable=True))
+    out = oc.fetch_option_candles(SYMBOL, "5m", 5)
+
+    assert out["count"] == len(CANDLES), "the last good candles are served, not an error"
+    assert out["stale"] is True and out["stale_age_sec"] >= 0
+
+
+def test_provider_failure_with_no_history_is_still_a_typed_error(live_env, fake_hist):
+    fake_hist(error=hist.HistoricalFetchError("rate limited", retryable=True))
+    with pytest.raises(oc.OptionCandleProviderError):
+        oc.fetch_option_candles(SYMBOL, "5m", 5)
