@@ -192,6 +192,12 @@
   function describeError(status, body) {
     var detail = body && body.detail;
     if (detail && typeof detail === 'object') {
+      // The provider says "No Data Available" for a series it has not published
+      // yet (far month). That is not an outage and should not look like one.
+      if (detail.code === 'malformed_response' &&
+          String(detail.provider_message || '').toLowerCase().indexOf('no data') !== -1) {
+        return 'No options data is published for this expiry yet.';
+      }
       var map = {
         not_authorized: 'No authorised market-data session is available.',
         access_denied: 'The provider refused the request (entitlement or throttling — reason UNKNOWN).',
@@ -243,6 +249,11 @@
   function loadChain(silent) {
     var expiry = el('expirySelect').value;
     if (!expiry) { return; }
+    // Remember WHICH series this request is for. The response is only applied if
+    // the selection is still the same when it lands -- otherwise a slower, older
+    // response can repaint the table with the wrong expiry (measured 2026-11-03:
+    // the table showed 29 Dec prices while the dropdown read 23 Nov).
+    var requestedUnderlying = state.underlying;
     // A background refresh must NOT blank the table: keep showing the last
     // prices and swap them in place, so the numbers move instead of reloading.
     if (!silent) { setState('Loading chain…'); }
@@ -253,6 +264,8 @@
         return r.json().then(function (b) { return { ok: r.ok, status: r.status, body: b }; });
       })
       .then(function (res) {
+        if (expiry !== el('expirySelect').value ||
+            requestedUnderlying !== state.underlying) { return; }   // superseded
         if (!res.ok) { setState('Chain unavailable: ' + describeError(res.status, res.body)); return; }
         var d = res.body;
         state.mode = d.mode;
@@ -291,6 +304,9 @@
         el('tableWrap').style.display = 'block';
 
         var meta = ['mode: ' + d.mode];
+        // Name the series being shown, so a visitor never has to guess whether the
+        // numbers on screen belong to the date they just picked.
+        meta.push('expiry ' + expiry);
         if (d.provider_state) { meta.push(d.provider_state); }
         if (d.as_of) { meta.push('as_of ' + d.as_of); }
         if (typeof d.data_age_sec === 'number') {
@@ -304,6 +320,8 @@
       })
       .catch(function (e) {
         if (silent) { el('meta').textContent = 'refresh failed: ' + e.message + ' — showing the last prices'; return; }
+        if (expiry !== el('expirySelect').value ||
+            requestedUnderlying !== state.underlying) { return; }   // superseded
         setState('Chain unavailable: ' + e.message);
       });
   }
