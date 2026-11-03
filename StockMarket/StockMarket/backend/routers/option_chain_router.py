@@ -24,6 +24,8 @@ STATUS CODES
 
 from __future__ import annotations
 
+import hmac
+import os
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -189,6 +191,52 @@ def get_candles(
 def get_live_status(request: Request):
     """Provider state without enabling anything: always readable, never gated."""
     return live_svc.provider_status()
+
+
+#: Phase 2C.2F: the ONLY pre-enablement probe. It is registered but behaves as
+#: if it does not exist unless the operator sets this token, so a default
+#: deployment exposes nothing.
+PROBE_TOKEN_ENV = "OPTIONS_PROBE_TOKEN"
+
+
+def _require_probe_token(request: Request) -> None:
+    """404 when no token is configured, 401 when the header does not match.
+
+    Extracted so the gate can be tested without going through the rate limiter.
+    """
+    expected = (os.getenv(PROBE_TOKEN_ENV, "") or "").strip()
+    if not expected:
+        raise HTTPException(status_code=404, detail="Not Found")
+    supplied = request.headers.get("x-options-probe-token", "") or ""
+    if not hmac.compare_digest(supplied, expected):
+        raise HTTPException(status_code=401, detail="invalid probe token")
+
+
+@router.get("/provider/probe", include_in_schema=False)
+@limiter.limit("2/minute")
+def probe_provider(
+    request: Request,
+    underlying: str = Query("NIFTY", max_length=32),
+    timeout: float = Query(10.0, ge=1.0, le=30.0),
+):
+    """One real `optionGreek` call using the EXISTING session (no login).
+
+    Gated by ``OPTIONS_PROBE_TOKEN``: 404 when unset (nothing to discover), 401
+    when the header does not match. Exposes no credential and no header.
+    """
+    _require_probe_token(request)
+
+    try:
+        return live_svc.probe_option_greek(underlying, timeout=timeout)
+    except prov.OptionProviderError as exc:
+        raise HTTPException(
+            status_code=429 if exc.code == "throttled" else 503,
+            detail=exc.as_dict(),
+        )
+    except svc.OptionChainError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except oi.OptionInstrumentError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 @router.get("/underlyings", summary="Supported option underlyings")

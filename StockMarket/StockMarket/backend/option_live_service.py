@@ -552,6 +552,62 @@ def _iso_now() -> str:
     return database.get_ist_now().isoformat(timespec="seconds")
 
 
+def probe_option_greek(underlying: str = "NIFTY", *,
+                       timeout: Optional[float] = None,
+                       http_post=None) -> dict:
+    """ONE ``optionGreek`` call, to verify entitlement and real field shapes.
+
+    Phase 2C.2F: this is the pre-enablement check. It deliberately does NOT
+    require ``OPTIONS_ENABLED``/live mode -- the point is to learn whether the
+    provider answers and what it returns *before* anything is switched on.
+
+    It reuses the ALREADY authenticated session (``session_from_service``) and
+    never logs in, so it cannot create or disturb a second broker session.
+    Exactly one provider request is made; no retries.
+    """
+    und = svc._validate_underlying(underlying)
+    master = svc._master(require_fresh=False)
+    as_of = svc.now_ist_date()
+    live_expiries = master.expiries(und, as_of=as_of, include_expired=False)
+    if not live_expiries:
+        raise svc.OptionContractNotFound("%s has no live expiry in the master" % und)
+    exp = live_expiries[0]
+
+    session = session_from_service()
+    started = time.time()
+    rows = prov.fetch_option_greek(session, und, exp, timeout=timeout, http_post=http_post)
+    latency_ms = round((time.time() - started) * 1000.0, 1)
+
+    watched = ("iv", "delta", "gamma", "theta", "vega", "volume")
+    fields = {}
+    for name in watched:
+        values = [r.get(name) for r in rows if r.get(name) is not None]
+        fields[name] = {
+            "present": len(values),
+            "of": len(rows),
+            "type": type(values[0]).__name__ if values else None,
+        }
+    issues: Dict[str, int] = {}
+    for row in rows:
+        for issue in row.get("issues") or ():
+            issues[issue] = issues.get(issue, 0) + 1
+
+    return {
+        "underlying": und,
+        "expiry": exp.isoformat(),
+        "expiry_requested_raw": prov.render_expiry(exp),
+        "row_count": len(rows),
+        "latency_ms": latency_ms,
+        "fields": fields,
+        # True only when EVERY watched field came back at least once.
+        "all_fields_present": all(f["present"] > 0 for f in fields.values()),
+        # First rows are returned verbatim so the shape can be eyeballed;
+        # they contain market data only (no token, no headers).
+        "sample": rows[:3],
+        "issues": {k: v for k, v in sorted(issues.items()) if v},
+    }
+
+
 def provider_status() -> dict:
     """Self-describing provider state for ``/api/options/status``."""
     return {
@@ -575,5 +631,5 @@ __all__ = [
     "live_cache_ttl", "live_verified", "provider_state", "reset_live_cache",
     "live_cache_info", "cached_live", "session_from_service", "live_chain",
     "provider_status", "reset_snapshots", "reset_inflight", "inflight_info",
-    "plan_wait_budget",
+    "plan_wait_budget", "probe_option_greek",
 ]
