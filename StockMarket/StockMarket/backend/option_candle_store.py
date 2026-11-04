@@ -1,0 +1,230 @@
+"""Persistent store for option-contract candles (Phase 2C.4).
+
+WHY THIS EXISTS
+---------------
+``/api/options/candles`` used to hit the broker for every contract the first time
+it was opened, and the historical quota is account-wide and shared with the equity
+backfill. A contract lives for weeks or months and its **closed** 5-minute bars
+never change again, so storing them removes almost all of that traffic: the first
+open fetches, every later open is a database read.
+
+It is a SEPARATE table from ``candles`` on purpose. Derivatives must never appear
+in the equity candle table -- the platform's isolation rule is that a contract can
+never reach movers, live-prices, market internals or the equity backfill, and the
+simplest way to guarantee that is a different table with its own queries.
+
+WHAT IS STORED
+--------------
+Only bars the provider actually returned. A "forming" candle built from live
+ticks is NOT written here (it is still moving); it is merged at read time by
+``option_candles._merge_forming``.
+
+RETENTION
+---------
+Rows are kept until the contract's own expiry (plus a grace period), because that
+is the whole life of the instrument. ``prune()`` is opportunistic and bounded.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from datetime import date, datetime, timedelta
+from typing import Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+_TABLE_READY = False
+_TABLE_LOCK = threading.Lock()
+
+_DDL = """
+CREATE TABLE IF NOT EXISTS option_candles (
+    id            BIGSERIAL PRIMARY KEY,
+    token         VARCHAR(32)  NOT NULL,
+    symbol        VARCHAR(64)  NOT NULL,
+    underlying    VARCHAR(32)  NOT NULL,
+    expiry        DATE         NOT NULL,
+    strike        NUMERIC(14,4),
+    option_type   VARCHAR(2),
+    interval_name VARCHAR(6)   NOT NULL,
+    ts            TIMESTAMP    NOT NULL,
+    open          DOUBLE PRECISION NOT NULL,
+    high          DOUBLE PRECISION NOT NULL,
+    low           DOUBLE PRECISION NOT NULL,
+    close         DOUBLE PRECISION NOT NULL,
+    volume        BIGINT       NOT NULL DEFAULT 0,
+    data_source   VARCHAR(16)  NOT NULL DEFAULT 'ANGELONE',
+    created_at    TIMESTAMP    NOT NULL DEFAULT NOW(),
+    CONSTRAINT uix_option_candle_key UNIQUE (token, interval_name, ts)
+);
+CREATE INDEX IF NOT EXISTS ix_option_candles_lookup
+    ON option_candles (token, interval_name, ts DESC);
+CREATE INDEX IF NOT EXISTS ix_option_candles_expiry
+    ON option_candles (expiry);
+"""
+
+
+def ensure_table() -> bool:
+    """Create the table once per process. Never raises into a request path."""
+    global _TABLE_READY
+    if _TABLE_READY:
+        return True
+    with _TABLE_LOCK:
+        if _TABLE_READY:
+            return True
+        try:
+            import database as db
+            with db.engine.begin() as conn:
+                from sqlalchemy import text
+                for statement in [s.strip() for s in _DDL.split(";") if s.strip()]:
+                    conn.execute(text(statement))
+            _TABLE_READY = True
+            logger.info("[OptionCandles] store ready")
+            return True
+        except Exception as exc:                    # pragma: no cover - defensive
+            logger.warning("[OptionCandles] could not prepare the store: %s", exc)
+            return False
+
+
+def _session():
+    import database as db
+    return db.SessionLocal()
+
+
+def read(token: str, interval: str, start: datetime, end: datetime) -> List[dict]:
+    """Stored bars for one contract/interval inside [start, end], oldest first."""
+    if not ensure_table():
+        return []
+    from sqlalchemy import text
+    sql = text(
+        "SELECT ts, open, high, low, close, volume FROM option_candles "
+        "WHERE token = :token AND interval_name = :interval "
+        "AND ts >= :start AND ts <= :end ORDER BY ts ASC"
+    )
+    session = _session()
+    try:
+        rows = session.execute(sql, {"token": str(token), "interval": str(interval),
+                                     "start": start, "end": end}).fetchall()
+    except Exception as exc:                        # pragma: no cover - defensive
+        logger.warning("[OptionCandles] read failed: %s", exc)
+        return []
+    finally:
+        session.close()
+
+    out = []
+    for ts, o, h, l, c, v in rows:
+        out.append({
+            "time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
+            "open": float(o), "high": float(h), "low": float(l),
+            "close": float(c), "volume": int(v or 0),
+        })
+    return out
+
+
+def write(contract, interval: str, candles: List[dict], data_source: str = "ANGELONE") -> int:
+    """Upsert closed bars. Idempotent; returns the number of rows offered."""
+    if not candles or not ensure_table():
+        return 0
+    from sqlalchemy import text
+    sql = text(
+        "INSERT INTO option_candles "
+        "(token, symbol, underlying, expiry, strike, option_type, interval_name, "
+        " ts, open, high, low, close, volume, data_source) "
+        "VALUES (:token, :symbol, :underlying, :expiry, :strike, :option_type, "
+        "        :interval, :ts, :open, :high, :low, :close, :volume, :source) "
+        "ON CONFLICT ON CONSTRAINT uix_option_candle_key DO UPDATE SET "
+        "  high = GREATEST(option_candles.high, EXCLUDED.high), "
+        "  low  = LEAST(option_candles.low, EXCLUDED.low), "
+        "  close = EXCLUDED.close, "
+        "  volume = GREATEST(option_candles.volume, EXCLUDED.volume)"
+    )
+
+    written = 0
+    session = _session()
+    try:
+        for bar in candles:
+            moment = bar.get("time")
+            try:
+                ts = datetime.fromisoformat(str(moment).replace("Z", "+00:00"))
+                ts = ts.replace(tzinfo=None) if ts.tzinfo else ts
+            except (TypeError, ValueError):
+                continue
+            session.execute(sql, {
+                "token": str(contract.token), "symbol": contract.symbol,
+                "underlying": contract.underlying, "expiry": contract.expiry,
+                "strike": getattr(contract, "strike", None),
+                "option_type": contract.option_type,
+                "interval": str(interval), "ts": ts,
+                "open": float(bar["open"]), "high": float(bar["high"]),
+                "low": float(bar["low"]), "close": float(bar["close"]),
+                "volume": int(bar.get("volume") or 0), "source": data_source,
+            })
+            written += 1
+        session.commit()
+    except Exception as exc:                        # pragma: no cover - defensive
+        session.rollback()
+        logger.warning("[OptionCandles] write failed: %s", exc)
+        return 0
+    finally:
+        session.close()
+    return written
+
+
+def newest(token: str, interval: str) -> Optional[datetime]:
+    if not ensure_table():
+        return None
+    from sqlalchemy import text
+    session = _session()
+    try:
+        row = session.execute(
+            text("SELECT MAX(ts) FROM option_candles WHERE token = :token "
+                 "AND interval_name = :interval"),
+            {"token": str(token), "interval": str(interval)}).fetchone()
+        return row[0] if row and row[0] else None
+    except Exception:                               # pragma: no cover - defensive
+        return None
+    finally:
+        session.close()
+
+
+def is_covered(token: str, interval: str, start: datetime, end: datetime,
+               market_open: bool, interval_seconds: int) -> Tuple[bool, Optional[datetime]]:
+    """True when the STORE already holds everything the provider could give.
+
+    While the market is open the store can only be behind by the current forming
+    bar, so a bar newer than ``end - 2 intervals`` is enough. Once closed no new
+    bars can appear until the next session, so anything from the last few days is
+    final.
+    """
+    latest = newest(token, interval)
+    if latest is None:
+        return False, None
+    if start is not None and latest < start:
+        return False, latest
+    if market_open:
+        return latest >= (end - timedelta(seconds=2 * max(interval_seconds, 60))), latest
+    return latest >= (end - timedelta(days=4)), latest
+
+
+def prune(days_after_expiry: int = 7) -> int:
+    """Delete bars for contracts that expired more than N days ago (bounded job)."""
+    if not ensure_table():
+        return 0
+    from sqlalchemy import text
+    cutoff = date.today() - timedelta(days=days_after_expiry)
+    session = _session()
+    try:
+        result = session.execute(
+            text("DELETE FROM option_candles WHERE expiry < :cutoff"),
+            {"cutoff": cutoff})
+        session.commit()
+        return int(result.rowcount or 0)
+    except Exception as exc:                        # pragma: no cover - defensive
+        session.rollback()
+        logger.warning("[OptionCandles] prune failed: %s", exc)
+        return 0
+    finally:
+        session.close()
+
+
+__all__ = ["ensure_table", "read", "write", "newest", "is_covered", "prune"]

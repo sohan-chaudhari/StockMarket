@@ -146,6 +146,19 @@ def _merge_forming(payload: dict, contract, interval: str) -> dict:
             "forming": forming, "live_bar": True}
 
 
+_INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800,
+                     "1h": 3600, "1D": 86400}
+
+
+def _market_is_open() -> bool:
+    try:
+        import database as db
+        from aggregator import is_market_hour
+        return bool(is_market_hour(db.get_ist_now()))
+    except Exception:                                # pragma: no cover - defensive
+        return False
+
+
 def _cache_key(symbol, interval, days, as_of):
     return (str(symbol).upper(), str(interval).lower(), int(days),
             as_of.isoformat() if as_of else "")
@@ -446,7 +459,35 @@ def fetch_option_candles(symbol: str,
                    "candles": candles, "count": len(candles)}
         if candles:                              # never cache an empty/partial body
             _cache_put(cache_key, payload)
+            # Persist so the next open of this contract is a database read.
+            try:
+                import option_candle_store as store
+                store.write(contract, interval, candles)
+            except Exception as exc:             # pragma: no cover - defensive
+                logger.info("option candle persist failed: %s", exc)
         return payload
+
+    # ------------------------------------------------------- DATABASE FIRST
+    # A contract's CLOSED bars never change again, so once they are stored the
+    # provider is not needed at all. This is the whole point: the broker's
+    # historical quota is account-wide and shared with the equity backfill, and a
+    # chart was costing one provider call per open, per contract.
+    try:
+        import option_candle_store as store
+        start_dt = datetime.combine(from_date, datetime.min.time())
+        end_dt = datetime.combine(to_date, datetime.max.time())
+        covered, latest = store.is_covered(
+            contract.token, interval, start_dt, end_dt,
+            _market_is_open(), _INTERVAL_SECONDS.get(interval.lower(), 300))
+        if covered:
+            stored = store.read(contract.token, interval, start_dt, end_dt)
+            if stored:
+                payload = {**base, "supported": True, "reason": None,
+                           "candles": stored, "count": len(stored),
+                           "cached": True, "source": "db"}
+                return _merge_forming(payload, contract, interval)
+    except Exception as exc:                         # pragma: no cover - defensive
+        logger.info("option candle store unavailable (%s); falling back to provider", exc)
 
     # ------------------------------------------------ STALE-WHILE-REVALIDATE
     # A contract that has EVER loaded keeps loading instantly: the last good
