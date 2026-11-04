@@ -164,6 +164,58 @@ def _merge_forming(payload: dict, contract, interval: str) -> dict:
 _INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800,
                      "1h": 3600, "1D": 86400}
 
+#: Timeframes DERIVED from 5m instead of being fetched again. This is exactly
+#: what the equity side already does (15m/30m/1h are rebuilt from stored 5m), and
+#: for a contract it matters even more: a second provider call for the same bars
+#: costs the shared historical quota and stores a duplicate series.
+DERIVED_FROM_5M = {"15m", "30m", "1h"}
+
+
+def _resample_candles(candles: list, interval: str) -> list:
+    """Aggregate 5m bars into 15m / 30m / 1h, IST-aligned like the provider.
+
+    OHLC is first-open / max-high / min-low / last-close and volume is summed, so
+    a derived bar is identical to what the provider would have returned.
+    """
+    size = _INTERVAL_SECONDS.get(str(interval).lower())
+    if not size:
+        return list(candles or [])
+
+    import datetime as _dt
+    ist = _dt.timezone(_dt.timedelta(hours=5, minutes=30))
+    buckets = {}
+    order = []
+
+    for bar in candles or []:
+        raw = bar.get("time")
+        try:
+            moment = _dt.datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            continue
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=ist)
+        moment = moment.astimezone(ist)
+        start = moment.replace(minute=0, second=0, microsecond=0) + \
+            _dt.timedelta(minutes=(moment.minute // (size // 60)) * (size // 60))
+
+        slot = buckets.get(start)
+        if slot is None:
+            buckets[start] = {
+                "time": start.isoformat(),
+                "open": bar["open"], "high": bar["high"],
+                "low": bar["low"], "close": bar["close"],
+                "volume": int(bar.get("volume") or 0),
+            }
+            order.append(start)
+        else:
+            slot["high"] = max(slot["high"], bar["high"])
+            slot["low"] = min(slot["low"], bar["low"])
+            slot["close"] = bar["close"]
+            slot["volume"] += int(bar.get("volume") or 0)
+
+    order.sort()
+    return [buckets[key] for key in order]
+
 
 #: The broker refuses with a raw, ugly string ("Couldn't parse the JSON response
 #: received from the server: b'Access denied because of exceeding access rate'").
@@ -426,6 +478,22 @@ def fetch_option_candles(symbol: str,
 
     contract = resolve_contract(symbol, require_fresh=require_fresh)
     today = as_of or svc.now_ist_date()
+
+    # 15m / 30m / 1h are DERIVED from 5m, exactly like the equity side. Without
+    # this, switching a contract chart to 15m issued a SECOND provider call for
+    # bars we already had (and stored a duplicate series): slower, and it spends
+    # the shared historical quota twice for the same data.
+    if str(interval).lower() in DERIVED_FROM_5M:
+        five = fetch_option_candles(symbol, interval="5m", days=window_days,
+                                    require_fresh=require_fresh, as_of=as_of)
+        bars = _resample_candles(five.get("candles") or [], interval)
+        return {**five,
+                "interval": interval,
+                "provider_interval": None,
+                "source": "resample:5m",
+                "candles": bars,
+                "count": len(bars),
+                "persisted": False}
 
     # Serve a recent identical request from memory: the provider's historical
     # quota is the scarce resource here (the equity backfill shares it), and a

@@ -75,20 +75,47 @@ def snapshot_save(underlying: str, expiry: str, window: int, payload: dict) -> N
         pass                                        # a cache write must never fail a request
 
 
-def snapshot_load(underlying: str, expiry: str, window: int):
+def _read_snapshot(path: str):
     try:
-        with open(_snap_path(underlying, expiry, window), encoding="utf-8") as handle:
+        with open(path, encoding="utf-8") as handle:
             blob = json.load(handle)
-        saved_at = float(blob.get("saved_at") or 0)
-        age = time.time() - saved_at
-        if age > _SNAP_TTL_SEC:
-            return None
-        payload = blob.get("payload")
-        if isinstance(payload, dict) and payload.get("strikes"):
-            return payload, age
     except Exception:
         return None
+    age = time.time() - float(blob.get("saved_at") or 0)
+    if age > _SNAP_TTL_SEC:
+        return None
+    payload = blob.get("payload")
+    if isinstance(payload, dict) and payload.get("strikes"):
+        return payload, age
     return None
+
+
+def snapshot_load(underlying: str, expiry: str, window: int):
+    """Last successful chain for this key.
+
+    Falls back to the same underlying+expiry saved with a DIFFERENT strike window
+    (the stepper changes it), because the alternative off-hours is an empty
+    screen. The served copy is always flagged stale and keeps its own as_of.
+    """
+    exact = _read_snapshot(_snap_path(underlying, expiry, window))
+    if exact is not None:
+        return exact
+
+    safe = "".join(c if (c.isalnum() or c in "-_") else "_" for c in str(underlying))
+    prefix = "%s_%s_" % (safe, expiry)
+    best = None
+    try:
+        for name in os.listdir(_SNAP_DIR):
+            if not name.startswith(prefix) or not name.endswith(".json"):
+                continue
+            found = _read_snapshot(os.path.join(_SNAP_DIR, name))
+            if found is None:
+                continue
+            if best is None or found[1] < best[1]:
+                best = found
+    except Exception:
+        return None
+    return best
 
 
 

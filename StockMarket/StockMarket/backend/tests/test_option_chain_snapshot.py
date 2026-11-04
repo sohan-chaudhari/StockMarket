@@ -49,10 +49,20 @@ def test_an_empty_payload_is_never_stored(snap_dir):
     assert router.snapshot_load("NIFTY", "2026-11-09", 15) is None
 
 
-def test_a_different_key_does_not_match(snap_dir):
+def test_a_different_underlying_or_expiry_does_not_match(snap_dir):
     router.snapshot_save("NIFTY", "2026-11-09", 15, PAYLOAD)
     assert router.snapshot_load("BANKNIFTY", "2026-11-09", 15) is None
-    assert router.snapshot_load("NIFTY", "2026-11-09", 20) is None
+    assert router.snapshot_load("NIFTY", "2026-11-23", 15) is None
+
+
+def test_a_different_strike_window_falls_back_to_the_saved_one(snap_dir):
+    """The stepper changes `window`; off-hours an empty screen is worse than the
+    same expiry saved with a narrower ladder (still flagged stale)."""
+    router.snapshot_save("NIFTY", "2026-11-09", 15, PAYLOAD)
+    found = router.snapshot_load("NIFTY", "2026-11-09", 20)
+    assert found is not None
+    payload, _age = found
+    assert payload["expiry"] == "2026-11-09"
 
 
 def test_an_expired_snapshot_is_ignored(snap_dir):
