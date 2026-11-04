@@ -191,7 +191,10 @@ def watch(underlying: str, expiry, strike_window: int) -> dict:
         except Exception as exc:                        # pragma: no cover - defensive
             logger.warning("[OptionWS] unsubscribe failed: %s", exc)
     with _LOCK:
-        for token, symbol in _watched.items():
+        # list(...) is REQUIRED: popping from the dict while iterating it raises
+        # "dictionary changed size during iteration", which surfaced as a 500 on
+        # /api/options/watch the first time a contract left the window.
+        for token, symbol in list(_watched.items()):
             if symbol not in wanted_symbols:
                 _watched.pop(token, None)
                 _last_sig.pop(token, None)
@@ -220,6 +223,20 @@ def watch(underlying: str, expiry, strike_window: int) -> dict:
         if summary.get("rejected"):
             _last_watch_error = str(summary["rejected"])
         active = len(_watched)
+
+    # Warm the contracts a visitor is most likely to click (ATM +-3 strikes) so a
+    # chart open is a database read instead of a contended provider call. Paced,
+    # background, shared path only -- it can never take the user's slot.
+    try:
+        import option_warm
+        strikes = sorted({float(c.strike) for c in contracts.values()})
+        if strikes:
+            mid = len(strikes) // 2
+            band = set(strikes[max(0, mid - 2): mid + 3])   # ATM +-2: 10 contracts
+            option_warm.enqueue([c.symbol for c in contracts.values()
+                                 if float(c.strike) in band])
+    except Exception as exc:                            # pragma: no cover - defensive
+        logger.info("[OptionWS] warmer not started: %s", exc)
 
     return {
         "underlying": und,

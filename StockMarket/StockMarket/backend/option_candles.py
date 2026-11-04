@@ -332,6 +332,47 @@ def resolve_contract(symbol: str, *, require_fresh: bool = False) -> "oi.OptionC
     return contract
 
 
+def _fetch_for_warmup(contract, interval: str, days: int, priority: bool = False) -> list:
+    """Provider fetch used ONLY by the background warmer.
+
+    Deliberately bypasses the user path (no priority slot, no cache reads): a
+    warm-up must never consume the 1-per-20s budget a real click needs.
+    """
+    provider_interval = _normalise_interval(interval)
+    today = svc.now_ist_date()
+    to_date = min(today, contract.expiry)
+    from_date = to_date - timedelta(days=max(1, int(days)))
+
+    import historical_service as hist
+    rows = hist.historical_service.get_historical_candles(
+        contract.symbol, provider_interval,
+        datetime.combine(from_date, datetime.min.time()),
+        datetime.combine(to_date, datetime.max.time()),
+        exchange=contract.exch_seg, raise_on_error=True, priority=priority)
+
+    out = []
+    for row in rows or []:
+        if isinstance(row, dict):
+            try:
+                ts = row.get("timestamp") or row.get("time")
+                out.append({"time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
+                            "open": float(row["open"]), "high": float(row["high"]),
+                            "low": float(row["low"]), "close": float(row["close"]),
+                            "volume": int(float(row.get("volume") or 0))})
+            except (KeyError, TypeError, ValueError):
+                continue
+        elif isinstance(row, (list, tuple)) and len(row) >= 6:
+            ts = row[0]
+            try:
+                out.append({"time": ts.isoformat() if hasattr(ts, "isoformat") else str(ts),
+                            "open": float(row[1]), "high": float(row[2]),
+                            "low": float(row[3]), "close": float(row[4]),
+                            "volume": int(float(row[5]))})
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
 def fetch_option_candles(symbol: str,
                          interval: str = DEFAULT_INTERVAL,
                          days: int = DEFAULT_DAYS,
