@@ -10800,7 +10800,29 @@ async def _backfill_job_worker():
             # BACKFILL_PAUSE_MARKET_HOURS=0.
             _pause_bg = os.getenv("BACKFILL_PAUSE_MARKET_HOURS", "1") != "0"
             user_only = (_cool > 1) or (market_open and _pause_bg)
-            done = await asyncio.to_thread(bj.run_batch, batch, None, user_only)
+
+            # A HUNG PROVIDER CALL USED TO FREEZE THE WHOLE QUEUE. Measured
+            # 2026-11-04 22:11: two jobs (TEJA, LIQUIDBETA) held leases and blocked
+            # the worker from 21:59 onwards, so a user's priority repair (TATACAP,
+            # front of the queue, due) was never claimed and its chart stayed on the
+            # previous session. Reap expired leases every cycle and never await a
+            # batch for longer than BACKFILL_BATCH_TIMEOUT_SEC; the abandoned thread
+            # finishes or dies on its own and its lease expires.
+            try:
+                await asyncio.to_thread(bj.reap_stale)
+            except Exception as _reap_err:
+                print(f"[BackfillWorker] reap error: {_reap_err}")
+
+            _batch_timeout = float(os.getenv("BACKFILL_BATCH_TIMEOUT_SEC", "120"))
+            try:
+                done = await asyncio.wait_for(
+                    asyncio.to_thread(bj.run_batch, batch, None, user_only),
+                    timeout=_batch_timeout)
+            except asyncio.TimeoutError:
+                print(f"[BackfillWorker] batch exceeded {_batch_timeout:.0f}s "
+                      f"(provider stall) -- continuing so user repairs are not blocked")
+                await asyncio.sleep(5)
+                continue
             if done:
                 print(f"[BackfillWorker] {len(done)} job(s) processed (market_open={market_open})")
             await asyncio.to_thread(bj.cleanup)
