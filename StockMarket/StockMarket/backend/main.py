@@ -8477,6 +8477,34 @@ def _compute_rsi(closes, period=14):
             rsi = 100 - (100 / (1 + rs))
     return round(rsi, 1)
 
+async def _thread_query(fn):
+    """Run DB work on its OWN session inside a worker thread.
+
+    A SQLAlchemy Session is NOT thread-safe, and the request's session must not be
+    used from ``asyncio.to_thread``. Doing so could leave a connection checked out
+    in an aborted transaction -- measured 2026-11-04: 50 of 51 connections idle in
+    transaction, the app pool fully exhausted, and every request waiting (health
+    took 19-30 s). This helper opens, rolls back and closes its own session.
+    """
+    def _inner():
+        # SessionLocal is conventionally imported inside the function in this
+        # module (module-level name is not bound), so import it here too.
+        from database import SessionLocal
+        session = SessionLocal()
+        try:
+            return fn(session)
+        finally:
+            try:
+                session.rollback()
+            except Exception:
+                pass
+            try:
+                session.close()
+            except Exception:
+                pass
+    return await asyncio.to_thread(_inner)
+
+
 @app.get("/api/screener")
 async def get_screener(
     search: Optional[str] = None,
@@ -8508,7 +8536,7 @@ async def get_screener(
         if search:
             search_clean = search.strip().upper()
             from sqlalchemy import or_
-            rows = await asyncio.to_thread(lambda: db.query(models.StockMetadata.ticker).filter(
+            rows = await _thread_query(lambda s: s.query(models.StockMetadata.ticker).filter(
                 or_(
                     models.StockMetadata.ticker.ilike(f"%{search_clean}%"),
                     models.StockMetadata.name.ilike(f"%{search_clean}%")
@@ -8551,7 +8579,7 @@ async def get_screener(
                 else:
                     db_conditions.append(models.StockMetadata.sector.ilike(f"%{a}%"))
 
-            db_rows = await asyncio.to_thread(lambda: db.query(models.StockMetadata.ticker).filter(
+            db_rows = await _thread_query(lambda s: s.query(models.StockMetadata.ticker).filter(
                 or_(*db_conditions)
             ).distinct().all())
             db_sec_tickers = [r[0] for r in db_rows]
@@ -8581,7 +8609,7 @@ async def get_screener(
             # measured **0.11 s** for the same 300 rows (5.25 s for all 5,303).
             try:
                 from sqlalchemy import text as _sa_txt
-                rows = await asyncio.to_thread(lambda: db.execute(_sa_txt(
+                rows = await _thread_query(lambda s: s.execute(_sa_txt(
                     "SELECT m.ticker FROM stock_metadata m "
                     "WHERE EXISTS (SELECT 1 FROM candles c "
                     "              WHERE c.ticker = m.ticker "
@@ -8591,7 +8619,7 @@ async def get_screener(
                 )).fetchall())
                 stocks = list(dict.fromkeys([r[0] for r in rows]))
                 if len(stocks) < 30:
-                    rows_fallback = await asyncio.to_thread(lambda: db.execute(_sa_txt("SELECT DISTINCT ticker FROM stock_metadata ORDER BY ticker LIMIT 300")).fetchall())
+                    rows_fallback = await _thread_query(lambda s: s.execute(_sa_txt("SELECT DISTINCT ticker FROM stock_metadata ORDER BY ticker LIMIT 300")).fetchall())
                     stocks = list(dict.fromkeys(stocks + [r[0] for r in rows_fallback]))
             except Exception as _uni_err:
                 print(f"[Screener] universe query failed ({_uni_err}); rolling back")
