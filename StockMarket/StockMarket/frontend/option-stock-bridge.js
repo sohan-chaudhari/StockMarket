@@ -243,6 +243,51 @@
     return Math.floor((epochSec + 19800) / size) * size - 19800;
   }
 
+  // The contract strip is inserted ABOVE the chart, so the host's height/offset
+  // changes AFTER the time-axis overlay measured itself. Its canvas is anchored
+  // bottom:0 with a cached size, so the crosshair time chip could be drawn too
+  // high -- over the price axis, overlapping the price label (the user's
+  // screenshot). Re-measure here, and if the overlay is not available at all,
+  // fall back to the library's own time label, which always sits on the time
+  // axis, below the price.
+  function reflowAxis() {
+    var chart = window.bigChart;
+    if (!chart) { return; }
+    try {
+      if (window.LeverageAxis && typeof window.LeverageAxis.reset === 'function') {
+        window.LeverageAxis.reset(chart);
+      }
+    } catch (e) {}
+    try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+    // Verify a few times: the overlay canvas may not exist yet 60ms after the
+    // render, and a wrong answer here leaves BOTH labels drawing (our chip and
+    // the library's own) which is the overlap the user saw.
+    var checks = [60, 300, 800];
+    checks.forEach(function (delay) {
+      setTimeout(function () {
+        try {
+          var chart = window.bigChart;
+          if (!chart) { return; }
+          var host = chart.chartElement ? chart.chartElement() : null;
+          var tsHeight = chart.timeScale().height();
+          var usable = false;
+          if (host) {
+            var kids = host.querySelectorAll('canvas');
+            for (var i = 0; i < kids.length; i++) {
+              var st = kids[i].style;
+              if (!st || st.position !== 'absolute' || st.bottom !== '0px') { continue; }
+              var r = kids[i].getBoundingClientRect();
+              if (r.height > 0 && Math.abs(r.height - tsHeight) <= 4) { usable = true; break; }
+            }
+          }
+          // Overlay on the strip -> it owns the time chip, library label off.
+          // No overlay -> let the library draw it (it always sits below the price).
+          chart.applyOptions({ crosshair: { vertLine: { labelVisible: !usable } } });
+        } catch (e) {}
+      }, delay);
+    });
+  }
+
   function paintPrice(ltp) {
     var el = document.getElementById('chart-ticker-price');
     if (el) { el.textContent = Number(ltp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -483,6 +528,7 @@
         lastMapped = mapped;
         setBadge('live', 'live');
         watchContract(c);
+        reflowAxis();
         try { if (window.bigChart) { window.bigChart.timeScale().fitContent(); } } catch (e) {}
 
         // Belt and braces: if the equity path painted its empty-state anyway,
