@@ -7774,17 +7774,60 @@
       }
     }
     var isMobile = window.innerWidth <= 768;
+
+    // MOBILE INDICATOR CHIPS: ONE horizontally scrollable row.
+    // These chips used flex-wrap:wrap, so on a phone four indicators stacked
+    // vertically into a tall block that covered the candles -- and it moved up
+    // again whenever the positions drawer opened. On mobile they now stay on a
+    // single line and scroll sideways. The row is bounded to the chart MINUS the
+    // price axis on the right, so it can never sit over / above the Y axis.
+    //
+    // REVERT: set HORIZONTAL_CHIPS_MOBILE = false -> exactly the old behaviour.
+    var HORIZONTAL_CHIPS_MOBILE = true;
+    var horizontal = isMobile && HORIZONTAL_CHIPS_MOBILE;
+    // Reserve the REAL price-axis width (+ a margin) so the row stops BEFORE the
+    // Y axis instead of running over it. 64px was a guess and left ~13px of
+    // overlap on a 390px phone.
+    var PRICE_AXIS_RESERVE = 160;
+    if (isMobile) {
+      var _axisW = 60;
+      try { _axisW = Math.round(window.bigChart.priceScale('right').width()) || 60; } catch (e) {}
+      PRICE_AXIS_RESERVE = _axisW + 12;
+    }
+
     bar.style.position = 'absolute';
     bar.style.top = 'auto';
     bar.style.bottom = isMobile ? '42px' : '46px';
     bar.style.left = isMobile ? (window.innerWidth <= 480 ? '8px' : '12px') : '18px';
     bar.style.zIndex = '25';
     bar.style.display = 'flex';
-    bar.style.flexWrap = 'wrap';
+    bar.style.flexWrap = horizontal ? 'nowrap' : 'wrap';
     bar.style.gap = isMobile ? '4px' : '6px';
     bar.style.alignItems = 'center';
     bar.style.pointerEvents = 'auto';
-    bar.style.maxWidth = isMobile ? (window.innerWidth <= 480 ? 'calc(100% - 70px)' : 'calc(100% - 80px)') : 'calc(100% - 160px)';
+    // Pin BOTH edges on mobile: `maxWidth` is relative to the offset parent (which
+    // is not the chart width), so it still ran ~13px over the Y axis. `right`
+    // guarantees the row stops exactly PRICE_AXIS_RESERVE before the parent edge.
+    if (horizontal) {
+      bar.style.right = PRICE_AXIS_RESERVE + 'px';
+      bar.style.maxWidth = 'none';
+    } else {
+      bar.style.right = 'auto';
+      bar.style.maxWidth = 'calc(100% - ' + PRICE_AXIS_RESERVE + 'px)';
+    }
+    if (horizontal) {
+      bar.style.overflowX = 'auto';
+      bar.style.overflowY = 'hidden';
+      bar.style.flexShrink = '0';
+      bar.style.whiteSpace = 'nowrap';
+      bar.style.webkitOverflowScrolling = 'touch';
+      bar.style.scrollbarWidth = 'none';
+      bar.style.msOverflowStyle = 'none';
+    } else {
+      bar.style.overflowX = 'visible';
+      bar.style.overflowY = 'visible';
+      bar.style.whiteSpace = 'normal';
+    }
     bar.innerHTML = '';
 
     for (var id in _instances) {
@@ -7797,7 +7840,8 @@
           'padding:4px 10px', 'border-radius:14px',
           'background:rgba(30,34,45,0.85)', 'border:1px solid rgba(255,255,255,0.15)',
           'font-size:12px', 'font-weight:500', 'color:#d1d4dc', 'cursor:default',
-          'margin-right:6px', 'margin-bottom:4px', 'user-select:none',
+          'margin-right:6px', 'margin-bottom:' + (horizontal ? '0px' : '4px'),
+          'flex:0 0 auto', 'max-width:calc(100vw - 150px)', 'user-select:none',
           'box-shadow:0 1px 3px rgba(0,0,0,0.3)', 'transition:all 0.15s'
         ].join(';');
         if (!inst.visible) chip.style.opacity = '0.45';
