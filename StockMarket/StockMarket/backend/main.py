@@ -10793,6 +10793,42 @@ async def _intraday_gap_sweep_loop():
         await asyncio.sleep(20)
 
 
+_BG_EXECUTOR = None
+
+
+def _bg_executor():
+    """Dedicated pool for provider-bound background work."""
+    global _BG_EXECUTOR
+    if _BG_EXECUTOR is None:
+        from concurrent.futures import ThreadPoolExecutor as _TPE
+        _BG_EXECUTOR = _TPE(
+            max_workers=max(1, int(os.getenv("BACKGROUND_THREADS", "3"))),
+            thread_name_prefix="bg-hist",
+        )
+    return _BG_EXECUTOR
+
+
+async def _run_in_bg(fn, *args):
+    """Run provider-bound background work on its OWN pool, never the loop's.
+
+    THE HANGS THIS FIXES. ``asyncio.to_thread`` uses the loop's default executor,
+    which is only ``min(32, cpu+4)`` threads -- 6 on this 2-CPU box. Every one of
+    those six was occupied by long-blocked provider work waiting inside
+    ``historical_service._acquire_slot`` (the account-wide limiter): measured on
+    production 2026-11-05 with py-spy,
+
+        uvloop_0  intraday_prefill.run_prefill_session           -> _acquire_slot
+        uvloop_1  backfill_weekly_monthly.run_controlled_batch   -> _acquire_slot
+        uvloop_2  backfill_jobs.run_batch -> run_job             -> _acquire_slot
+
+    so any request that needed a thread -- including /api/health -- queued behind
+    them and took 10-20 s. Requests now always have threads available and the
+    provider wait can only ever block background work.
+    """
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_bg_executor(), lambda: fn(*args))
+
+
 async def _backfill_job_worker():
     """Execute leased exact-range repairs from the persistent job store.
 
@@ -10844,7 +10880,7 @@ async def _backfill_job_worker():
             _batch_timeout = float(os.getenv("BACKFILL_BATCH_TIMEOUT_SEC", "120"))
             try:
                 done = await asyncio.wait_for(
-                    asyncio.to_thread(bj.run_batch, batch, None, user_only),
+                    _run_in_bg(bj.run_batch, batch, None, user_only),
                     timeout=_batch_timeout)
             except asyncio.TimeoutError:
                 print(f"[BackfillWorker] batch exceeded {_batch_timeout:.0f}s "
@@ -10953,6 +10989,21 @@ async def _index_daily_backfill_loop():
 @app.on_event("startup")
 async def startup():
     """Load NSE holidays + start dashboard broadcast loops + subscribe AngelOne WS."""
+    # REQUEST-PATH THREAD HEADROOM. asyncio.to_thread's default executor is
+    # min(32, cpu+4) = 6 threads here. Background provider work used to consume
+    # all of them, stalling /api/health for 10-20 s (see _run_in_bg). Those jobs
+    # now have their own pool; this raises the default so bursts of legitimate
+    # request-path work cannot starve either.
+    try:
+        from concurrent.futures import ThreadPoolExecutor as _TPE
+        asyncio.get_running_loop().set_default_executor(_TPE(
+            max_workers=max(4, int(os.getenv("ASYNCIO_THREADPOOL_SIZE", "16"))),
+            thread_name_prefix="req",
+        ))
+        print(f"[Startup] asyncio thread pool -> "
+              f"{max(4, int(os.getenv('ASYNCIO_THREADPOOL_SIZE', '16')))} threads")
+    except Exception as _pool_err:
+        print(f"[Startup] thread pool setup failed (non-fatal): {_pool_err}")
     # POST-LOAD MEMORY INVESTIGATION: every synchronous (`def`) FastAPI route
     # -- /api/stock-data/chart, /intraday, /api/all-stocks among the busiest
     # -- runs on a worker thread from AnyIO's default thread pool (Starlette's
@@ -12246,7 +12297,7 @@ async def startup():
                     continue
                 session_date = now.date()
                 print(f"[IntradayPrefill] Due at {now.isoformat()} -> running {session_date}")
-                await asyncio.to_thread(run_prefill_session, session_date)
+                await _run_in_bg(run_prefill_session, session_date)
             except Exception as _e:
                 print(f"[IntradayPrefill] Scheduler error: {_e}")
 
@@ -12407,7 +12458,7 @@ async def startup():
                         await asyncio.sleep(900)
                         continue
 
-                    res = await asyncio.to_thread(run_controlled_closed_backfill_batch, 5)
+                    res = await _run_in_bg(run_controlled_closed_backfill_batch, 5)
                     if res.get("status") == "complete":
                         # All tickers evaluated or covered — sleep 1 hour
                         print(f"[1W/1M Backfill] {res.get('message', 'Backfill complete')}. Sleeping 1 hour.")
