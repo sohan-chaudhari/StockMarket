@@ -250,6 +250,67 @@
   // screenshot). Re-measure here, and if the overlay is not available at all,
   // fall back to the library's own time label, which always sits on the time
   // axis, below the price.
+  // ---------------------------------------------------------------- resync
+  // The live path can only extend/append the CURRENT bucket. If a bar is missed
+  // (page opened just before it, socket hiccup, tab in the background) the series
+  // keeps a hole and nothing filled it until a manual refresh -- exactly the
+  // missing 11:15 candle. Re-fetch the SAME range quietly every minute and
+  // re-render only when the data actually changed, preserving the visible range
+  // so the user's zoom/scroll is untouched.
+  var RESYNC_MS = 60000;
+  var _resyncTimer = null;
+  var _resyncBusy = false;
+
+  function resyncNow(c) {
+    if (!c || _resyncBusy) { return; }
+    _resyncBusy = true;
+    var range = window.activeRange || '5m';
+    var mapped = RANGE_TO_INTERVAL[range] || '5m';
+    var days = (mapped === '1D') ? (DAILY_DAYS[range] || 90) : 5;
+
+    fetch('/api/options/candles?symbol=' + encodeURIComponent(c.symbol || ticker) +
+          '&interval=' + encodeURIComponent(mapped) + '&days=' + days +
+          '&_t=' + Date.now(), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.candles || !d.candles.length) { return; }
+        var bars = d.candles.map(function (k) {
+          var t = istEpoch(k.time);
+          if (t === null) { return null; }
+          return { time: t, open: k.open, high: k.high, low: k.low,
+                   close: k.close, volume: k.volume || 0 };
+        }).filter(Boolean);
+        if (!bars.length) { return; }
+
+        var same = lastBars && lastBars.length === bars.length &&
+                   lastBars[lastBars.length - 1].time === bars[bars.length - 1].time &&
+                   lastBars[lastBars.length - 1].close === bars[bars.length - 1].close;
+        if (same) { return; }                       // nothing changed: don't disturb
+
+        var visible = null;
+        try { visible = window.bigChart.timeScale().getVisibleLogicalRange(); } catch (e) {}
+
+        lastBars = bars;
+        lastMapped = mapped;
+        _liveBar = null;
+        try { if (typeof window._renderChartData === 'function') { window._renderChartData(bars, mapped); } } catch (e) {}
+        if (visible) {
+          try { window.bigChart.timeScale().setVisibleLogicalRange(visible); } catch (e) {}
+        }
+        setBadge('live', 'live');
+      })
+      .catch(function () {})
+      .then(function () { _resyncBusy = false; });
+  }
+
+  function startResync(c) {
+    if (_resyncTimer) { clearInterval(_resyncTimer); }
+    _resyncTimer = setInterval(function () {
+      if (document.hidden) { return; }
+      resyncNow(c);
+    }, RESYNC_MS);
+  }
+
   function reflowAxis() {
     var chart = window.bigChart;
     if (!chart) { return; }
@@ -542,6 +603,7 @@
         lastMapped = mapped;
         setBadge('live', 'live');
         watchContract(c);
+        startResync(c);
         reflowAxis();
         try { if (window.bigChart) { window.bigChart.timeScale().fitContent(); } } catch (e) {}
 
