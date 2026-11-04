@@ -196,6 +196,14 @@
 
   // Report a problem ONLY when there is nothing on screen; otherwise keep the
   // candles and leave a quiet note on the provider badge.
+  // Strip provider noise like  b'Access denied ...'  from anything user-facing.
+  function cleanText(text) {
+    var out = String(text || '')
+      .replace(/b'([^']*)'/g, '$1')
+      .replace(/Couldn't parse the JSON response received from the server:\s*/i, '');
+    return out;
+  }
+
   function setBadge(text, cls) {
     try {
       var b = document.getElementById('ocs-provider');
@@ -220,15 +228,21 @@
     var d = body && body.detail;
     if (!d || typeof d !== 'object') { return false; }
     if (d.retryable === true) { return true; }
-    return /still fetching|slot busy|rate.?limit/i.test(String(d.message || ''));
+    // "Access denied because of exceeding access rate" is the broker's phrasing;
+    // matching only "rate limit" missed it and painted a hard error over an empty
+    // chart while the condition was temporary.
+    return /still fetching|slot busy|rate.?limit|access rate|exceeding access|too many requests/i
+      .test(String(d.message || ''));
   }
+  var MAX_RETRIES = 12;                 // ~9 minutes of quiet retrying
   function maybeRetry(range, c, attempt) {
     if (lastBars && lastBars.length) { return; }
     attempt = attempt || 0;
-    if (attempt >= RETRY_DELAYS.length) { return; }
+    if (attempt >= MAX_RETRIES) { return; }
+    var delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)];
     setTimeout(function () {
       if (!lastBars || !lastBars.length) { loadOption(range, c, attempt + 1); }
-    }, RETRY_DELAYS[attempt]);
+    }, delay);
   }
 
   function reportProblem(text) {
@@ -309,7 +323,7 @@
             maybeRetry(range, c, attempt);
             return;
           }
-          reportProblem(describeError(res.status, res.body));
+          reportProblem(cleanText(describeError(res.status, res.body)));
           maybeRetry(range, c, attempt);
           return;
         }

@@ -165,6 +165,37 @@ _INTERVAL_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "30m": 1800,
                      "1h": 3600, "1D": 86400}
 
 
+#: The broker refuses with a raw, ugly string ("Couldn't parse the JSON response
+#: received from the server: b'Access denied because of exceeding access rate'").
+#: Never show that to a visitor: it is a WAIT, not a broken chart.
+_RATE_LIMIT_MARKERS = ("exceeding access rate", "access denied", "rate limit",
+                       "too many requests", "exceeded")
+
+
+def _friendly_provider_error(exc) -> "OptionCandleProviderError":
+    """Turn provider noise into something a visitor can act on.
+
+    Both of these are WAITS, not failures, so they must be marked retryable --
+    otherwise the chart paints a hard error while the condition clears itself.
+    """
+    text = str(exc)
+    low = text.lower()
+
+    if "priority slot busy" in low:
+        err = OptionCandleProviderError(
+            "Another chart is loading history from the provider right now; retrying.")
+        err.retryable = True
+        return err
+
+    if any(marker in low for marker in _RATE_LIMIT_MARKERS) or "cooldown" in low:
+        err = OptionCandleProviderError(
+            "The data provider is rate-limiting history requests right now; retrying.")
+        err.retryable = True
+        return err
+
+    return OptionCandleProviderError(text)
+
+
 def _market_is_open() -> bool:
     try:
         import database as db
@@ -465,11 +496,10 @@ def fetch_option_candles(symbol: str,
                 time.sleep(1.0)
                 waited += 1.0
             except Exception as exc:              # pragma: no cover - defensive
-                raise OptionCandleProviderError(
-                    "historical fetch failed: %s" % exc) from exc
+                raise _friendly_provider_error(exc) from exc
 
         if rows is None:
-            raise OptionCandleProviderError(str(last_exc))
+            raise _friendly_provider_error(last_exc)
 
         if not rows:
             # The call SUCCEEDED and the provider genuinely has no rows for this
