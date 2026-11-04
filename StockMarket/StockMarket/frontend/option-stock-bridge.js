@@ -477,6 +477,20 @@
 
   function loadOption(range, c, attempt) {
     var mapped = RANGE_TO_INTERVAL[range] || '5m';
+
+    // SWITCHING TIMEFRAME MUST NOT SHOW THE OLD ONE. The series used to keep the
+    // previous timeframe's candles on screen while the new fetch was in flight
+    // (and a cold contract can wait ~30s on the provider), so picking 5m looked
+    // like it had simply not fetched and was still showing ALL/daily bars. Clear
+    // it: the badge already says "loading candles...".
+    if (!attempt && lastMapped && mapped !== lastMapped) {
+      try {
+        if (window.bigCandleSeries) { window.bigCandleSeries.setData([]); }
+        if (window.bigVolumeSeries) { window.bigVolumeSeries.setData([]); }
+      } catch (e) {}
+      lastBars = null;
+      _liveBar = null;
+    }
     var days = (mapped === '1D') ? (DAILY_DAYS[range] || 90) : 5;
     clearMessage();
     if (!lastBars || !lastBars.length) { setBadge('loading candles\u2026', 'unverified'); }
