@@ -354,7 +354,11 @@ INTERVALS: Dict[str, str] = {
     "1D": "ONE_DAY",
 }
 DEFAULT_INTERVAL = "5m"
+#: Intraday history is capped at 90 days (provider limit for 5m and the life of
+#: most contracts); a DAILY series may span a year, which is what the chart's
+#: "ALL" range asks for.
 MAX_DAYS = 90
+MAX_DAYS_DAILY = 365
 DEFAULT_DAYS = 5
 
 
@@ -472,7 +476,8 @@ def fetch_option_candles(symbol: str,
 
     provider_interval = _normalise_interval(interval)
     try:
-        window_days = max(1, min(int(days), MAX_DAYS))
+        _limit = MAX_DAYS_DAILY if str(interval).lower() == "1d" else MAX_DAYS
+        window_days = max(1, min(int(days), _limit))
     except (TypeError, ValueError):
         raise svc.InvalidOptionRequest("days must be an integer")
 

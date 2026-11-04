@@ -20,10 +20,18 @@
   'use strict';
 
   var CONTRACT_SHAPE = /^[A-Z0-9&._-]+\d{2}[A-Z]{3}\d{2}\d+(CE|PE)$/;
+  // Timeframe per chart range. Intraday ranges map 1:1 (15m/30m/1h are derived
+  // from 5m on the server); the LONG ranges are DAILY candles -- "ALL" used to
+  // fall through to 5m, showing five days of 5-minute bars instead of the
+  // contract's daily history.
   var RANGE_TO_INTERVAL = {
-    '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '1D': '1D',
-    '1W': '1D', '1M': '1D'          // options have no weekly/monthly series here
+    '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h',
+    '1D': '1D', '1W': '1D', '1M': '1D', '3M': '1D', '6M': '1D', '1Y': '1D',
+    'ALL': '1D'                     // options have no weekly/monthly series here
   };
+  // How much history to ask for: a contract lives weeks-to-months, so ALL asks
+  // for the widest window the provider serves and the rest keep the usual 90.
+  var DAILY_DAYS = { 'ALL': 365, '1Y': 365, '6M': 180, '3M': 120 };
 
   var params = new URLSearchParams(window.location.search);
   var ticker = (params.get('ticker') || '').trim().toUpperCase();
@@ -301,7 +309,7 @@
 
   function loadOption(range, c, attempt) {
     var mapped = RANGE_TO_INTERVAL[range] || '5m';
-    var days = (mapped === '1D') ? 90 : 5;
+    var days = (mapped === '1D') ? (DAILY_DAYS[range] || 90) : 5;
     clearMessage();
     if (!lastBars || !lastBars.length) { setBadge('loading candles\u2026', 'unverified'); }
 

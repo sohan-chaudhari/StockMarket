@@ -271,12 +271,15 @@ def get_candles(
     symbol: str = Query(..., max_length=64,
                         description="Contract symbol, e.g. NIFTY29DEC2624000CE"),
     interval: str = Query("5m", max_length=8, description="1m, 5m, 15m, 30m, 1h, 1D"),
-    days: int = Query(5, ge=1, le=90),
+    days: int = Query(5, ge=1, le=365, description="Daily history may span a year"),
     require_fresh: bool = Query(False),
 ):
-    """Option-contract candles. Never persisted; the contract comes from the
-    instrument master, and the request reuses the existing paced historical
-    service (no second login)."""
+    """Option-contract candles for one contract.
+
+    Closed bars are persisted in ``option_candles`` and served from there; only a
+    contract with nothing stored reaches the provider. 15m/30m/1h are resampled
+    from 5m rather than fetched again, and "ALL" on the chart is a daily series.
+    """
     return _run(
         candles_svc.fetch_option_candles,
         symbol=symbol,
