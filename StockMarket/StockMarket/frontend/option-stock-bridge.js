@@ -248,22 +248,67 @@
     if (el) { el.textContent = Number(ltp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   }
 
+  // The chart does NOT plot real epochs on intraday ranges: dashboard.js maps
+  // every bar to  index * barSecs  (window._intradayBarTimes / _intradayBarSeqMap)
+  // so the axis can be formatted per session. Writing a real epoch with update()
+  // therefore lands OUTSIDE that scale -- the price line moved while no live
+  // candle was ever drawn (the user's screenshot). Use the same mapping.
+  var _liveBar = null;   // { synth, open, high, low } for the bucket being built
+
+  // The chart plots  index * barSecs, NOT real epochs (dashboard.js keeps the
+  // real time per index in window._intradayBarTimes). Writing a real epoch put
+  // the live bar outside that scale, which is why only the price line moved.
+  //
+  // Anchor on the SERIES' LAST BAR instead of looking up the clock bucket in a
+  // map keyed by exact epoch: a one-second skew in that key created a SECOND bar
+  // for the same 5-minute slot.
   function liveTick(ltp) {
     var tf = lastMapped || '5m';
-    var bucket = istBucket(Math.floor(Date.now() / 1000), tf);
-    if (bucket === null || !lastBars || !lastBars.length) { paintPrice(ltp); return; }
+    var barSecs = window._intradayBarSecs;
+    var series = window.bigCandleSeries;
+    if (!barSecs || !series) { paintPrice(ltp); return; }        // daily: price only
 
-    var last = lastBars[lastBars.length - 1];
-    var bar;
-    if (bucket <= last.time) {
-      bar = { time: last.time, open: last.open,
-              high: Math.max(last.high, ltp), low: Math.min(last.low, ltp), close: ltp };
-      lastBars[lastBars.length - 1] = bar;
+    var realSec = istBucket(Math.floor(Date.now() / 1000), tf);
+    if (realSec === null) { paintPrice(ltp); return; }
+
+    var times = window._intradayBarTimes || (window._intradayBarTimes = []);
+    var map = window._intradayBarSeqMap || (window._intradayBarSeqMap = {});
+
+    var data = [];
+    try { data = series.data() || []; } catch (e) { data = []; }
+    var lastBar = data.length ? data[data.length - 1] : null;
+    var lastSynth = lastBar ? Number(lastBar.time) : null;
+    var lastIdx = (lastSynth === null) ? -1 : Math.round(lastSynth / barSecs);
+    var lastReal = (lastIdx >= 0 && times[lastIdx] != null) ? Number(times[lastIdx]) : null;
+
+    var synth;
+    if (lastReal !== null && Math.abs(realSec - lastReal) < barSecs) {
+      synth = lastSynth;                                  // same bucket: extend it
+    } else if (lastReal !== null && realSec > lastReal) {
+      synth = lastSynth + barSecs;                        // new bucket: append
+      times[Math.round(synth / barSecs)] = realSec;
+      map[realSec] = synth;
+    } else if (lastReal === null) {
+      synth = lastSynth === null ? 0 : lastSynth + barSecs;
+      times[Math.round(synth / barSecs)] = realSec;
+      map[realSec] = synth;
     } else {
-      bar = { time: bucket, open: ltp, high: ltp, low: ltp, close: ltp };
-      lastBars.push(bar);
+      paintPrice(ltp);                                    // clock behind data
+      return;
     }
-    try { if (window.bigCandleSeries) { window.bigCandleSeries.update(bar); } } catch (e) {}
+
+    if (!_liveBar || _liveBar.synth !== synth) {
+      _liveBar = (lastBar && synth === lastSynth && lastBar.open != null)
+        ? { synth: synth, open: lastBar.open, high: lastBar.high, low: lastBar.low }
+        : { synth: synth, open: ltp, high: ltp, low: ltp };
+    }
+    if (ltp > _liveBar.high) { _liveBar.high = ltp; }
+    if (ltp < _liveBar.low) { _liveBar.low = ltp; }
+
+    try {
+      series.update({ time: _liveBar.synth, open: _liveBar.open,
+                      high: _liveBar.high, low: _liveBar.low, close: ltp });
+    } catch (e) {}
     paintPrice(ltp);
   }
 
