@@ -25,7 +25,9 @@ STATUS CODES
 from __future__ import annotations
 
 import hmac
+import json
 import os
+import time
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -39,6 +41,56 @@ import option_provider as prov
 from rate_limiter import limiter
 
 router = APIRouter()
+
+
+# ---------------------------------------------------------------------------
+# Last-good chain snapshot
+# ---------------------------------------------------------------------------
+# The provider serves NOTHING before the session starts ("No Data Available" at
+# 08:30 for every expiry), so the chain page had nothing to show pre-open while
+# the reference implementation simply keeps showing its last snapshot. This is
+# the same idea, bounded and clearly labelled: it is written on every successful
+# fetch and read ONLY when the provider refuses, and the payload always carries
+# stale=True plus its own as_of date, so old data can never pass as live.
+_SNAP_DIR = os.getenv("OPTIONS_CHAIN_SNAPSHOT_DIR", "/tmp/leverage_option_chain_snapshot")
+_SNAP_TTL_SEC = 3 * 24 * 3600
+
+
+def _snap_path(underlying: str, expiry: str, window: int) -> str:
+    safe = "".join(c if (c.isalnum() or c in "-_") else "_" for c in str(underlying))
+    return os.path.join(_SNAP_DIR, "%s_%s_%s.json" % (safe, expiry, int(window)))
+
+
+def snapshot_save(underlying: str, expiry: str, window: int, payload: dict) -> None:
+    if not payload or not payload.get("strikes"):
+        return
+    try:
+        os.makedirs(_SNAP_DIR, exist_ok=True)
+        path = _snap_path(underlying, expiry, window)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as handle:
+            json.dump({"saved_at": time.time(), "payload": payload}, handle)
+        os.replace(tmp, path)
+    except Exception:
+        pass                                        # a cache write must never fail a request
+
+
+def snapshot_load(underlying: str, expiry: str, window: int):
+    try:
+        with open(_snap_path(underlying, expiry, window), encoding="utf-8") as handle:
+            blob = json.load(handle)
+        saved_at = float(blob.get("saved_at") or 0)
+        age = time.time() - saved_at
+        if age > _SNAP_TTL_SEC:
+            return None
+        payload = blob.get("payload")
+        if isinstance(payload, dict) and payload.get("strikes"):
+            return payload, age
+    except Exception:
+        return None
+    return None
+
+
 
 
 def _run(fn, *args, enabled_required: bool = True, **kwargs):
@@ -149,14 +201,33 @@ def get_chain(
     verified), ``as_of`` and ``data_age_sec``.
     """
     if svc.data_mode() == "live":
-        return _run(
-            live_svc.live_chain,
-            underlying=underlying,
-            expiry=expiry,
-            strike_window=window,
-            require_fresh=require_fresh,
-            enabled_required=True,
-        )
+        try:
+            payload = _run(
+                live_svc.live_chain,
+                underlying=underlying,
+                expiry=expiry,
+                strike_window=window,
+                require_fresh=require_fresh,
+                enabled_required=True,
+            )
+        except HTTPException as exc:
+            # "No Data Available" is what the provider says before the session
+            # starts (and for a series it has not published). Serve the last
+            # successful chain for this exact key instead of an empty screen --
+            # flagged stale, carrying its own as_of, so it can never pass as live.
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            text = str(detail.get("provider_message") or detail.get("message") or "").lower()
+            if "no data" in text:
+                found = snapshot_load(underlying, expiry, window)
+                if found is not None:
+                    snap, age = found
+                    return {**snap, "stale": True,
+                            "stale_age_sec": round(age, 1),
+                            "note": "Last successful chain for this expiry (the provider "
+                                    "has no data for the current session yet)."}
+            raise
+        snapshot_save(underlying, expiry, window, payload)
+        return payload
     return _run(
         svc.chain,
         underlying=underlying,

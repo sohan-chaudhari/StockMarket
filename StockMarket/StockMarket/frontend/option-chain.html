@@ -484,12 +484,32 @@
     el('tableWrap').style.display = 'none';
   }
 
+  // Where are we in the trading day (IST)? Used only to explain a provider that
+  // has no data yet -- before 09:15 the broker simply has no chain to serve.
+  function marketPhase() {
+    var now = new Date();
+    var ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
+    var day = ist.getDay();
+    var mins = ist.getHours() * 60 + ist.getMinutes();
+    if (day === 0 || day === 6) { return 'closed'; }
+    if (mins < 9 * 60 + 15) { return 'preopen'; }
+    if (mins > 15 * 60 + 30) { return 'closed'; }
+    return 'open';
+  }
+
   function describeError(status, body) {
     var detail = body && body.detail;
     if (detail && typeof detail === 'object') {
       if (detail.code === 'malformed_response' &&
           String(detail.provider_message || '').toLowerCase().indexOf('no data') !== -1) {
-        return 'No options data is published for this expiry yet.';
+        var phase = marketPhase();
+        if (phase === 'preopen') {
+          return 'The market has not opened yet \u2014 the option chain starts at 09:15 IST and this page refreshes itself automatically.';
+        }
+        if (phase === 'closed') {
+          return 'The market is closed \u2014 the option chain resumes at the next session (09:15 IST).';
+        }
+        return 'The provider has no data for this expiry yet. Retrying\u2026';
       }
       var map = {
         not_authorized: 'No authorised market-data session is available.',
@@ -797,6 +817,9 @@
     m.push(((chain.strikes || []).length) + ' strikes');
     if (state.spot) { m.push('spot ' + Number(state.spot).toLocaleString('en-IN', { maximumFractionDigits: 2 })); }
     if (state.wsLive) { m.push('live ' + (state.watch && state.watch.watching ? state.watch.watching + ' contracts' : 'WS')); }
+    // The provider has no chain before the session starts; the server then serves
+    // the last successful snapshot. Say so — never let old data read as live.
+    if (chain.stale) { m.push('LAST SESSION \u00b7 ' + Math.round(chain.stale_age_sec || 0) + 's old'); }
     if (chain.unavailable_fields && chain.unavailable_fields.length) {
       m.push('missing: ' + chain.unavailable_fields.join(', '));
     }
@@ -980,9 +1003,17 @@
   var _timer = null;
   function startAutoRefresh() {
     if (_timer) { return; }
+    var ERROR_RETRY_MS = 30000;
     function tick() {
       if (document.hidden) { _timer = setTimeout(tick, REFRESH_MS); return; }
-      if (el('state').style.display !== 'none') { _timer = setTimeout(tick, REFRESH_MS); return; }
+      if (el('state').style.display !== 'none') {
+        // An error is on screen. This used to return and NEVER fire again, so a
+        // chain that failed before the open stayed broken until a manual reload.
+        // Retry quietly: a successful retry replaces the message with the table.
+        loadChain(true);
+        _timer = setTimeout(tick, ERROR_RETRY_MS);
+        return;
+      }
       loadChain(true);
       _timer = setTimeout(tick, state.wsLive ? 60000 : REFRESH_MS);
     }
