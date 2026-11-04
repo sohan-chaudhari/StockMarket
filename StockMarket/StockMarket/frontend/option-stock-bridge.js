@@ -262,10 +262,12 @@
   var _resyncBusy = false;
 
   function resyncNow(c) {
-    if (!c || _resyncBusy) { return; }
+    if (!c || _resyncBusy || _loadInFlight) { return; }
+    // Resync exactly what is ON SCREEN (our own state), never the shared
+    // window.activeRange -- that is what pulled daily bars onto a 15m chart.
+    var mapped = lastMapped || RANGE_TO_INTERVAL[_optionRange] || '5m';
+    var range = _optionRange || mapped;
     _resyncBusy = true;
-    var range = window.activeRange || '5m';
-    var mapped = RANGE_TO_INTERVAL[range] || '5m';
     var days = (mapped === '1D') ? (DAILY_DAYS[range] || 90) : 5;
 
     fetch('/api/options/candles?symbol=' + encodeURIComponent(c.symbol || ticker) +
@@ -359,6 +361,14 @@
   // so the axis can be formatted per session. Writing a real epoch with update()
   // therefore lands OUTSIDE that scale -- the price line moved while no live
   // candle was ever drawn (the user's screenshot). Use the same mapping.
+  // The chart's ACTIVE RANGE is shared state: dashboard.js writes
+  // window.activeRange for the equity loader too, and it can be reset to 'ALL'
+  // while the visitor is looking at 15m. Reading it in the resync therefore
+  // fetched DAILY bars and re-rendered them under a selector that still said 15m
+  // (the reported bug). The bridge keeps its own pair instead.
+  var _optionRange = null;    // chart range we last rendered, e.g. '15m'
+  var _loadInFlight = false;
+
   var _liveBar = null;   // { synth, open, high, low } for the bucket being built
 
   // The chart plots  index * barSecs, NOT real epochs (dashboard.js keeps the
@@ -538,6 +548,8 @@
 
   function loadOption(range, c, attempt) {
     var mapped = RANGE_TO_INTERVAL[range] || '5m';
+    _optionRange = range;
+    if (!attempt) { _loadInFlight = true; }
 
     // SWITCHING TIMEFRAME MUST NOT SHOW THE OLD ONE. The series used to keep the
     // previous timeframe's candles on screen while the new fetch was in flight
@@ -569,17 +581,20 @@
       .then(function (res) {
         if (!res.ok) {
           if (isTransient(res.body) && (attempt || 0) < RETRY_DELAYS.length) {
-            // keep loading, quietly
+            // keep loading, quietly (the retry will re-enter loadOption)
+            _loadInFlight = false;
             setBadge('loading candles\u2026', 'unverified');
             maybeRetry(range, c, attempt);
             return;
           }
+          _loadInFlight = false;
           reportProblem(cleanText(describeError(res.status, res.body)));
           maybeRetry(range, c, attempt);
           return;
         }
         var d = res.body || {};
         if (d.supported === false) {
+          _loadInFlight = false;
           reportProblem('No history available for this contract (' + (d.reason || 'unsupported') + ').');
           return;
         }
@@ -590,17 +605,19 @@
                    close: k.close, volume: k.volume || 0 };
         }).filter(Boolean);
 
-        if (!bars.length) { reportProblem('No usable candles in the response.'); maybeRetry(range, c, attempt); return; }
+        if (!bars.length) { _loadInFlight = false; reportProblem('No usable candles in the response.'); maybeRetry(range, c, attempt); return; }
 
         // Reuse the page's own renderer: identical axis, volume, drawings, zoom.
         if (typeof window._renderChartData === 'function') {
           window._renderChartData(bars, mapped);
         } else {
+          _loadInFlight = false;
           showMessage('The chart renderer is unavailable on this page.');
           return;
         }
         lastBars = bars;
         lastMapped = mapped;
+        _loadInFlight = false;
         setBadge('live', 'live');
         watchContract(c);
         startResync(c);
@@ -624,6 +641,7 @@
         if (nameEl) { nameEl.textContent = c.symbol || ticker; }
       })
       .catch(function (e) {
+        _loadInFlight = false;
         reportProblem('Could not load candles: ' + (e && e.message ? e.message : e));
         maybeRetry(range, c, attempt);
       });
