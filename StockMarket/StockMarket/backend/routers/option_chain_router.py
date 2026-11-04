@@ -418,6 +418,24 @@ def get_strikes(
     )
 
 
+@router.post("/watch-contract", summary="Keep ONE contract tick-live (chart page)")
+@limiter.limit("60/minute")
+def watch_contract(
+    request: Request,
+    symbol: str = Query(..., max_length=64, description="Contract symbol"),
+):
+    """Subscribe a single contract so its chart's last candle can move live.
+
+    Additive: it never unsubscribes the chain's window, and it is capped by the
+    same broker token budget.
+    """
+    def _add():
+        contract = candles_svc.resolve_contract(symbol)
+        return live_ws.watch_add([contract])
+
+    return _run(_add)
+
+
 @router.post("/watch", summary="Keep this chain window tick-live on the broker socket")
 @limiter.limit("60/minute")
 def watch_chain(

@@ -228,6 +228,84 @@
   // history arrives.
   var RETRY_DELAYS = [5000, 15000, 30000, 45000];
 
+  // ---- live last candle -------------------------------------------------
+  // The chart used to be a one-shot snapshot: it fetched the history and then
+  // sat still while the premium moved. The contract is now subscribed on the
+  // broker socket and every tick patches the forming bar in place.
+  var _liveToken = null;
+  var _liveContract = null;
+  var _lastTickAt = 0;
+  var _liveTimer = null;
+
+  function istBucket(epochSec, tf) {
+    var size = { '1m': 60, '5m': 300, '15m': 900, '30m': 1800, '1h': 3600 }[tf];
+    if (!size) { return null; }                 // daily: no intraday patching
+    return Math.floor((epochSec + 19800) / size) * size - 19800;
+  }
+
+  function paintPrice(ltp) {
+    var el = document.getElementById('chart-ticker-price');
+    if (el) { el.textContent = Number(ltp).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  }
+
+  function liveTick(ltp) {
+    var tf = lastMapped || '5m';
+    var bucket = istBucket(Math.floor(Date.now() / 1000), tf);
+    if (bucket === null || !lastBars || !lastBars.length) { paintPrice(ltp); return; }
+
+    var last = lastBars[lastBars.length - 1];
+    var bar;
+    if (bucket <= last.time) {
+      bar = { time: last.time, open: last.open,
+              high: Math.max(last.high, ltp), low: Math.min(last.low, ltp), close: ltp };
+      lastBars[lastBars.length - 1] = bar;
+    } else {
+      bar = { time: bucket, open: ltp, high: ltp, low: ltp, close: ltp };
+      lastBars.push(bar);
+    }
+    try { if (window.bigCandleSeries) { window.bigCandleSeries.update(bar); } } catch (e) {}
+    paintPrice(ltp);
+  }
+
+  function onDelta(evt) {
+    var rows = (evt && evt.detail && evt.detail.rows) || [];
+    if (!_liveToken) { return; }
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === String(_liveToken)) {
+        _lastTickAt = Date.now();
+        liveTick(Number(rows[i][1]));
+        return;
+      }
+    }
+  }
+  window.addEventListener('option_chain_delta', onDelta);
+
+  // Ask the server to keep THIS contract on the socket (additive; it cannot
+  // unsubscribe the chain's window).
+  function watchContract(c) {
+    if (!c || !c.symbol) { return; }
+    _liveContract = c;
+    fetch('/api/options/watch-contract?symbol=' + encodeURIComponent(c.symbol),
+          { method: 'POST', credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d) { _liveToken = (c.token || null); } })
+      .catch(function () {});
+    _liveToken = c.token || null;
+
+    // FALLBACK: if the socket is not delivering (feed down, or the token was
+    // dropped), poll the single-contract quote so the candle still moves.
+    if (_liveTimer) { return; }
+    _liveTimer = setInterval(function () {
+      if (document.hidden || !_liveContract) { return; }
+      if (Date.now() - _lastTickAt < 20000) { return; }   // socket is alive
+      fetch('/api/options/contract-quote?symbol=' + encodeURIComponent(_liveContract.symbol) +
+            '&_t=' + Date.now(), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (q) { if (q && q.ltp) { liveTick(Number(q.ltp)); } })
+        .catch(function () {});
+    }, 10000);
+  }
+
   // A retryable provider answer ("still fetching", slot busy, rate-limited) is a
   // WAIT, not a failure: the request is still running on the server. Keep the
   // "loading candles..." badge and try again instead of painting an error over an
@@ -359,6 +437,7 @@
         lastBars = bars;
         lastMapped = mapped;
         setBadge('live', 'live');
+        watchContract(c);
         try { if (window.bigChart) { window.bigChart.timeScale().fitContent(); } } catch (e) {}
 
         // Belt and braces: if the equity path painted its empty-state anyway,

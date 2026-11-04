@@ -251,6 +251,55 @@ def watch(underlying: str, expiry, strike_window: int) -> dict:
     }
 
 
+def watch_add(contracts) -> dict:
+    """Subscribe EXTRA contracts without dropping the chain's set (chart page).
+
+    The chain owns the "replace the whole window" behaviour; a contract chart only
+    needs its own token, so this adds to the live set (still capped) and returns a
+    small summary. Nothing here can unsubscribe the chain's tokens.
+    """
+    import option_chain_service as svc
+
+    svc.require_enabled()
+    payload = []
+    for contract in contracts or []:
+        symbol = getattr(contract, "symbol", None) or (contract or {}).get("symbol")
+        token = getattr(contract, "token", None) or (contract or {}).get("token")
+        if symbol and token:
+            payload.append({"symbol": str(symbol), "token": str(token), "exch_seg": "NFO"})
+
+    if not payload:
+        return {"added": 0, "watching": len(_watched)}
+
+    svc_obj = _service()
+    if not getattr(svc_obj, "option_subscriptions_enabled", False):
+        try:
+            svc_obj.enable_option_subscriptions(True)
+        except Exception:                            # pragma: no cover - defensive
+            pass
+
+    with _LOCK:
+        already = {tok for tok, _sym in _watched.items()}
+        room = max(0, MAX_TOKENS - len(already))
+        payload = [c for c in payload if c["token"] not in already][:room]
+
+    summary = {}
+    try:
+        summary = svc_obj.subscribe_option_contracts(payload) if payload else {}
+    except Exception as exc:                        # pragma: no cover - defensive
+        logger.warning("[OptionWS] watch_add failed: %s", exc)
+        summary = {"subscribed": [], "rejected": str(exc)}
+
+    with _LOCK:
+        for offer in payload:
+            if offer["symbol"] in (summary.get("subscribed") or []):
+                _watched[offer["token"]] = offer["symbol"]
+
+    return {"added": len(summary.get("subscribed") or []),
+            "watching": len(_watched),
+            "rejected": summary.get("rejected")}
+
+
 def publish(now: Optional[float] = None) -> Optional[List[list]]:
     """Build the next delta frame, or None when throttled / nothing to send.
 
@@ -328,4 +377,4 @@ def stats() -> dict:
         }
 
 
-__all__ = ["MAX_TOKENS", "reset", "watching", "watch", "publish", "stats"]
+__all__ = ["MAX_TOKENS", "reset", "watching", "watch", "watch_add", "publish", "stats"]
