@@ -76,8 +76,26 @@ def ist_bucket(ts: float, interval: str) -> int:
     return int((int(ts) + _IST_OFFSET) // size) * size - _IST_OFFSET
 
 
+def in_session(ts: float) -> bool:
+    """True when ``ts`` falls inside an NSE session (Mon-Fri, 09:15-15:30 IST)."""
+    import datetime as _dt
+    moment = _dt.datetime.utcfromtimestamp(float(ts) + _IST_OFFSET)
+    if moment.weekday() >= 5:
+        return False
+    minutes = moment.hour * 60 + moment.minute
+    return (9 * 60 + 15) <= minutes <= (15 * 60 + 30)
+
+
 def update_forming(token: str, ltp: float, ts: float, volume=None) -> None:
-    """Fold one tick into the forming bar of every interval it belongs to."""
+    """Fold one tick into the forming bar of every interval it belongs to.
+
+    Ticks outside the session are IGNORED. A replayed/stale quote after the close
+    used to create forming bars at 21:00, 21:05, ... which then merged into the
+    candle response and showed up on the chart as a huge gap after 15:25 (the
+    "missing candles" report).
+    """
+    if not in_session(ts):
+        return
     token = str(token)
     for interval in INTERVAL_SECONDS:
         start = ist_bucket(ts, interval)
@@ -101,6 +119,8 @@ def forming_for(token: str, interval: str) -> Optional[dict]:
     """The forming bar as a candle row, or None when there is nothing live."""
     bar = _forming.get((str(token), str(interval).lower()))
     if not bar:
+        return None
+    if not in_session(bar["start"]):
         return None
     return {
         "time": _iso_ist(bar["start"]),

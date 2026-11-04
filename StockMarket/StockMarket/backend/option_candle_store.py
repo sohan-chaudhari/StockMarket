@@ -170,6 +170,43 @@ def write(contract, interval: str, candles: List[dict], data_source: str = "ANGE
     return written
 
 
+def _bounds(token: str, interval: str):
+    """(oldest, newest, oldest_today) for one contract/interval."""
+    if not ensure_table():
+        return None, None, None
+    from sqlalchemy import text
+    session = _session()
+    try:
+        row = session.execute(
+            text("SELECT MIN(ts), MAX(ts), "
+                 "       MIN(ts) FILTER (WHERE ts::date = CURRENT_DATE) "
+                 "FROM option_candles WHERE token = :token AND interval_name = :interval"),
+            {"token": str(token), "interval": str(interval)}).fetchone()
+        return (row[0], row[1], row[2]) if row else (None, None, None)
+    except Exception:                               # pragma: no cover - defensive
+        return None, None, None
+    finally:
+        session.close()
+
+
+def session_start_gap(token: str, interval: str, interval_seconds: int) -> bool:
+    """True when today's series starts well after the session open.
+
+    This is the "opened a chart and the morning is missing" case: the contract has
+    data from an EARLIER day (so it was listed before today), yet today's first bar
+    is later than 09:15 + 2 buckets. A genuinely new listing has no earlier data
+    and therefore never triggers -- which keeps us from re-fetching it forever.
+    """
+    oldest, _newest, oldest_today = _bounds(token, interval)
+    if oldest is None or oldest_today is None:
+        return False
+    if oldest.date() >= oldest_today.date():
+        return False                                # nothing from an earlier day
+    open_at = oldest_today.replace(hour=9, minute=15, second=0, microsecond=0)
+    allowance = timedelta(seconds=2 * max(interval_seconds, 60))
+    return oldest_today > (open_at + allowance)
+
+
 def newest(token: str, interval: str) -> Optional[datetime]:
     if not ensure_table():
         return None
@@ -202,8 +239,15 @@ def is_covered(token: str, interval: str, start: datetime, end: datetime,
     if start is not None and latest < start:
         return False, latest
     if market_open:
-        return latest >= (end - timedelta(seconds=2 * max(interval_seconds, 60))), latest
-    return latest >= (end - timedelta(days=4)), latest
+        if latest < (end - timedelta(seconds=2 * max(interval_seconds, 60))):
+            return False, latest
+    elif latest < (end - timedelta(days=4)):
+        return False, latest
+    # The tail is current -- but the morning may still be missing (a chart opened
+    # mid-session stores only what existed then). Force a fetch when so.
+    if market_open and session_start_gap(token, interval, interval_seconds):
+        return False, latest
+    return True, latest
 
 
 def prune(days_after_expiry: int = 7) -> int:
