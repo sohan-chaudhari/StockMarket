@@ -248,6 +248,21 @@ def _friendly_provider_error(exc) -> "OptionCandleProviderError":
     return OptionCandleProviderError(text)
 
 
+def bounded_window_days(asked: int, expiry, today) -> int:
+    """How much history to ASK for, given the contract's own life.
+
+    A weekly contract exists for days, so a 90-day request is almost entirely
+    empty range; a monthly for a few weeks. The window is therefore
+    ``min(asked, life + LISTING_LEAD_DAYS)`` -- enough to cover its listing, never
+    a year of nothing.
+    """
+    try:
+        life_days = max(0, (expiry - today).days)
+    except Exception:                                # pragma: no cover - defensive
+        return max(1, int(asked))
+    return max(1, min(int(asked), life_days + LISTING_LEAD_DAYS))
+
+
 def _market_is_open() -> bool:
     try:
         import database as db
@@ -360,6 +375,11 @@ DEFAULT_INTERVAL = "5m"
 MAX_DAYS = 90
 MAX_DAYS_DAILY = 365
 DEFAULT_DAYS = 5
+#: A contract only exists from its listing to its expiry, so a window longer than
+#: its life asks the provider for data that cannot exist -- for a WEEKLY contract
+#: that is almost all of a 90-day request. Listings start roughly a month and a
+#: half before expiry, so the window is clamped to life + this lead.
+LISTING_LEAD_DAYS = 45
 
 
 class OptionCandleError(Exception):
@@ -483,6 +503,12 @@ def fetch_option_candles(symbol: str,
 
     contract = resolve_contract(symbol, require_fresh=require_fresh)
     today = as_of or svc.now_ist_date()
+
+    # DON'T ASK FOR WHAT CANNOT EXIST. Weekly contracts live days, monthlies a few
+    # weeks -- requesting 90 (or 365) days of history for them wastes provider
+    # quota on empty ranges. Bound the window by the contract's own life; we still
+    # keep whatever is stored (retention is expiry + 7 days).
+    window_days = bounded_window_days(window_days, contract.expiry, today)
 
     # 15m / 30m / 1h are DERIVED from 5m, exactly like the equity side. Without
     # this, switching a contract chart to 15m issued a SECOND provider call for
