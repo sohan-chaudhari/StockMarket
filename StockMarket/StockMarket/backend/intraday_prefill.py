@@ -15,6 +15,7 @@ Safety invariants — never violated by this module:
 """
 
 import json
+import os
 import threading
 import time
 from datetime import date, datetime, timezone, timedelta
@@ -310,29 +311,60 @@ def run_prefill_session(session_date: date) -> Dict:
 _HISTORICAL_GAP_START = date(2026, 7, 6)
 
 
+PHANTOM_CLEANUP_DAYS = int(os.getenv("PHANTOM_CLEANUP_DAYS", "30"))
+
+
 def cleanup_phantom_slot_candles() -> int:
-    """
-    Delete rows whose IST time is exactly 15:30 — these are phantom candles
-    written by the snap bug (fixed Session 7). NSE closes at 15:30; the last
-    valid 5m slot is 15:25. Returns the number of rows deleted.
-    Idempotent: safe to call on every startup (deletes 0 if already clean).
+    """Delete rows whose IST time is exactly 15:30 -- the phantom slot the snap
+    bug wrote (NSE closes at 15:30; the last valid 5m slot is 15:25).
+
+    TWO DEFECTS FIXED (both measured on production, 2026-11-04):
+
+    1. IT WAS DELETING REAL DATA. The old predicate was
+           EXTRACT(HOUR FROM timestamp + INTERVAL '5 hours 30 minutes') = 15
+       but candle timestamps in this table are IST-NAIVE -- the module docstring
+       above says so, and the data confirms it (5m rows run 09:15 -> 15:25 with
+       the column holding 09:15, not 03:45 UTC). Shifting by 5h30m therefore
+       pointed at **10:00 IST**, a legitimate bar, and removed it for every
+       ticker on every service start. Evidence: on 2026-11-04 there were 0 rows
+       at 10:00 for ABB / INFY / RELIANCE / TATACAP / TCS, and exactly 1 row at
+       10:00 in the entire market, while 0 rows sat at the slot it was supposed
+       to guard (15:30). The predicate now names 15:30 directly.
+
+    2. IT COST 18.4 s PER START. Applying EXTRACT() to every row forced a
+       sequential scan of a 16.5M-row / 5.6 GB table. On this 1 GB instance that
+       thrashed swap (swap-in 3.8-12.7 MB/s, 95-131 MB/s of disk reads) and kept
+       the site slow for minutes after every restart. The target instants are now
+       an explicit list, so the (timeframe, timestamp) index answers it: measured
+       0.84 ms for the same shape.
+
+    Idempotent, and bounded to the last PHANTOM_CLEANUP_DAYS days because the bug
+    this guards against was fixed and has not recurred.
     """
     from database import SessionLocal
+
+    # IST-naive "now", matching how the rows themselves are stored.
+    now = datetime.now(IST).replace(tzinfo=None)
+    slots = [
+        (now - timedelta(days=offset)).replace(hour=15, minute=30, second=0, microsecond=0)
+        for offset in range(0, PHANTOM_CLEANUP_DAYS + 1)
+    ]
+
     with SessionLocal() as db:
-        result = db.execute(sa_text("""
-            DELETE FROM candles
-            WHERE timeframe IN ('5m', '15m')
-              AND EXTRACT(HOUR   FROM timestamp + INTERVAL '5 hours 30 minutes') = 15
-              AND EXTRACT(MINUTE FROM timestamp + INTERVAL '5 hours 30 minutes') = 30
-        """))
+        result = db.execute(sa_text(
+            "DELETE FROM candles "
+            " WHERE timeframe IN ('5m', '15m') "
+            "   AND timestamp = ANY(:slots)"
+        ), {"slots": slots})
         deleted = result.rowcount
         db.commit()
+
     if deleted:
         print(f"[IntradayPrefill] Phantom cleanup: deleted {deleted} phantom 15:30 candle(s).")
     else:
-        print("[IntradayPrefill] Phantom cleanup: no phantom 15:30 candles found — DB already clean.")
+        print("[IntradayPrefill] Phantom cleanup: no phantom 15:30 candles "
+              f"in the last {PHANTOM_CLEANUP_DAYS} days.")
     return deleted
-
 
 def needs_historical_backfill() -> bool:
     """
