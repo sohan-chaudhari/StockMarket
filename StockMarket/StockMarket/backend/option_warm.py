@@ -18,7 +18,7 @@ It is deliberately timid:
 * only contracts somebody is actually looking at (the watched chain window),
 * only a small band around ATM (the strikes people click),
 * only contracts with nothing stored yet,
-* one contract per ``_PACE_SEC`` (default 25s) on a single worker thread,
+* one contract per ``_PACE_OPEN_SEC`` (default 25s) on a single worker thread,
 * never the user's priority slot, so a warm-up can never make a *click* fail.
 """
 
@@ -32,7 +32,8 @@ from typing import Iterable, Set
 
 logger = logging.getLogger(__name__)
 
-_PACE_SEC = 45.0
+_PACE_OPEN_SEC = 45.0        # during the session: never compete with a click
+_PACE_CLOSED_SEC = 3.0       # market closed: the historical quota is free
 _queue: "queue.Queue[str]" = queue.Queue(maxsize=256)
 _queued: Set[str] = set()
 _lock = threading.Lock()
@@ -68,19 +69,31 @@ def _run() -> None:
             import option_candles as oc
             import option_candle_store as store
             contract = oc.resolve_contract(symbol)
-            rows = oc._fetch_for_warmup(contract, "5m", 5, priority=False)
-            if rows:
-                store.write(contract, "5m", rows)
+            wrote = 0
+            for interval, days in (("5m", 5), ("1D", 365)):
+                if store.newest(contract.token, interval) is not None:
+                    continue
+                rows = oc._fetch_for_warmup(contract, interval, days, priority=False)
+                if rows:
+                    written = store.write(contract, interval, rows)
+                    wrote += written
+                    logger.info("[OptionWarm] %s %s stored %d bars", symbol, interval, written)
+            if wrote:
                 _stats["warmed"] += 1
-                logger.info("[OptionWarm] %s stored %d bars", symbol, len(rows))
             else:
-                _stats["failed"] += 1
+                _stats["skipped"] += 1
         except Exception as exc:
             _stats["failed"] += 1
             logger.info("[OptionWarm] %s skipped: %s", symbol, exc)
         finally:
             _queue.task_done()
-            time.sleep(_PACE_SEC)
+            try:
+                from aggregator import is_market_hour
+                import database as db
+                _open = bool(is_market_hour(db.get_ist_now()))
+            except Exception:
+                _open = True
+            time.sleep(_PACE_OPEN_SEC if _open else _PACE_CLOSED_SEC)
 
 
 def _ensure_worker() -> None:
@@ -113,10 +126,28 @@ def enqueue(symbols: Iterable[str]) -> int:
     return added
 
 
+def enqueue_chain(underlying: str, strikes: int = 10) -> int:
+    """Queue the ATM +- band of the nearest expiry (startup / off-peak prefill)."""
+    import option_chain_service as svc
+    import option_live_service as live_svc
+
+    master = svc._master(require_fresh=False)
+    today = svc.now_ist_date()
+    expiries = master.expiries(underlying, as_of=today, include_expired=False)
+    if not expiries:
+        return 0
+    ladder = master.strikes(underlying, expiries[0])
+    if not ladder:
+        return 0
+    window = max(1, min(int(strikes), 50))
+    rows = live_svc._contract_map(master, underlying, expiries[0], ladder, window)
+    return enqueue([c.symbol for c in rows.values()])
+
+
 def stats() -> dict:
     with _lock:
         return {"queued": _queue.qsize(), "warm_thread": bool(_worker and _worker.is_alive()),
                 **_stats}
 
 
-__all__ = ["enqueue", "stats"]
+__all__ = ["enqueue", "enqueue_chain", "stats"]

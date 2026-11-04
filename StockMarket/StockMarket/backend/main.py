@@ -9112,6 +9112,41 @@ async def _broadcast_angel_ticks():
 # about. A plain list is enough here -- workers=1 (gunicorn.conf.py) means
 # there is exactly one process appending to it, all from the same event
 # loop, so no lock is needed.
+async def _option_candle_prefill():
+    """Off-peak prefill of OPTION contract candles (in-process: owns the session).
+
+    A standalone script cannot log in to the broker without stealing the app's
+    session, so this runs INSIDE the app and feeds the same background warmer the
+    chain page uses. Off-peak it stores the ATM band of both front expiries so
+    that tomorrow every chart a visitor opens is a database read instead of a
+    provider call from the (saturated) shared historical quota.
+
+    Opt-in via OPTIONS_PREFILL_ON_START=1 so it can never surprise an operator.
+    """
+    import os as _os
+    if (_os.getenv("OPTIONS_PREFILL_ON_START", "0") or "").strip().lower() not in ("1", "true", "yes", "on"):
+        return
+    await asyncio.sleep(120)                     # let startup settle first
+    try:
+        from aggregator import is_market_hour
+        if is_market_hour(database.get_ist_now()):
+            print("[OptionPrefill] market open: skipping (user charts own the quota)")
+            return
+        import option_warm
+        strikes = int(_os.getenv("OPTIONS_PREFILL_STRIKES", "10"))
+        total = 0
+        for underlying in ("NIFTY", "BANKNIFTY"):
+            try:
+                added = await asyncio.to_thread(option_warm.enqueue_chain, underlying, strikes)
+                total += added
+                print(f"[OptionPrefill] {underlying}: queued {added} contracts (ATM +-{strikes})")
+            except Exception as exc:
+                print(f"[OptionPrefill] {underlying} failed: {exc}")
+        print(f"[OptionPrefill] total queued: {total} (warmed in the background)")
+    except Exception as exc:
+        print(f"[OptionPrefill] error: {exc}")
+
+
 async def _broadcast_option_chain():
     """Push live option premiums for the chain a visitor is looking at.
 
@@ -11410,6 +11445,7 @@ async def startup():
     bc1 = _track_task(asyncio.create_task(_broadcast_dashboard()))
     bc2 = _track_task(asyncio.create_task(_broadcast_angel_ticks()))
     bc3 = _track_task(asyncio.create_task(_broadcast_option_chain()))
+    opt_prefill = _track_task(asyncio.create_task(_option_candle_prefill()))
     bc1.add_done_callback(_log_task_error)
     bc2.add_done_callback(_log_task_error)
 

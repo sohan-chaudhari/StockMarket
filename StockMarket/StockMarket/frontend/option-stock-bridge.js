@@ -257,7 +257,20 @@
   // missing 11:15 candle. Re-fetch the SAME range quietly every minute and
   // re-render only when the data actually changed, preserving the visible range
   // so the user's zoom/scroll is untouched.
+  // UNNECESSARY CALLS: the quote fallback used to run every 10s for as long as
+  // the tab stayed open -- including all night, when no tick can possibly arrive
+  // and every poll is a wasted provider call. Same for the 60s resync.
+  function marketOpenNow() {
+    var now = new Date();
+    var ist = new Date(now.getTime() + (now.getTimezoneOffset() + 330) * 60000);
+    var day = ist.getDay();
+    if (day === 0 || day === 6) { return false; }
+    var mins = ist.getHours() * 60 + ist.getMinutes();
+    return mins >= (9 * 60 + 15) && mins <= (15 * 60 + 30);
+  }
+
   var RESYNC_MS = 60000;
+  var RESYNC_CLOSED_MS = 5 * 60000;
   var _resyncTimer = null;
   var _resyncBusy = false;
 
@@ -310,7 +323,7 @@
     _resyncTimer = setInterval(function () {
       if (document.hidden) { return; }
       resyncNow(c);
-    }, RESYNC_MS);
+    }, marketOpenNow() ? RESYNC_MS : RESYNC_CLOSED_MS);
   }
 
   function reflowAxis() {
@@ -458,7 +471,8 @@
     if (_liveTimer) { return; }
     _liveTimer = setInterval(function () {
       if (document.hidden || !_liveContract) { return; }
-      if (Date.now() - _lastTickAt < 20000) { return; }   // socket is alive
+      if (!marketOpenNow()) { return; }                   // closed: nothing can move
+      if (Date.now() - _lastTickAt < 20000) { return; }    // socket is alive
       fetch('/api/options/contract-quote?symbol=' + encodeURIComponent(_liveContract.symbol) +
             '&_t=' + Date.now(), { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; })
