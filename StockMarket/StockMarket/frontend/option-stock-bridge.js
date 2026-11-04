@@ -284,7 +284,10 @@
   }
 
   var RESYNC_MS = 60000;
-  var RESYNC_CLOSED_MS = 5 * 60000;
+  // Closed-market resync used to be every 5 minutes, so a chart opened while the
+  // server was still backfilling sat on old candles for up to five minutes. It is
+  // one DB-backed request a minute -- cheap enough to always run.
+  var RESYNC_CLOSED_MS = 60000;
   var _resyncTimer = null;
   var _resyncBusy = false;
 
