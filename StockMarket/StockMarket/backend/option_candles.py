@@ -67,6 +67,10 @@ _INFLIGHT_REFRESH = set()
 #: all of them timed out).
 _INFLIGHT_FUTURES = {}
 _FUTURES_LOCK = threading.Lock()
+#: A stored series that is behind must be topped up, but not once per request --
+#: the broker's quota is shared. One attempt per key per cooldown is enough.
+_LAST_TOPUP_AT = {}
+_TOPUP_COOLDOWN_SEC = float(os.getenv("OPTIONS_CANDLE_TOPUP_COOLDOWN_SEC", "60"))
 
 
 def _executor():
@@ -77,6 +81,17 @@ def _executor():
             _EXECUTOR = concurrent.futures.ThreadPoolExecutor(
                 max_workers=2, thread_name_prefix="opt-candles")
         return _EXECUTOR
+
+
+def _maybe_top_up(key, symbol, fn) -> None:
+    """Refresh a stored series that is behind, at most once per cooldown."""
+    now = time.time()
+    with _FUTURES_LOCK:
+        last = _LAST_TOPUP_AT.get(key)
+        if last is not None and (now - last) < _TOPUP_COOLDOWN_SEC:
+            return
+        _LAST_TOPUP_AT[key] = now
+    _refresh_in_background(key, symbol, fn)
 
 
 def _shared_future(key, factory):
@@ -479,12 +494,19 @@ def fetch_option_candles(symbol: str,
         covered, latest = store.is_covered(
             contract.token, interval, start_dt, end_dt,
             _market_is_open(), _INTERVAL_SECONDS.get(interval.lower(), 300))
-        if covered:
+        if latest is not None:
+            # The store already holds this contract: serve it AT ONCE. Whether or
+            # not it is fully up to date, the visitor never waits on the broker --
+            # a missing tail is topped up in the background and picked up by the
+            # next poll. Only a contract with nothing stored blocks (below).
             stored = store.read(contract.token, interval, start_dt, end_dt)
             if stored:
                 payload = {**base, "supported": True, "reason": None,
                            "candles": stored, "count": len(stored),
                            "cached": True, "source": "db"}
+                if not covered:
+                    _maybe_top_up(cache_key, contract.symbol, _provider_payload)
+                    payload["stale"] = True
                 return _merge_forming(payload, contract, interval)
     except Exception as exc:                         # pragma: no cover - defensive
         logger.info("option candle store unavailable (%s); falling back to provider", exc)
