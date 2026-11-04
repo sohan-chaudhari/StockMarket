@@ -189,6 +189,37 @@ def _bounds(token: str, interval: str):
         session.close()
 
 
+_MARKET_LAST = {"at": 0.0, "value": None}
+
+
+def market_last_bar(ttl_sec: float = 60.0) -> Optional[datetime]:
+    """The newest 5m bar the MARKET has, taken from the equity candle table.
+
+    This is the reference for "is a stored option series up to date?". While the
+    market is closed the old rule accepted anything from the last few days, so a
+    contract whose data stopped at 11:25 looked complete and was never backfilled
+    -- the reported bug. The equity table always knows the last session's last bar.
+    """
+    now = time.time()
+    if _MARKET_LAST["value"] is not None and (now - _MARKET_LAST["at"]) < ttl_sec:
+        return _MARKET_LAST["value"]
+    if not ensure_table():
+        return None
+    from sqlalchemy import text
+    session = _session()
+    try:
+        row = session.execute(
+            text("SELECT MAX(timestamp) FROM candles WHERE timeframe = '5m'")).fetchone()
+        value = row[0] if row and row[0] else None
+    except Exception:                               # pragma: no cover - defensive
+        value = None
+    finally:
+        session.close()
+    _MARKET_LAST["value"] = value
+    _MARKET_LAST["at"] = now
+    return value
+
+
 def session_start_gap(token: str, interval: str, interval_seconds: int) -> bool:
     """True when today's series starts well after the session open.
 
@@ -238,11 +269,19 @@ def is_covered(token: str, interval: str, start: datetime, end: datetime,
         return False, None
     if start is not None and latest < start:
         return False, latest
+    slack = timedelta(seconds=2 * max(interval_seconds, 60))
     if market_open:
-        if latest < (end - timedelta(seconds=2 * max(interval_seconds, 60))):
+        if latest < (end - slack):
             return False, latest
-    elif latest < (end - timedelta(days=4)):
-        return False, latest
+    else:
+        # CLOSED: "recent" is not enough -- the series must reach the market's own
+        # last bar, otherwise the afternoon is missing until a manual refresh.
+        reference = market_last_bar()
+        if reference is not None:
+            if latest < (reference - slack):
+                return False, latest
+        elif latest < (end - timedelta(days=4)):
+            return False, latest
     # The tail is current -- but the morning may still be missing (a chart opened
     # mid-session stores only what existed then). Force a fetch when so.
     if market_open and session_start_gap(token, interval, interval_seconds):

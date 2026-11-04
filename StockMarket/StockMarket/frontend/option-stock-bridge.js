@@ -212,6 +212,20 @@
     return out;
   }
 
+  // The timeframe button is the source of truth for a contract chart. The equity
+  // controller starts with its own window.activeRange ('ALL'), which painted daily
+  // bars under a selector reading 5m. Everything below normalises to the LABEL.
+  var RANGE_LABELS = {
+    '5M': '5m', '15M': '15m', '30M': '30m', '1H': '1h',
+    '1D': '1D', '1W': '1W', '1M': '1M', '3M': '3M', '6M': '6M', '1Y': '1Y', 'ALL': 'ALL'
+  };
+
+  function selectorRange() {
+    var el = document.getElementById('currentRangeText');
+    var label = (el && el.textContent ? el.textContent : '').trim().toUpperCase();
+    return RANGE_LABELS[label] || null;
+  }
+
   function setBadge(text, cls) {
     try {
       var b = document.getElementById('ocs-provider');
@@ -667,6 +681,11 @@
 
     window.loadData = function (range, attempt) {
       renderSeq++;
+      // For a contract the visible timeframe button wins over whatever the equity
+      // controller asks for (it defaults to ALL -> daily candles, which is how a
+      // 5m selector ended up showing daily bars).
+      var _sel = selectorRange();
+      if (_sel && window.__optionPending) { range = _sel; }
       if (!window.__optionPending) {
         return originalLoadData.call(this, range, attempt);
       }
@@ -711,10 +730,14 @@
       showMessage('Could not prepare the contract view: ' + (e && e.message ? e.message : e));
       return;
     }
-    var range = window.activeRange || '5m';
+    var range = selectorRange() || window.activeRange || '5m';
     var seq = ++renderSeq;
     try {
-      loadOption(range, c);
+      if (typeof window.selectRange === 'function') {
+        window.selectRange(range);      // label + URL + loadData all agree
+      } else {
+        loadOption(range, c);
+      }
     } catch (e) {
       showMessage('Could not request candles: ' + (e && e.message ? e.message : e));
       return;

@@ -42,11 +42,24 @@ def test_open_market_needs_a_bar_from_the_last_two_intervals(latest):
     assert covered is False
 
 
-def test_closed_market_accepts_the_last_session(latest):
-    latest["value"] = NOW - timedelta(days=1)           # yesterday's close
+def test_closed_market_accepts_the_last_session(latest, monkeypatch):
+    """Closed: the series must reach the MARKET's own last bar, not merely be
+    "recent" -- a contract stopping at 11:25 used to count as complete."""
+    monkeypatch.setattr(store, "market_last_bar", lambda *a, **k: NOW - timedelta(minutes=5))
+    latest["value"] = NOW - timedelta(minutes=5)        # matches the market
     covered, _ = store.is_covered("111", "5m", NOW - timedelta(days=5), NOW,
                                   market_open=False, interval_seconds=300)
     assert covered is True
+
+
+def test_closed_market_rejects_a_series_that_stops_mid_session(latest, monkeypatch):
+    """The reported bug: data stopped at 11:25 while the market ran to 15:25."""
+    monkeypatch.setattr(store, "market_last_bar",
+                        lambda *a, **k: NOW.replace(hour=15, minute=25))
+    latest["value"] = NOW.replace(hour=11, minute=25)   # died at 11:25 today
+    covered, _ = store.is_covered("111", "5m", NOW - timedelta(days=5), NOW,
+                                  market_open=False, interval_seconds=300)
+    assert covered is False
 
 
 def test_closed_market_still_rejects_ancient_data(latest):

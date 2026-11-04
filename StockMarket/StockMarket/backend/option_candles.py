@@ -652,6 +652,8 @@ def fetch_option_candles(symbol: str,
                 logger.info("option candle persist failed: %s", exc)
         return payload
 
+    _force_fetch = False
+
     # ------------------------------------------------------- DATABASE FIRST
     # A contract's CLOSED bars never change again, so once they are stored the
     # provider is not needed at all. This is the whole point: the broker's
@@ -665,19 +667,25 @@ def fetch_option_candles(symbol: str,
             contract.token, interval, start_dt, end_dt,
             _market_is_open(), _INTERVAL_SECONDS.get(interval.lower(), 300))
         if latest is not None:
-            # The store already holds this contract: serve it AT ONCE. Whether or
-            # not it is fully up to date, the visitor never waits on the broker --
-            # a missing tail is topped up in the background and picked up by the
-            # next poll. Only a contract with nothing stored blocks (below).
             stored = store.read(contract.token, interval, start_dt, end_dt)
             if stored:
-                payload = {**base, "supported": True, "reason": None,
-                           "candles": stored, "count": len(stored),
-                           "cached": True, "source": "db"}
-                if not covered:
-                    _maybe_top_up(cache_key, contract.symbol, _provider_payload)
-                    payload["stale"] = True
-                return _merge_forming(payload, contract, interval)
+                market_open_now = _market_is_open()
+                # While the session runs, a slightly stale tail is served at once
+                # and topped up in the background (a visitor must never wait on
+                # the broker mid-session). OFF-PEAK the quota is free, so an
+                # incomplete series is fetched BEFORE serving -- that is what made
+                # a chart opened after the close show data stopping at 11:25.
+                if covered or market_open_now:
+                    payload = {**base, "supported": True, "reason": None,
+                               "candles": stored, "count": len(stored),
+                               "cached": True, "source": "db"}
+                    if not covered:
+                        _maybe_top_up(cache_key, contract.symbol, _provider_payload)
+                        payload["stale"] = True
+                    return _merge_forming(payload, contract, interval)
+                # else: fetch the full window from the provider, and do NOT let
+                # the last-good cache answer below (it is just as incomplete).
+                _force_fetch = True
     except Exception as exc:                         # pragma: no cover - defensive
         logger.info("option candle store unavailable (%s); falling back to provider", exc)
 
@@ -685,7 +693,7 @@ def fetch_option_candles(symbol: str,
     # A contract that has EVER loaded keeps loading instantly: the last good
     # history (memory, then disk) is returned at once and refreshed in the
     # background. This is what stops the chart sitting blank for 40-60 s.
-    stale = _stale_get(cache_key)
+    stale = None if _force_fetch else _stale_get(cache_key)
     if stale is not None:
         payload, age = stale
         _refresh_in_background(cache_key, contract.symbol, _provider_payload)
