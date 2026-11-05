@@ -130,9 +130,59 @@
       '#option-contract-strip .ocs-badge.blocked { color:#ff6b7a; background:rgba(242,54,69,.12); }',
       '#option-contract-strip .ocs-muted { color:#8a8f9c; }',
       '#option-contract-msg { margin:8px 0 0; padding:9px 12px; border-radius:8px; font-size:.8rem;',
-      '  border:1px solid rgba(245,158,11,.25); background:rgba(245,158,11,.08); color:#fbbf24; }'
+      '  border:1px solid rgba(245,158,11,.25); background:rgba(245,158,11,.08); color:#fbbf24; }',
+      // CHART-SCOPED LOADER. Opening a contract used to show an EMPTY chart for a
+      // few seconds while the history was fetched. Reuse the login page's glow
+      // loader (loader.css: .loader-logo-wrapper / .logo-glow-effect), sized down
+      // and pinned over the chart, so that gap is never a blank canvas.
+      '#option-chart-loader { position:absolute; inset:0; z-index:40; display:flex;',
+      '  align-items:center; justify-content:center; background:rgba(0,0,0,.55);',
+      '  transition:opacity .18s ease; pointer-events:none; }',
+      '#option-chart-loader.hide { opacity:0; }',
+      '#option-chart-loader .leverage-loader { gap:14px; }',
+      '#option-chart-loader .loader-logo-wrapper { width:58px; height:58px; }',
+      '#option-chart-loader .loader-main-logo { width:100%; height:100%; object-fit:contain; }',
+      '#option-chart-loader .loader-text-clean { font-size:.78rem; color:#8a8f9c; }'
     ].join('\n');
     document.head.appendChild(style);
+  }
+
+  var _chartLoader = null;
+
+  function showChartLoader(text) {
+    var host = document.getElementById('chart-container') || document.getElementById('chart');
+    if (!host) { return; }
+    try {
+      if (getComputedStyle(host).position === 'static') { host.style.position = 'relative'; }
+    } catch (e) {}
+    if (!_chartLoader || !_chartLoader.isConnected) {
+      _chartLoader = document.createElement('div');
+      _chartLoader.id = 'option-chart-loader';
+      _chartLoader.innerHTML =
+        '<div class="leverage-loader simple-glow-theme">' +
+          '<div class="loader-logo-wrapper">' +
+            '<div class="logo-glow-effect"></div>' +
+            '<img src="logo-white.svg" class="loader-main-logo" alt="">' +
+          '</div>' +
+          '<div class="loader-text-clean"><span class="loader-dot-pulse"></span>' +
+            '<span class="loader-message-text">' + (text || 'Loading candles\u2026') +
+            '</span></div>' +
+        '</div>';
+      host.appendChild(_chartLoader);
+    } else {
+      var msg = _chartLoader.querySelector('.loader-message-text');
+      if (msg && text) { msg.textContent = text; }
+    }
+    _chartLoader.classList.remove('hide');
+    _chartLoader.style.display = 'flex';
+  }
+
+  function hideChartLoader() {
+    if (!_chartLoader) { return; }
+    var el = _chartLoader;
+    el.classList.add('hide');
+    _chartLoader = null;
+    setTimeout(function () { try { el.remove(); } catch (e) {} }, 200);
   }
 
   function mountChrome(c) {
@@ -620,7 +670,10 @@
     }
     var days = (mapped === '1D') ? (DAILY_DAYS[range] || 90) : 5;
     clearMessage();
-    if (!lastBars || !lastBars.length) { setBadge('loading candles\u2026', 'unverified'); }
+    if (!lastBars || !lastBars.length) {
+      setBadge('loading candles\u2026', 'unverified');
+      showChartLoader('Fetching candles\u2026');
+    }
 
     // The gateway micro-caches /api/ and can serve a STALE body (measured:
     // x-cache-status STALE with count=0 after the backend was fixed), so live
@@ -686,6 +739,7 @@
         lastMapped = mapped;
         _loadInFlight = false;
         setBadge('live', 'live');
+        hideChartLoader();
         watchContract(c);
         startResync(c);
         reflowAxis();
