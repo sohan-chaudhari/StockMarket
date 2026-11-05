@@ -512,13 +512,26 @@
     return /still fetching|slot busy|rate.?limit|access rate|exceeding access|too many requests/i
       .test(String(d.message || ''));
   }
-  var MAX_RETRIES = 12;                 // ~9 minutes of quiet retrying
+  // 3 retries (5 s, 15 s, 30 s = under a minute), not 12. Measured 2026-11-05:
+  // a cold contract answered 503 after 10 s and the page then retried for ~9
+  // minutes -- the repeated "candles?... 503" rows a user reported in the network
+  // panel. The server now hands such a contract to the warmer and answers
+  // "retryable", so a handful of retries is all that is ever needed.
+  var MAX_RETRIES = 3;
+  // One pending retry per (symbol, range). Without this, switching timeframe
+  // twice stacked two timers and two attempt chains for the same contract, so a
+  // single open produced a burst of identical requests.
+  var _retryTimers = {};
+
   function maybeRetry(range, c, attempt) {
     if (lastBars && lastBars.length) { return; }
     attempt = attempt || 0;
     if (attempt >= MAX_RETRIES) { return; }
+    var key = (c.symbol || ticker) + "|" + range;
+    if (_retryTimers[key]) { return; }
     var delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)];
-    setTimeout(function () {
+    _retryTimers[key] = setTimeout(function () {
+      delete _retryTimers[key];
       if (!lastBars || !lastBars.length) { loadOption(range, c, attempt + 1); }
     }, delay);
   }

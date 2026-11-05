@@ -580,7 +580,12 @@ def fetch_option_candles(symbol: str,
         path that cannot answer in time.
         """
         slot_busy = "priority slot busy"
-        max_wait = float(os.getenv("OPTIONS_CANDLE_SLOT_WAIT_SEC", "10"))
+        # 3 s, not 10. When the single user-repair slot is held (almost always the
+        # equity backfill), waiting longer does not help: measured 2026-11-05
+        # 06:45 IST, five cold chain contracts each answered 503 provider_error
+        # after 10.2-11.1 s and the page then retried -- the repeated
+        # candles?... 503 rows a user showed in the network panel.
+        max_wait = float(os.getenv("OPTIONS_CANDLE_SLOT_WAIT_SEC", "3"))
         waited = 0.0
         rows = None
         last_exc = None
@@ -598,6 +603,21 @@ def fetch_option_candles(symbol: str,
                 raise _friendly_provider_error(exc) from exc
 
         if rows is None:
+            msg = str(last_exc or "")
+            if "priority slot busy" in msg.lower():
+                # Not this contract's fault: the broker slot is held. Queue it on
+                # the warmer and tell the chart to come back, rather than returning
+                # provider_error and making the browser hammer the endpoint.
+                try:
+                    import option_warm
+                    option_warm.enqueue([contract.symbol])
+                except Exception:
+                    pass
+                warming = OptionCandleProviderError(
+                    "This contract is being fetched from the broker now; it will "
+                    "appear on the next attempt.")
+                warming.retryable = True
+                raise warming
             raise _friendly_provider_error(last_exc)
 
         if not rows:
