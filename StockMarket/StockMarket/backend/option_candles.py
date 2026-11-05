@@ -282,6 +282,17 @@ def _friendly_provider_error(exc) -> "OptionCandleProviderError":
         err.retryable = True
         return err
 
+    # BROKER SESSION NOT READY. Also a wait, not a failure: the service had just
+    # restarted and had not re-authenticated yet. Measured 2026-11-05 16:02:54 --
+    # a contract opened inside the restart window showed the raw internal text
+    # "No candles shown: Not logged in. Call login() first." and the chart gave up,
+    # because this was not marked retryable.
+    if "not logged in" in low or "call login()" in low or "invalid token" in low             or "session expired" in low or "session is not" in low:
+        err = OptionCandleProviderError(
+            "The broker session is reconnecting; the chart will load in a moment.")
+        err.retryable = True
+        return err
+
     return OptionCandleProviderError(text)
 
 
