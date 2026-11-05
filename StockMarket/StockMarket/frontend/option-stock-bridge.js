@@ -526,7 +526,17 @@
   function maybeRetry(range, c, attempt) {
     if (lastBars && lastBars.length) { return; }
     attempt = attempt || 0;
-    if (attempt >= MAX_RETRIES) { return; }
+    if (attempt >= MAX_RETRIES) {
+      // Retries spent with nothing on screen. Sitting on "loading candles..."
+      // forever is the worst outcome: the data often IS stored by now (measured
+      // 2026-11-05: NIFTY09NOV2622100CE had 5m=59 / 1D=16 while its chart still
+      // showed 0 bars, because startResync is only called on success). Start the
+      // slow poll so the chart fills itself, and say what is happening.
+      try { startResync(c); } catch (e) {}
+      reportProblem('This contract is still being fetched from the broker. '
+        + 'It will appear automatically within a minute.');
+      return;
+    }
     var key = (c.symbol || ticker) + "|" + range;
     if (_retryTimers[key]) { return; }
     var delay = RETRY_DELAYS[Math.min(attempt, RETRY_DELAYS.length - 1)];
@@ -649,7 +659,20 @@
                    close: k.close, volume: k.volume || 0 };
         }).filter(Boolean);
 
-        if (!bars.length) { _loadInFlight = false; reportProblem('No usable candles in the response.'); maybeRetry(range, c, attempt); return; }
+        if (!bars.length) {
+          _loadInFlight = false;
+          // A contract the server is still fetching answers 200 with
+          // refreshing:true and no bars yet. That is "loading", not an error, so
+          // keep the badge and retry quietly instead of painting a failure.
+          if (d.refreshing || d.supported !== false) {
+            setBadge('loading candles\u2026', 'unverified');
+            maybeRetry(range, c, attempt);
+            return;
+          }
+          reportProblem('No usable candles in the response.');
+          maybeRetry(range, c, attempt);
+          return;
+        }
 
         // Reuse the page's own renderer: identical axis, volume, drawings, zoom.
         if (typeof window._renderChartData === 'function') {

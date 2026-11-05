@@ -217,6 +217,21 @@ def _resample_candles(candles: list, interval: str) -> list:
     return [buckets[key] for key in order]
 
 
+def _warming(base: dict, interval: str) -> dict:
+    """A 200 body meaning "this contract is being fetched right now".
+
+    A cold contract used to hold the HTTP request open and then answer 503, which
+    the network panel shows as a red failure and the chart treats as an error --
+    reported by a user as `candles?... 503, 12.61 s` with a second request left
+    pending. "Not fetched yet" is not a failure: return immediately, let the
+    shared future / warmer store the bars, and let the chart keep its loading
+    badge and retry.
+    """
+    return {**base, "supported": True, "reason": "warming",
+            "refreshing": True, "candles": [], "count": 0,
+            "interval": interval, "source": "warming"}
+
+
 #: The broker refuses with a raw, ugly string ("Couldn't parse the JSON response
 #: received from the server: b'Access denied because of exceeding access rate'").
 #: Never show that to a visitor: it is a WAIT, not a broken chart.
@@ -733,22 +748,19 @@ def fetch_option_candles(symbol: str,
     # provider. Bound it well inside the gateway's 60 s so the browser gets an
     # answer it can show instead of a 504 -- the worker keeps running and stores
     # the result, so the next attempt is instant.
-    # 12 s, not 30: past that the browser has already retried and the visitor
-    # has been staring at a spinner. The shared future keeps running and stores
-    # the result, so a retry is instant.
-    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "12"))
+    # 4 s, not 12. Holding the request open while the broker slot is busy is
+    # exactly what produced the reported `candles?... 503, 12.61 s`. Answer fast
+    # with a WARMING body and let the work finish in the background.
+    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "4"))
     future = _shared_future(cache_key, _provider_payload)
     try:
         payload = future.result(timeout=wait_sec)
     except concurrent.futures.TimeoutError:
-        # TRANSIENT: the fetch is still running (the shared future keeps going and
-        # will populate the cache). Marked retryable so the chart keeps showing
-        # "loading candles..." and retries instead of declaring a failure.
-        still_loading = OptionCandleProviderError(
-            "Still fetching this contract's history from the provider; "
-            "it will appear on the next attempt.")
-        still_loading.retryable = True
-        raise still_loading
+        return _warming(base, interval)
+    except OptionCandleProviderError as exc:
+        if getattr(exc, "retryable", False):
+            return _warming(base, interval)
+        raise
     return _merge_forming({**payload, "cached": False}, contract, interval)
 
 
