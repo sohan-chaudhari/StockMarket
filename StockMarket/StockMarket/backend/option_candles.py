@@ -78,8 +78,13 @@ def _executor():
     global _EXECUTOR
     with _EXECUTOR_LOCK:
         if _EXECUTOR is None:
+            # 4, not 2: with only two threads, two contracts waiting on the
+            # broker limiter made EVERY later contract queue forever, so new
+            # opens returned "refreshing" indefinitely (measured 2026-11-05 on
+            # NIFTY09NOV2626000CE: 59 s of refreshing, nothing stored).
             _EXECUTOR = concurrent.futures.ThreadPoolExecutor(
-                max_workers=2, thread_name_prefix="opt-candles")
+                max_workers=max(2, int(os.getenv("OPTIONS_CANDLE_WORKERS", "4"))),
+                thread_name_prefix="opt-candles")
         return _EXECUTOR
 
 
@@ -94,6 +99,9 @@ def _maybe_top_up(key, symbol, fn) -> None:
     _refresh_in_background(key, symbol, fn)
 
 
+_FUTURE_STARTED = {}
+
+
 def _shared_future(key, factory):
     """One provider call per cache key, shared by every caller that wants it."""
     with _FUTURES_LOCK:
@@ -101,8 +109,22 @@ def _shared_future(key, factory):
         if future is None or future.done():
             future = _executor().submit(factory)
             _INFLIGHT_FUTURES[key] = future
-            future.add_done_callback(lambda _f: _INFLIGHT_FUTURES.pop(key, None))
+            _FUTURE_STARTED[key] = time.time()
+            future.add_done_callback(_forget_future(key))
         return future
+
+
+def _forget_future(key):
+    def _done(_f):
+        with _FUTURES_LOCK:
+            _INFLIGHT_FUTURES.pop(key, None)
+            _FUTURE_STARTED.pop(key, None)
+    return _done
+
+
+def _future_age(key) -> float:
+    started = _FUTURE_STARTED.get(key)
+    return (time.time() - started) if started else 0.0
 
 
 def _refresh_in_background(key, symbol, fn) -> None:
@@ -756,6 +778,20 @@ def fetch_option_candles(symbol: str,
     try:
         payload = future.result(timeout=wait_sec)
     except concurrent.futures.TimeoutError:
+        # A future that never even STARTS (every worker parked on the broker
+        # limiter) would otherwise answer "refreshing" forever and the chart
+        # would spin indefinitely. Past the cap, stop pretending: say the
+        # provider did not answer and let the chart show a message.
+        age = _future_age(cache_key)
+        limit = float(os.getenv("OPTIONS_CANDLE_FUTURE_MAX_SEC", "45"))
+        if age > limit:
+            with _FUTURES_LOCK:
+                _INFLIGHT_FUTURES.pop(cache_key, None)
+                _FUTURE_STARTED.pop(cache_key, None)
+            logger.info("option candles: %s gave up after %.0fs waiting for the "
+                        "provider", contract.symbol, age)
+            return {**base, "supported": False, "reason": "provider_timeout",
+                    "candles": [], "count": 0}
         return _warming(base, interval)
     except OptionCandleProviderError as exc:
         if getattr(exc, "retryable", False):

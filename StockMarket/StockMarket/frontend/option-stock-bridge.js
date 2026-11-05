@@ -290,7 +290,10 @@
   // that: the server now SHARES the in-flight provider call, so a retry joins the
   // running fetch instead of queueing another one -- it lands as soon as the
   // history arrives.
-  var RETRY_DELAYS = [5000, 15000, 30000, 45000];
+  // Measured: a cold contract answers in ~0.9 s as soon as it gets the broker
+  // slot; the long gap was the WAIT, not the fetch. Poll soon and often instead
+  // of 5/15/30/45 s, which is what left the chart blank for ~a minute.
+  var RETRY_DELAYS = [2000, 3000, 5000, 8000, 13000, 20000];
 
   // ---- live last candle -------------------------------------------------
   // The chart used to be a one-shot snapshot: it fetched the history and then
@@ -379,7 +382,13 @@
         if (visible) {
           try { window.bigChart.timeScale().setVisibleLogicalRange(visible); } catch (e) {}
         }
+        // The self-heal poll can be the FIRST thing that brings bars (after the
+        // retries were spent). Reported from a screenshot: candles were on screen
+        // while the glow loader still covered them and the "still being fetched"
+        // notice was still up. Whatever renders bars owns the hiding of both.
         setBadge('live', 'live');
+        hideChartLoader();
+        clearMessage();
       })
       .catch(function () {})
       .then(function () { _resyncBusy = false; });
@@ -567,7 +576,7 @@
   // minutes -- the repeated "candles?... 503" rows a user reported in the network
   // panel. The server now hands such a contract to the warmer and answers
   // "retryable", so a handful of retries is all that is ever needed.
-  var MAX_RETRIES = 3;
+  var MAX_RETRIES = 6;
   // One pending retry per (symbol, range). Without this, switching timeframe
   // twice stacked two timers and two attempt chains for the same contract, so a
   // single open produced a burst of identical requests.
