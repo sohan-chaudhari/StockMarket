@@ -6454,57 +6454,81 @@ def _stock_data_range_core(ticker: str, range: str, db) -> list:
                 _release_backfill(_daily_fill_key)
 
     if _newest_missing and not _is_yfinance_failed(clean_ticker) and _daily_fill_claimed:
-        most_recent_date = records[0].timestamp.date() if records else (ist_now.date() - timedelta(days=365*5 if range.upper() == "ALL" else (range_days if range_days else 365)))
-        try:
-            from sqlalchemy.dialects.postgresql import insert as pg_insert
-            yf_ticker = _yfinance_ticker(clean_ticker, resolved_exchange)
-            period_str = "5y" if len(records) < MIN_DAILY_RECORDS and range.upper() == "ALL" else "1mo" if len(records) < MIN_DAILY_RECORDS else "7d"
-            yf_data, yf_err = yf_downloader.download_single(
-                yf_ticker, period=period_str, interval="1d", timeout=8
-            )
-            if yf_err is None and yf_data is not None and not yf_data.empty:
-                if isinstance(yf_data.columns, pd.MultiIndex):
-                    if yf_ticker in yf_data.columns.get_level_values(1):
-                        yf_data = yf_data.xs(yf_ticker, axis=1, level=1)
+        # OFF THE REQUEST PATH. This used to download up to five years of daily bars
+        # from yfinance and COMMIT them before answering, measured 2026-11-05 as
+        # 0.72 s (and 2.59 s on another ticker) on any ticker whose daily series was
+        # a few days behind -- pure wait on a chart open. The AngelOne ONE_DAY
+        # fallback just below was already moved to a background thread for exactly
+        # this reason; the yfinance leg was missed. Claim it, start a thread with its
+        # OWN session (a request session must never be used after the response) and
+        # answer with what is already stored. The next open -- or the chart's own
+        # refresh -- sees the filled bars.
+        _mr = records[0].timestamp.date() if records else (
+            ist_now.date() - timedelta(days=365 * 5 if range.upper() == "ALL"
+                                       else (range_days if range_days else 365)))
+
+        def _bg_fill_daily_1d():
+            from database import SessionLocal as _SL1D
+            from sqlalchemy.dialects.postgresql import insert as _pg_insert
+            s1 = _SL1D()
+            try:
+                _yf_t = _yfinance_ticker(clean_ticker, resolved_exchange)
+                _period = ("5y" if len(records) < MIN_DAILY_RECORDS and range.upper() == "ALL"
+                           else "1mo" if len(records) < MIN_DAILY_RECORDS else "7d")
+                _data, _err = yf_downloader.download_single(
+                    _yf_t, period=_period, interval="1d", timeout=8
+                )
+                if _err is not None or _data is None or _data.empty:
+                    return
+                if isinstance(_data.columns, pd.MultiIndex):
+                    if _yf_t in _data.columns.get_level_values(1):
+                        _data = _data.xs(_yf_t, axis=1, level=1)
                     else:
-                        yf_data.columns = yf_data.columns.get_level_values(0)
-                new_rows = 0
+                        _data.columns = _data.columns.get_level_values(0)
+                _added = 0
+                for _idx, _row in _data.iterrows():
+                    _dt = _idx.date() if hasattr(_idx, "date") else _idx
+                    if _mr is not None and _dt <= _mr:
+                        continue
+                    _o = _safe_float(_row.get("Open")); _c = _safe_float(_row.get("Close"))
+                    _h = _safe_float(_row.get("High")); _l = _safe_float(_row.get("Low"))
+                    _v = _safe_int(_row.get("Volume"))
+                    if _o <= 0 or _c <= 0 or _h <= 0 or _l <= 0:
+                        continue
+                    _ts = datetime(_dt.year, _dt.month, _dt.day, 0, 0, 0)
+                    s1.execute(_pg_insert(models.Candle).values(
+                        ticker=clean_ticker, timeframe="1D", timestamp=_ts,
+                        open=_o, high=max(_o, _h, _c), low=min(_o, _l, _c), close=_c,
+                        volume=_v, is_completed=True,
+                        data_source="YFINANCE", is_backfilled=True,
+                    ).on_conflict_do_update(
+                        constraint="uix_candle_key",
+                        set_={"open": _o, "high": max(_o, _h, _c),
+                              "low": min(_o, _l, _c), "close": _c,
+                              "volume": _v, "is_completed": True,
+                              "data_source": "YFINANCE"}
+                    ))
+                    _added += 1
+                if _added:
+                    s1.commit()
+                    print(f"[GapFill 1D] {clean_ticker}: +{_added} candles filled via yfinance (background)")
+            except Exception as _e:
                 try:
-                    for idx, row in yf_data.iterrows():
-                        dt = idx.date() if hasattr(idx, 'date') else idx
-                        if records and dt <= most_recent_date:
-                            continue
-                        o_val = _safe_float(row.get('Open'))
-                        c_val = _safe_float(row.get('Close'))
-                        h_val = _safe_float(row.get('High'))
-                        l_val = _safe_float(row.get('Low'))
-                        v_val = _safe_int(row.get('Volume'))
-                        if o_val <= 0 or c_val <= 0 or h_val <= 0 or l_val <= 0:
-                            continue
-                        ts = datetime(dt.year, dt.month, dt.day, 0, 0, 0)
-                        db.execute(pg_insert(models.Candle).values(
-                            ticker=clean_ticker, timeframe='1D', timestamp=ts,
-                            open=o_val, high=max(o_val, h_val, c_val),
-                            low=min(o_val, l_val, c_val), close=c_val,
-                            volume=v_val,
-                            is_completed=True, data_source='YFINANCE', is_backfilled=True,
-                        ).on_conflict_do_update(
-                            constraint="uix_candle_key",
-                            set_={
-                                "open": o_val, "high": max(o_val, h_val, c_val),
-                                "low": min(o_val, l_val, c_val), "close": c_val,
-                                "volume": v_val, "is_completed": True, "data_source": 'YFINANCE'
-                            }
-                        ))
-                        new_rows += 1
-                    if new_rows > 0:
-                        db.commit()
-                        records = _query_candles_1d()
-                        print(f"[GapFill 1D] {clean_ticker}: +{new_rows} candles filled via yfinance")
+                    s1.rollback()
                 except Exception:
-                    db.rollback()
-        except Exception as e:
-            print(f"[GapFill 1D] {clean_ticker} yfinance error: {e}")
+                    pass
+                print(f"[GapFill 1D] {clean_ticker} yfinance error: {_e}")
+            finally:
+                try:
+                    s1.close()
+                except Exception:
+                    pass
+
+        try:
+            threading.Thread(target=_bg_fill_daily_1d, daemon=True,
+                             name="gapfill-1d").start()
+        except Exception:
+            pass
 
     # The AngelOne ONE_DAY fallback runs in the BACKGROUND, never inside this request.
     # Calling it inline is what made a chart open block for up to 90 s behind the shared
