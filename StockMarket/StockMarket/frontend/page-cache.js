@@ -1,3 +1,43 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   ONE CSRF TOKEN PER PAGE.
+
+   Three different scripts ask for /api/csrf-token on a single page load
+   (index.html's bootstrap, stock-logic.js, and the page's own helper), and the
+   nginx access log showed exactly that: three /api/csrf-token requests within a
+   second. The token is identical for the session, so the first request is kept
+   and every later caller -- including concurrent ones -- is served from it.
+
+   Deliberately narrow: only /api/csrf-token is touched, everything else passes
+   straight through to the original fetch. Any failure clears the cache so a
+   stale token can never wedge a page.
+   ───────────────────────────────────────────────────────────────────────── */
+(function () {
+  if (window.__csrfFetchDeduped) { return; }
+  window.__csrfFetchDeduped = true;
+
+  var origFetch = window.fetch;
+  var stored = null;
+  var pending = null;
+
+  window.fetch = function (input, init) {
+    var url = (typeof input === 'string') ? input : ((input && input.url) || '');
+    if (url.indexOf('/api/csrf-token') === -1) {
+      return origFetch.call(window, input, init);
+    }
+    if (stored) { return Promise.resolve(stored.clone()); }
+    if (pending) { return pending.then(function (r) { return r.clone(); }); }
+    pending = origFetch.call(window, input, init).then(function (r) {
+      if (r && r.ok) { stored = r.clone(); }
+      pending = null;
+      return r;
+    }, function (err) {
+      pending = null;
+      throw err;
+    });
+    return pending.then(function (r) { return r.clone(); });
+  };
+})();
+
 /**
  * LEVERAGE — Cross-Page API Cache + Navigation Speed System
  * ============================================================

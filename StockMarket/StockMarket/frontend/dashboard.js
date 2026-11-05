@@ -179,9 +179,12 @@ function initDashboard() {
   fetchIndexPrices();
   fetchMarketStatus();
   fetchMarketMovers('all');
-  setTimeout(function () {
-    ['large', 'mid', 'small'].forEach(function (c) { fetchMarketMovers(c); });
-  }, 300);
+  // UNNECESSARY CALLS: every dashboard load used to prefetch all four cap
+  // buckets 300 ms later ('all' plus large/mid/small) -- four
+  // /api/market-movers requests measured in the same second in the nginx access
+  // log, while only the selected bucket is on screen. The other buckets are
+  // fetched when the user actually switches cap (setMoverCap does that) and are
+  // cached from then on, so nothing is lost but three requests per load.
   fetchWatchlist();
 
   // Watchlist refresh every 15s to keep in sync with watchlist page additions
