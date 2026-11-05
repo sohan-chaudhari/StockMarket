@@ -675,17 +675,26 @@ def fetch_option_candles(symbol: str,
                 # the broker mid-session). OFF-PEAK the quota is free, so an
                 # incomplete series is fetched BEFORE serving -- that is what made
                 # a chart opened after the close show data stopping at 11:25.
-                if covered or market_open_now:
-                    payload = {**base, "supported": True, "reason": None,
-                               "candles": stored, "count": len(stored),
-                               "cached": True, "source": "db"}
-                    if not covered:
-                        _maybe_top_up(cache_key, contract.symbol, _provider_payload)
-                        payload["stale"] = True
-                    return _merge_forming(payload, contract, interval)
-                # else: fetch the full window from the provider, and do NOT let
-                # the last-good cache answer below (it is just as incomplete).
-                _force_fetch = True
+                # STORED BARS ARE ALWAYS SERVED IMMEDIATELY. This block used to
+                # fall through to a BLOCKING provider call whenever the stored
+                # series was incomplete and the market was closed ("off-peak the
+                # quota is free, so fetch before serving"). Measured 2026-11-05
+                # 06:20 IST on a contract that was not stored yet: the request sat
+                # on the provider for 20-30 s (the priority slot is 1 per 20 s and
+                # the equity SyncRepair jobs were holding it), returned 503, and the
+                # chart stayed on "LOADING CANDLES..." -- while the same contract
+                # answered in 12 ms once its 231 bars reached the store. The visitor
+                # is waiting NOW, so serve what is stored and top up in the
+                # background; the 60 s resync picks the rest up. `_force_fetch` is
+                # therefore only used when NOTHING is stored for this contract.
+                payload = {**base, "supported": True, "reason": None,
+                           "candles": stored, "count": len(stored),
+                           "cached": True, "source": "db"}
+                if not covered:
+                    _maybe_top_up(cache_key, contract.symbol, _provider_payload)
+                    payload["stale"] = True
+                    payload["refreshing"] = True
+                return _merge_forming(payload, contract, interval)
     except Exception as exc:                         # pragma: no cover - defensive
         logger.info("option candle store unavailable (%s); falling back to provider", exc)
 
@@ -704,7 +713,10 @@ def fetch_option_candles(symbol: str,
     # provider. Bound it well inside the gateway's 60 s so the browser gets an
     # answer it can show instead of a 504 -- the worker keeps running and stores
     # the result, so the next attempt is instant.
-    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "30"))
+    # 12 s, not 30: past that the browser has already retried and the visitor
+    # has been staring at a spinner. The shared future keeps running and stores
+    # the result, so a retry is instant.
+    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "12"))
     future = _shared_future(cache_key, _provider_payload)
     try:
         payload = future.result(timeout=wait_sec)
