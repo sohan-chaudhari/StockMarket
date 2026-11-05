@@ -660,9 +660,22 @@ def fetch_option_candles(symbol: str,
         if not rows:
             # The call SUCCEEDED and the provider genuinely has no rows for this
             # contract/window. That is "unsupported", not an outage.
-            return {**base, "supported": False,
-                    "reason": "provider_returned_no_candles",
-                    "candles": [], "count": 0}
+            #
+            # CACHE THE VERDICT. It was not cached before, so every poll created a
+            # NEW provider call and waited out the whole bound again: measured
+            # 2026-11-05 on NIFTY09NOV2624750PE, three calls in a row at 3.0 / 3.1 /
+            # 4.0 s all answering "warming" -- and in the browser six requests at
+            # 4.3 s each for one contract that simply has no history. The memory
+            # cache's own TTL expires it, so a contract that starts trading later is
+            # picked up on the next refresh.
+            _empty = {**base, "supported": False,
+                      "reason": "provider_returned_no_candles",
+                      "candles": [], "count": 0}
+            try:
+                _cache_put(cache_key, _empty)
+            except Exception:
+                pass
+            return _empty
 
         candles = []
         for row in rows:
@@ -774,6 +787,18 @@ def fetch_option_candles(symbol: str,
     # exactly what produced the reported `candles?... 503, 12.61 s`. Answer fast
     # with a WARMING body and let the work finish in the background.
     wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "4"))
+
+    # NEVER QUEUE BEHIND A FETCH THAT IS ALREADY RUNNING. Measured 2026-11-05 on a
+    # cold contract: six identical /api/options/candles requests at 4.33-4.51 s
+    # each, all returning the same empty "warming" body -- the browser was waiting
+    # out the 4 s bound six times over for a single underlying provider call. If a
+    # fetch for this exact key is in flight, answer "refreshing" IMMEDIATELY and let
+    # the chart retry; only the first caller pays the wait.
+    with _FUTURES_LOCK:
+        _inflight = _INFLIGHT_FUTURES.get(cache_key)
+    if _inflight is not None and not _inflight.done():
+        return _warming(base, interval)
+
     future = _shared_future(cache_key, _provider_payload)
     try:
         payload = future.result(timeout=wait_sec)
