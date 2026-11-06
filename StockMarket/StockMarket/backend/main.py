@@ -6867,7 +6867,10 @@ _SYNC_REPAIR_MAX_SESSIONS = int(os.getenv("SYNC_REPAIR_MAX_SESSIONS", "20"))
 # and the synchronous repair would re-fetch on EVERY open (measured: TATACAP
 # 6-18s per open, every time). This cooldown re-checks a ticker at most once per
 # window; the background worker still covers it.
-_SYNC_REPAIR_COOLDOWN_SEC = int(os.getenv("SYNC_REPAIR_COOLDOWN_SEC", "600"))
+# 120 s, not 600. Ten minutes meant that after ANY repair attempt the fast
+# on-open sync repair was skipped ("cooldown active"), so the ticker fell back to
+# the queue and the visitor waited tens of seconds for the new session's bars.
+_SYNC_REPAIR_COOLDOWN_SEC = int(os.getenv("SYNC_REPAIR_COOLDOWN_SEC", "120"))
 
 
 def _spawn_ondemand_fill(ticker: str, interval: str, fill_start, now) -> None:
@@ -7663,6 +7666,20 @@ def get_intraday_paginated(ticker: str = Query(...), interval: str = Query("5m")
                 try:
                     import backfill_jobs as _bj
                     _js, _je = _stable_job_range("5m", now)
+                    # AN ON-OPEN JOB MUST FINISH IN ONE PROVIDER CALL. Measured
+                    # 2026-11-06 15:19: the chart_open job for LIQUIDPLUS ran 40 s
+                    # and persisted 9 of the 226 rows it needed, because the window
+                    # was 65 days wide (2026-09-02..2026-11-06) -- so the visitor
+                    # kept looking at yesterday's bars. The visible chart only needs
+                    # the recent sessions; deep history is the sweep's job and does
+                    # not need to block anyone's open.
+                    try:
+                        _recent_floor = now - timedelta(
+                            days=int(os.getenv("CHART_OPEN_JOB_DAYS", "12")))
+                        if _js < _recent_floor:
+                            _js = _recent_floor
+                    except Exception:
+                        pass
                     # Exact check, not a session-scale heuristic: ANY missing 5m
                     # bucket -- including a scattered 1-5 bucket no-trade hole --
                     # makes the ticker repairable on demand. It already excludes
