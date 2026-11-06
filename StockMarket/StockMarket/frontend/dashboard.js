@@ -3352,7 +3352,11 @@ async function initBigChart() {
         // switching timeframe and back) looked like the thing that "fixed" it.
         // Backed off, still strictly bounded, and it stops the moment the backend
         // stops reporting backfilling.
-        var _bgPollDelays = [3500, 6000, 10000, 15000, 20000, 25000];
+        // THE BACKFILL WAS NOT SLOW -- THE FIRST RE-CHECK WAS LATE. The on-open repair
+        // normally lands in 1-2 s, but this schedule looked again only at 3.5 s,
+        // so a visitor opening a ticker saw stale/backfilling bars for ~4-5 s
+        // (reported 2026-11-06 on TATACAP). Poll quickly at first, then back off.
+        var _bgPollDelays = [800, 1500, 3000, 5000, 8000, 12000, 20000];
 
         function _pollBackgroundFill() {
           _bgPollCount++;
