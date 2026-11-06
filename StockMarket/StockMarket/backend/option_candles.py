@@ -797,7 +797,12 @@ def fetch_option_candles(symbol: str,
     # 4 s, not 12. Holding the request open while the broker slot is busy is
     # exactly what produced the reported `candles?... 503, 12.61 s`. Answer fast
     # with a WARMING body and let the work finish in the background.
-    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "4"))
+    # 1.5 s, not 4. The chart retries at 2/3/5/8/13/20 s, so there is no point
+    # holding the HTTP request open for 4 s first: measured 2026-11-06 in the
+    # browser, every cold contract paid a 4.37 s first call before even starting
+    # to retry. Short wait, quick retries, and the in-flight short-circuit makes
+    # every follow-up call ~10 ms.
+    wait_sec = float(os.getenv("OPTIONS_CANDLE_FETCH_WAIT_SEC", "1.5"))
 
     # NEVER QUEUE BEHIND A FETCH THAT IS ALREADY RUNNING. Measured 2026-11-05 on a
     # cold contract: six identical /api/options/candles requests at 4.33-4.51 s
