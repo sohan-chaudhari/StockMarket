@@ -6907,7 +6907,21 @@ def _sync_repair_recent_bg(ticker: str, now, sync_key: str) -> None:
     # while it blocks, and enough of them exhaust the pool so that every request --
     # including /api/health -- waits pool_timeout. If the slots are taken, this ticker
     # simply stays with the job queue, which retries it with priority.
-    if not BACKGROUND_PROVIDER_SLOTS.acquire(blocking=False):
+    _got_slot = BACKGROUND_PROVIDER_SLOTS.acquire(blocking=False)
+    if not _got_slot:
+        # A CHART OPEN IS A REAL PERSON WAITING, so wait briefly for a slot instead
+        # of abandoning the fill. Measured 2026-11-06: three tickers opened in a row
+        # were each skipped with "2 background provider slot(s) busy" and their
+        # charts stayed on bars from 26 Oct / 30 Oct / 2 Nov -- the single most
+        # common way a visitor sees a missing candle. Safe: the DB session is opened
+        # AFTER the slot is held (see below), so waiting here cannot tie up a pool
+        # connection, which is the reason the non-blocking check existed.
+        try:
+            _got_slot = BACKGROUND_PROVIDER_SLOTS.acquire(
+                timeout=float(os.getenv("SYNC_REPAIR_SLOT_WAIT_SEC", "2.0")))
+        except Exception:
+            _got_slot = False
+    if not _got_slot:
         print(f"[SyncRepair] {ticker} 5m skipped: {BACKGROUND_PROVIDER_SLOTS._initial_value} "
               f"background provider slot(s) busy")
         return
@@ -7926,8 +7940,26 @@ def get_intraday_paginated(ticker: str = Query(...), interval: str = Query("5m")
         try:
             import backfill_jobs as _bj
             _sync_key = f"{clean_ticker}:sync"
+
+            # A MISSING CURRENT SESSION OUTRANKS EVERY GATE.
+            # Requirement: opening a ticker must never show a missing candle. The
+            # three gates below (cooldown, reserve, per-minute budget) all exist to
+            # stop repeat work -- but when TODAY has no bar at all they were what
+            # silently served a stale chart: measured 2026-11-06 on KALYANIFRG /
+            # CRESTO / INFLUX, which answered in 0.1-0.2 s with bars from 26 Oct,
+            # 30 Oct and 2 Nov and never attempted the fill.
+            try:
+                _today_missing = bool(
+                    now.time() >= datetime.strptime("09:15", "%H:%M").time()
+                    and is_trading_day_now()
+                    and not any(r.timestamp.date() == now.date()
+                                for r in (records or [])[:80])
+                )
+            except Exception:
+                _today_missing = False
+
             _ss, _se = _stable_job_range("5m", now)
-            if (not _backfill_cooldown_active(_sync_key)
+            if ((_today_missing or not _backfill_cooldown_active(_sync_key))
                     and _bj.has_missing(db, clean_ticker, "5m", _ss, _se)):
                 # SEC-02 follow-up: a real fill is required (has_missing above),
                 # so reserve this ticker atomically and take one slot of the
@@ -7935,8 +7967,17 @@ def get_intraday_paginated(ticker: str = Query(...), interval: str = Query("5m")
                 # leaves the stored response untouched.
                 _sync_claimed = False
                 if _try_reserve_backfill(_sync_key):
-                    if _try_consume_ondemand_budget():
+                    # Same reasoning: a missing current session must not be dropped
+                    # because a shared per-minute budget ran out (60/min, process
+                    # wide, non-blocking). The reserve above still prevents duplicate
+                    # concurrent repairs for this ticker.
+                    if _today_missing or _try_consume_ondemand_budget():
                         _sync_claimed = True
+                        if _today_missing:
+                            try:
+                                _set_backfill_cooldown(_sync_key, 20)
+                            except Exception:
+                                pass
                     else:
                         _release_backfill(_sync_key)
                 if _sync_claimed:
@@ -7971,7 +8012,7 @@ def get_intraday_paginated(ticker: str = Query(...), interval: str = Query("5m")
                     # to exactly the old behaviour: stored body now, chart re-polls.
                     try:
                         _repair_thread.join(float(
-                            os.getenv("ON_OPEN_REPAIR_WAIT_SEC", "2.5")))
+                            os.getenv("ON_OPEN_REPAIR_WAIT_SEC", "3.0")))
                     except Exception:
                         pass
                     if not _repair_thread.is_alive():
