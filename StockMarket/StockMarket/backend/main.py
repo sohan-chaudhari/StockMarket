@@ -7953,12 +7953,36 @@ def get_intraday_paginated(ticker: str = Query(...), interval: str = Query("5m")
                     # often this can run, and _sync_repair_recent_bg owns its own
                     # DB session, so nothing here is shared with the request.
                     import threading as _threading
-                    _threading.Thread(
+                    _repair_thread = _threading.Thread(
                         target=_sync_repair_recent_bg,
                         args=(clean_ticker, now, _sync_key),
                         daemon=True,
                         name=f"sync-repair-{clean_ticker}",
-                    ).start()
+                    )
+                    _repair_thread.start()
+
+                    # THE FIRST RESPONSE MUST ALREADY CARRY THE MISSING CANDLES.
+                    # The repair normally lands in 1-2 s, but serving the pre-fill
+                    # body means the visitor opens the chart on a hole and watches it
+                    # close seconds later ("still backfilling after 4-5 s", reported
+                    # 2026-11-06 on TATACAP). Wait a short, bounded time for the
+                    # repair and re-read the page, so the common case returns complete
+                    # data in one round trip. If it is not done in time we fall back
+                    # to exactly the old behaviour: stored body now, chart re-polls.
+                    try:
+                        _repair_thread.join(float(
+                            os.getenv("ON_OPEN_REPAIR_WAIT_SEC", "2.5")))
+                    except Exception:
+                        pass
+                    if not _repair_thread.is_alive():
+                        try:
+                            _rows_r = q.order_by(model.timestamp.desc()).limit(
+                                _page_fetch_limit(limit + 1, db_tickers)).all()
+                            _rec_r = _dedupe_candles_prefer_canonical(_rows_r, db_tickers)
+                            if _rec_r and len(_rec_r) >= len(records or []):
+                                records = _rec_r
+                        except Exception:
+                            pass
         except Exception as _sr_err:
             print(f"[SyncRepair] {clean_ticker} error: {_sr_err}")
 
