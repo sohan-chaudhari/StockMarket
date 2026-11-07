@@ -3027,7 +3027,12 @@ async function initBigChart() {
       var wsData = [];
       var baseVal = (candleData[0] && candleData[0].close) ? candleData[0].close : 100;
       if (_isIntraday && _BAR_SECS) {
-        var totalBars = candleData.length + 40;
+        // +40 bars was 3 h 20 m of empty future, which pushed the time axis past
+        // midnight: a chart opened on Saturday showed a "07 Nov" label with no
+        // candle behind it (reported 2026-11-07, a market holiday). The pad exists
+        // only to let the user nudge right a little, so 6 bars (30 min) is plenty
+        // and can never cross into another day.
+        var totalBars = candleData.length + 6;
         for (var wi = 0; wi < totalBars; wi++) {
           wsData.push({ time: wi * _BAR_SECS, value: baseVal });
         }
