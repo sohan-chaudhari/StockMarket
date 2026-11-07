@@ -747,6 +747,22 @@ def fetch_option_candles(symbol: str,
         covered, latest = store.is_covered(
             contract.token, interval, start_dt, end_dt,
             _market_is_open(), _INTERVAL_SECONDS.get(interval.lower(), 300))
+        # STORED FIRST, ALWAYS.
+        # store.is_covered() only reports `latest` when the series is COMPLETE to
+        # the broker's tail. Requiring it here meant a contract holding hundreds of
+        # stored bars but with a missing tail skipped this whole block and answered
+        # {"refreshing": true, "candles": []} for ever -- measured 2026-11-07 on
+        # NIFTY09NOV2624500CE: 238 rows in option_candles, 370-byte empty body,
+        # chart stuck on "LOADING CANDLES". Completeness is a reason to TOP UP (the
+        # code below already does that), never a reason to withhold what we have.
+        if latest is None:
+            try:
+                _pre = store.read(contract.token, interval, start_dt, end_dt)
+                if _pre:
+                    latest = _pre[-1].get("time")
+                    covered = False
+            except Exception:
+                pass
         if latest is not None:
             stored = store.read(contract.token, interval, start_dt, end_dt)
             if stored:
