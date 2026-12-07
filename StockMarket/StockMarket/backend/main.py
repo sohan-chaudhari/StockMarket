@@ -7513,74 +7513,178 @@ class _CandleView:
         self.volume = d.get("volume") or 0
 
 
+# Source tiers per derived timeframe, FINEST FIRST. Each tier is resampled up
+# into the target and only fills timestamps no finer tier already produced, so
+# the served series is exactly the retention pyramid:
+#   5m (newest ~60 sessions) -> 15m (~61-120) -> 30m (~121-180) -> 1h (~181-365)
+# The stored copy of the target itself is the last tier (deep history).
+#
+# WHY THIS EXISTS (2026-12-06): the previous version only used TWO tiers -- 5m
+# plus the stored target. Retention moves 5m into 15m at 60 sessions and 15m
+# into 30m at 120, so the stored 30m copy stops ~120 sessions back while 5m
+# starts ~60 sessions back. The 60-120 session band (which lives in 15m) was
+# therefore served by NEITHER tier: opening TATACAP on 30m showed 05 Mar-19 Jun
+# and then 25 Sep onward with a three-month hole in the middle. Same for 1h
+# (the 30m and 15m bands were invisible). The cascade below closes that seam.
+_TF_SOURCE_TIERS = {
+    "15m": ("5m", "15m"),
+    "30m": ("5m", "15m", "30m"),
+    "1h": ("5m", "15m", "30m", "1h"),
+    "4h": ("5m", "15m", "30m", "1h", "4h"),
+}
+_TF_STEP_MIN = {"1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240}
+
+
 def _derived_tf_rows_desc(db, db_tickers, interval, before, limit):
-    """Serve a DERIVED_FROM_5M timeframe from 5m. Returns rows newest-first (the
-    endpoint's contract), at most limit+1 so `has_more` still works.
+    """Serve a DERIVED_FROM_5M timeframe from the tier pyramid. Newest-first,
+    at most limit+1 rows so `has_more` still works.
 
-    One rule for BOTH the latest page and scroll-back pages:
-      * everything 5m can cover  -> resampled from 5m (the source of truth)
-      * the part older than the oldest 5m bar we hold -> the stored 15m/30m/1h
-        rows (they are the deep-history retention tier; 5m only holds the newest
-        ~60 sessions)
+    One rule for BOTH the latest page and scroll-back pages: walk the source
+    tiers finest -> coarsest (5m, then 15m, then 30m, then the stored target),
+    resample each into `interval`, and let the FIRST (finest) tier to produce a
+    timestamp win.
 
-    Why this exists: the latest page already resampled from 5m, but a history page
-    served the stored rows instead. Those stop exactly where the 5m tier starts, so
-    the window just before that seam came back EMPTY -- the reported "scroll back and
-    a day's candles are missing, a hard refresh fixes it" bug. It also bounds the
-    work: the old on-the-fly fill resampled everything after the retention cutoff
-    (~4,200 rows, measured 7.1 s) instead of just the requested page.
+    Each coarser tier is read TWICE, because a coarser tier's rows can INTERLEAVE
+    with the finer tier's range instead of merely preceding it -- the stored 1h
+    copy spans 365 sessions, so it overlaps the 30m and 15m bands:
+      * extension -- strictly older than everything collected so far, so the page
+        keeps walking backwards into the deep history;
+      * hole-fill -- inside the window this page already spans, so a session the
+        finer tier is missing is still served from the coarser one (e.g. CUPID
+        has 2026-05-04 at 1h but not at 30m).
+    A hole can only ever be filled from a FINER source, never a coarser one, so
+    nothing is upsampled and no price is invented.
+
+    This preserves the original guarantees (5m stays the source of truth where
+    it exists; stored rows remain the deep tier) and additionally fills the
+    intermediate bands that used to fall between them.
 
     Returns None when it cannot help (unknown timeframe, an `after` incremental
-    request, or no 5m at all), so the caller keeps the legacy path.
+    request, or no data in any tier), so the caller keeps the legacy path.
     """
     ratio = _TF_5M_RATIO.get(interval)
     if not ratio:
         return None
+    tiers = _TF_SOURCE_TIERS.get(interval)
+    if not tiers:
+        return None
+
     target = max(1, int(limit)) + 1              # +1 so has_more can be reported
-    want_5m = min(target * ratio + ratio * 2, 20000)
+    target_step = _TF_STEP_MIN.get(interval, 5)
+    before_dt = _epoch_to_ist_dt(before) if isinstance(before, (int, float)) else None
 
-    q5 = db.query(models.Candle).filter(
-        models.Candle.timeframe == "5m",
-        models.Candle.ticker.in_(db_tickers),
-    )
-    if isinstance(before, (int, float)):
-        q5 = q5.filter(models.Candle.timestamp < _epoch_to_ist_dt(before))
-    rows5 = _dedupe_candles_prefer_canonical(
-        q5.order_by(models.Candle.timestamp.desc()).limit(want_5m).all(), db_tickers)
-    if not rows5:
-        return None
-    oldest_5m = rows5[-1].timestamp
+    def _produce(src, rows):
+        """One tier's rows -> target-TF bars (ascending), or []."""
+        dicts = []
+        for r in reversed(rows):
+            if r.open and r.high and r.low and r.close:
+                dicts.append({
+                    "timestamp": r.timestamp,
+                    "open": float(r.open), "high": float(r.high),
+                    "low": float(r.low), "close": float(r.close),
+                    "volume": int(r.volume or 0),
+                })
+        if not dicts:
+            return []
+        if src == interval:
+            return dicts                            # stored rows ARE target bars
+        try:
+            return CandleResampler.resample_5m_to(dicts, interval)
+        except Exception as e:
+            print(f"[DerivedTF] resample {src}->{interval} failed: {e}")
+            return []
 
-    dicts = []
-    for r in reversed(rows5):
-        if r.open and r.high and r.low and r.close:
-            dicts.append({
-                "timestamp": r.timestamp,
-                "open": float(r.open), "high": float(r.high),
-                "low": float(r.low), "close": float(r.close),
-                "volume": int(r.volume or 0),
-            })
-    try:
-        resampled = CandleResampler.resample_5m_to(dicts, interval) if dicts else []
-    except Exception as e:
-        print(f"[DerivedTF] resample failed for {interval}: {e}")
-        return None
+    def _missing_session(keys):
+        """True when a weekday inside the page has no bar and is not a holiday."""
+        if not keys:
+            return False
+        days = {t.date() for t in keys}
+        d, last = min(days), max(days)
+        while d <= last:
+            if d.weekday() < 5 and d not in NSE_HOLIDAYS and d not in days:
+                return True
+            d += timedelta(days=1)
+        return False
 
     by_ts = {}
-    if len(resampled) < target:
-        need = target - len(resampled)
-        qs = db.query(models.Candle).filter(
-            models.Candle.timeframe == interval,
+    floor = None                                 # oldest timestamp covered so far
+    for src in tiers:
+        if len(by_ts) >= target:
+            break
+        need = target - len(by_ts)
+        src_step = _TF_STEP_MIN.get(src, 5)
+        # Source bars needed to yield `need` target bars, plus slack for
+        # holidays/dedupe, capped so one page can never scan the whole table.
+        want = int(need * (target_step / max(1, src_step))) + 200
+        want = min(max(want, need), 20000)
+
+        base = db.query(models.Candle).filter(
+            models.Candle.timeframe == src,
             models.Candle.ticker.in_(db_tickers),
-            models.Candle.timestamp < oldest_5m,
         )
-        if isinstance(before, (int, float)):
-            qs = qs.filter(models.Candle.timestamp < _epoch_to_ist_dt(before))
-        for r in _dedupe_candles_prefer_canonical(
-                qs.order_by(models.Candle.timestamp.desc()).limit(need).all(), db_tickers):
-            by_ts[r.timestamp] = r                     # deep-history tier
-    for d in resampled:
-        by_ts[d["timestamp"]] = _CandleView(d)         # 5m-derived wins at the seam
+
+        # (a) extension: strictly older than everything collected so far
+        q = base
+        if floor is not None:
+            q = q.filter(models.Candle.timestamp < floor)
+        elif before_dt is not None:
+            q = q.filter(models.Candle.timestamp < before_dt)
+        rows = _dedupe_candles_prefer_canonical(
+            q.order_by(models.Candle.timestamp.desc()).limit(want).all(), db_tickers)
+
+        # (b) hole-fill: the window this page already spans, where a coarser tier
+        #     may hold sessions the finer tier is missing
+        fill_rows = []
+        if floor is not None and len(by_ts) < target:
+            qf = base.filter(models.Candle.timestamp >= floor)
+            if before_dt is not None:
+                qf = qf.filter(models.Candle.timestamp < before_dt)
+            fill_rows = _dedupe_candles_prefer_canonical(
+                qf.order_by(models.Candle.timestamp.desc()).limit(want).all(), db_tickers)
+
+        if not rows and not fill_rows:
+            continue
+
+        for d in _produce(src, fill_rows):
+            if d["timestamp"] not in by_ts:
+                by_ts[d["timestamp"]] = _CandleView(d)
+        for d in _produce(src, rows):
+            if d["timestamp"] not in by_ts:        # finest tier wins
+                by_ts[d["timestamp"]] = _CandleView(d)
+
+        if rows:
+            oldest = rows[-1].timestamp
+            floor = oldest if floor is None else min(floor, oldest)
+
+    # A coarser tier can hold sessions the finer tier is missing ANYWHERE inside
+    # the page, not only below it. The walk above breaks the moment the page is
+    # full, so without this pass the stored copy is never consulted for an
+    # interior hole -- that is how CUPID's 2026-05-04 stayed invisible at 1h even
+    # though the 1h rows exist (30m has no bar that day). Guarded by a real
+    # trading-day check, so a complete page costs no extra query.
+    if by_ts:
+        keys = sorted(by_ts.keys())
+        if _missing_session(keys):
+            lo_ts = keys[0]
+            for src in tiers[1:]:
+                if not _missing_session(sorted(by_ts.keys())):
+                    break
+                src_step = _TF_STEP_MIN.get(src, 5)
+                want_fill = int(target * (target_step / max(1, src_step))) + 200
+                want_fill = min(max(want_fill, target), 20000)
+                qf = db.query(models.Candle).filter(
+                    models.Candle.timeframe == src,
+                    models.Candle.ticker.in_(db_tickers),
+                    models.Candle.timestamp >= lo_ts,
+                )
+                if before_dt is not None:
+                    qf = qf.filter(models.Candle.timestamp < before_dt)
+                for d in _produce(src, _dedupe_candles_prefer_canonical(
+                        qf.order_by(models.Candle.timestamp.desc())
+                          .limit(want_fill).all(), db_tickers)):
+                    if d["timestamp"] not in by_ts:
+                        by_ts[d["timestamp"]] = _CandleView(d)
+
     if not by_ts:
         return None
     return [by_ts[ts] for ts in sorted(by_ts.keys(), reverse=True)][:target]
