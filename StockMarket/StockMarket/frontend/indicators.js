@@ -5396,6 +5396,19 @@
       chartContainer.addEventListener('wheel', onDrag, { passive: true, capture: true });
       chartContainer._bbEventsBound = true;
     }
+
+    if (chartContainer && !chartContainer._bbResizeBound) {
+      var onChartResize = function () {
+        _drawBbCloud();
+        _keepCloudLoopAlive(450);
+      };
+      if (window.ResizeObserver) {
+        chartContainer._bbResizeObserver = new ResizeObserver(onChartResize);
+        chartContainer._bbResizeObserver.observe(chartContainer);
+      }
+      window.addEventListener('resize', onChartResize);
+      chartContainer._bbResizeBound = true;
+    }
   }
 
   // Redraws the overlay-cloud canvas every frame for `durationMs` after the
@@ -8198,7 +8211,8 @@
     menu.style.cssText = [
       'position:fixed',
       'background:#1e222d', 'border:1px solid #2a2e39', 'border-radius:8px',
-      'min-width:240px', 'max-height:380px', 'z-index:99999', 'box-shadow:0 4px 20px rgba(0,0,0,0.8)',
+      'min-width:210px', 'width:min(280px, calc(100vw - 16px))', 'max-width:calc(100vw - 16px)',
+      'max-height:380px', 'z-index:99999', 'box-shadow:0 4px 20px rgba(0,0,0,0.8)',
       'overflow:hidden', 'padding:0', 'flex-direction:column'
     ].join(';');
     menu.style.display = wasOpen ? 'flex' : 'none';
@@ -8536,6 +8550,10 @@
 
     DEFS: DEFS,
     getInstances: function () { return Object.assign({}, _instances); },
+    redrawOverlays: function () {
+      _drawBbCloud();
+      _keepCloudLoopAlive(450);
+    },
     PaneManager: PaneManager,
     _Calc: Calc,  // exposed for tests
     _test: {       // exposed for tests — pure, DOM-independent helpers only
@@ -8561,14 +8579,20 @@
     if (menu) {
       var isClosed = (menu.style.display === 'none' || !menu.style.display);
       _buildMenu();
-      if (btn && isClosed) {
-        var rect = btn.getBoundingClientRect();
-        menu.style.position = 'fixed';
-        menu.style.top = (rect.bottom + 4) + 'px';
-        menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 250)) + 'px';
-        menu.style.zIndex = '99999';
+      if (isClosed && menu.parentElement !== document.body) {
+        document.body.appendChild(menu);
       }
       menu.style.display = isClosed ? 'flex' : 'none';
+      if (btn && isClosed) {
+        var rect = btn.getBoundingClientRect();
+        var availH = Math.max(140, window.innerHeight - (rect.bottom + 8));
+        var mw = menu.offsetWidth || Math.min(280, window.innerWidth - 16);
+        menu.style.position = 'fixed';
+        menu.style.top = (rect.bottom + 4) + 'px';
+        menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - mw - 8)) + 'px';
+        menu.style.maxHeight = Math.min(380, availH) + 'px';
+        menu.style.zIndex = '99999';
+      }
       if (isClosed) {
         var input = menu.querySelector('input');
         if (input) { try { input.focus(); } catch (e) {} }

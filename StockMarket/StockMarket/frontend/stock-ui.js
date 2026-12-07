@@ -35,6 +35,18 @@
     }
 
     async function toggleNewsModal() {
+      try {
+        const _sp = new URLSearchParams(window.location.search);
+        const _inIframe = (window.self !== window.top);
+        if (_sp.get('embed') === '1' && _inIframe) {
+          window.parent.postMessage({
+            type: 'mc_open_news',
+            paneId: _sp.get('pane') || '',
+            ticker: window.currentTicker || _sp.get('ticker') || 'RELIANCE'
+          }, window.location.origin);
+          return;
+        }
+      } catch (e) {}
       let modal = document.getElementById('newsModal');
       
       // Dynamically create modal if it doesn't exist (e.g. in stock.html)
@@ -135,17 +147,23 @@
         }
         if (btn) {
           const rect = btn.getBoundingClientRect();
+          const availH = Math.max(120, Math.min(360, window.innerHeight - (rect.bottom + 8)));
           menu.style.position = 'fixed';
           menu.style.top = (rect.bottom + 4) + 'px';
-          menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - (menu.offsetWidth || 140) - 8)) + 'px';
+          menu.style.maxHeight = availH + 'px';
+          menu.style.overflowY = 'auto';
           menu.style.zIndex = '999999';
         }
         menu.classList.add('visible');
         menu.style.display = 'block';
+        if (btn) {
+          const rect2 = btn.getBoundingClientRect();
+          menu.style.left = Math.max(8, Math.min(rect2.left, window.innerWidth - (menu.offsetWidth || 120) - 8)) + 'px';
+        }
       }
     };
 
-    window.selectRange = function selectRange(range) {
+    window.selectRange = function selectRange(range, fromParentSync) {
       const menu = document.getElementById('rangeMenu');
       if (menu) {
         menu.classList.remove('visible');
@@ -161,6 +179,18 @@
         url.searchParams.set('range', range);
         history.replaceState(null, '', url);
       } catch(e) {}
+      if (!fromParentSync) {
+        try {
+          const _sp = new URLSearchParams(window.location.search);
+          if (_sp.get('embed') === '1' && window.self !== window.top) {
+            window.parent.postMessage({
+              type: 'mc_range_changed',
+              paneId: _sp.get('pane') || '',
+              range: range
+            }, window.location.origin);
+          }
+        } catch (e) {}
+      }
       if (window.loadData) window.loadData(range);
     };
 

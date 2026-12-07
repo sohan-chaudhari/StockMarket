@@ -216,8 +216,11 @@
     top: auto !important;
     bottom: 42px !important;
     left: 10px !important;
-    max-width: calc(100% - 65px) !important;
+    max-width: none !important;
     gap: 4px !important;
+  }
+  .chart-tz-label {
+    display: none !important;
   }
 
   .sticky-header-container {
@@ -391,4 +394,31 @@
   .legend-ticker-name, .legend-ticker-price { font-size: 13px !important; }
   .legend-ticker-change { font-size: 10px !important; }
   .ohlc-label, .ohlc-val { font-size: 9px !important; }
+}
+
+@media (max-width: 600px) {
+  .non-embed-short-hide { display: none !important; }
+  .non-embed-short-show { display: inline !important; }
+  .sticky-header-container { padding-left: 6px !important; padding-right: 6px !important; }
+  .sticky-header-container .header-controls { gap: 4px !important; width: 100%; }
+  .header-controls .back-btn,
+  .header-controls .range-dropdown,
+  .header-controls .indicator-dropdown,
+  .header-controls .header-icon-btn {
+    font-size: 11px !important;
+    padding: 3px 6px !important;
+    height: 28px !important;
+    margin-right: 0 !important;
+    gap: 3px !important;
+    flex-shrink: 0 !important;
+  }
+  .header-controls .range-dropdown { margin-left: auto !important; }
+  .header-controls .header-icon-btn svg,
+  .header-controls .back-btn svg { width: 12px !important; height: 12px !important; }
+}
+@media (max-width: 390px) {
+  .header-controls .back-btn,
+  .header-controls .range-dropdown,
+  .header-controls .indicator-dropdown,
+  .header-controls .header-icon-btn { padding: 3px 5px !important; font-size: 10.5px !important; }
 }

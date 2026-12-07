@@ -20,6 +20,7 @@
   ];
 
   var MORE_ITEMS = [
+    { label: 'Multi-Chart', href: 'multichart.html', icon: '\u229E' },
     { label: 'IPOs', href: 'ipos.html', icon: '\uD83C\uDFE2' },
     { label: 'Mutual Funds', href: 'mf.html', icon: '\uD83D\uDCB0' },
     { label: 'ETFs', href: 'etfs.html', icon: '\uD83D\uDCCA' },
@@ -710,6 +711,9 @@
 
   /* ===================== INIT ===================== */
   function init() {
+    if (new URLSearchParams(window.location.search).get('embed') === '1') {
+      return;
+    }
     var root = document.getElementById('nav-root');
     if (root) {
       root.innerHTML = buildHeaderHTML();

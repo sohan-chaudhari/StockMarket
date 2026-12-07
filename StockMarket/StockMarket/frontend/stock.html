@@ -3,6 +3,15 @@
 
 <head>
 <script>
+/* Multi-chart embed mode: apply class synchronously before first paint to avoid
+   flashing the outer navbar, Back button, or positions drawer inside a pane. */
+(function () {
+  if (new URLSearchParams(window.location.search).get('embed') === '1') {
+    document.documentElement.classList.add('embed-pane');
+  }
+})();
+</script>
+<script>
 /* Contract guard -- MUST run before dashboard.js, which begins loading the equity
    candle endpoints SYNCHRONOUSLY while it is parsed. For a contract-shaped ticker
    those requests can never be served; answering them locally with an empty series
@@ -483,6 +492,349 @@
   from { transform: rotate(0deg); }
   to   { transform: rotate(360deg); }
 }
+
+/* ==================== MULTI-CHART EMBED PANE MODE ==================== */
+.embed-only {
+  display: none !important;
+}
+html.embed-pane .embed-only {
+  display: inline-flex !important;
+}
+html.embed-pane .non-embed-only {
+  display: none !important;
+}
+.layout-menu-popover {
+  position: fixed;
+  min-width: 175px;
+  background: #1e222d;
+  border: 1px solid #2a2e39;
+  border-radius: 7px;
+  padding: 6px 0;
+  z-index: 999999;
+  display: none;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
+}
+.layout-menu-popover.visible {
+  display: block;
+}
+.layout-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  color: #d1d4dc;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.layout-menu-item:hover {
+  background: #2a2e39;
+  color: #fff;
+}
+.layout-menu-item.active {
+  color: #4A90E2;
+  background: rgba(74, 144, 226, 0.12);
+}
+@media (max-width: 768px) {
+  .layout-desktop-opt {
+    display: none !important;
+  }
+}
+html.embed-pane #nav-root,
+html.embed-pane .header-controls .back-btn,
+html.embed-pane #openPositionsPanel,
+html.embed-pane #fullscreenBtn {
+  display: none !important;
+}
+html.embed-pane .sticky-header-container {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 6px !important;
+  background: #131722 !important;
+  border-bottom: 1px solid #2a2e39 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+html.embed-pane .sticky-header-container .header-controls {
+  margin-top: 0 !important;
+  gap: 4px !important;
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  width: auto !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none !important;
+}
+html.embed-pane .sticky-header-container .header-controls::-webkit-scrollbar {
+  display: none !important;
+}
+html.embed-pane .header-controls .range-dropdown,
+html.embed-pane .header-controls .indicator-dropdown,
+html.embed-pane .header-controls .header-icon-btn,
+html.embed-pane .header-controls .embed-pane-btn,
+html.embed-pane .embed-pane-actions .embed-pane-btn {
+  height: 24px !important;
+  padding: 2px 6px !important;
+  font-size: 11.5px !important;
+  border-radius: 4px !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  box-sizing: border-box !important;
+}
+html.embed-pane .header-controls .non-embed-only,
+html.embed-pane .non-embed-only {
+  display: none !important;
+}
+html.embed-pane .embed-pane-btn {
+  background: transparent;
+  border: 1px solid #333;
+  color: #d1d4dc;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+html.embed-pane .embed-pane-btn:hover {
+  border-color: #4A90E2;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+html.embed-pane .embed-pane-btn.active {
+  border-color: #4A90E2;
+  background: rgba(74, 144, 226, 0.16);
+  color: #60a5fa;
+}
+html.embed-pane .embed-ticker-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: #2f3545;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+html.embed-pane .embed-ticker-btn.embed-active-pane {
+  border-color: #4A90E2 !important;
+  background: rgba(74, 144, 226, 0.18) !important;
+  color: #fff !important;
+}
+html.embed-pane .embed-ticker-btn.embed-active-pane::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4A90E2;
+  flex-shrink: 0;
+}
+html.embed-pane .embed-pane-actions {
+  margin-left: auto !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.non-embed-short-show {
+  display: none;
+}
+html.embed-pane .embed-short-only {
+  display: none;
+}
+@media (max-width: 680px) {
+  html.embed-pane .embed-full-only {
+    display: none !important;
+  }
+  html.embed-pane .embed-short-only {
+    display: inline !important;
+  }
+  html.embed-pane .chart-tz-label {
+    display: none !important;
+  }
+  html.embed-pane .header-controls .range-dropdown,
+  html.embed-pane .header-controls .indicator-dropdown,
+  html.embed-pane .header-controls .header-icon-btn,
+  html.embed-pane .header-controls .embed-pane-btn,
+  html.embed-pane .embed-pane-actions .embed-pane-btn {
+    padding: 2px 5px !important;
+    font-size: 11px !important;
+  }
+}
+@media (max-width: 480px) {
+  html.embed-pane #controlsTradeBtn svg,
+  html.embed-pane #headerNewsBtn svg {
+    display: none !important;
+  }
+  html.embed-pane .sticky-header-container {
+    padding: 0 4px !important;
+    gap: 3px !important;
+  }
+  html.embed-pane .sticky-header-container .header-controls {
+    gap: 2.5px !important;
+  }
+  html.embed-pane .header-controls .range-dropdown,
+  html.embed-pane .header-controls .indicator-dropdown,
+  html.embed-pane .header-controls .header-icon-btn,
+  html.embed-pane .header-controls .embed-pane-btn,
+  html.embed-pane .embed-pane-actions .embed-pane-btn {
+    padding: 2px 4px !important;
+    font-size: 10.5px !important;
+    gap: 2px !important;
+  }
+}
+@media (max-width: 400px) {
+  html.embed-pane #embedTickerLabel {
+    max-width: 64px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+html.embed-pane .main-terminal-area {
+  height: calc(100vh - 34px) !important;
+  height: calc(100dvh - 34px) !important;
+}
+html.embed-pane .drawing-toolbar {
+  display: none !important;
+}
+html.embed-pane.embed-drawings-open .drawing-toolbar {
+  display: flex !important;
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  padding: 4px 0 8px !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #2a2e39 transparent !important;
+}
+html.embed-pane.embed-drawings-open .drawing-toolbar .toolbar-item {
+  width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  margin: 1px auto !important;
+}
+html.embed-pane.embed-drawings-open .drawing-toolbar .toolbar-item svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+html.embed-pane #chart-container {
+  min-height: 120px !important;
+}
+html.embed-pane #ohlc-floating-legend {
+  top: 6px !important;
+  left: 8px !important;
+  font-size: 11px !important;
+  gap: 6px !important;
+  flex-wrap: wrap !important;
+  max-width: calc(100% - 76px) !important;
+}
+html.embed-pane .legend-ticker-name,
+html.embed-pane .legend-ticker-price {
+  font-size: 14px !important;
+}
+html.embed-pane .legend-ticker-change {
+  font-size: 11.5px !important;
+}
+html.embed-pane .legend-divider {
+  display: none !important;
+}
+html.embed-pane #active-indicators-bar {
+  bottom: 32px !important;
+  left: 8px !important;
+}
+html.embed-pane #active-indicators-bar > * {
+  flex-shrink: 0 !important;
+}
+#active-indicators-bar > * {
+  flex-shrink: 0;
+}
+#embedTickerPopover {
+  position: fixed;
+  width: 260px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 44px);
+  background: #1e222d;
+  border: 1px solid #2a2e39;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
+  z-index: 999999;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+#embedTickerPopover.visible {
+  display: flex;
+}
+.embed-tkr-search-wrap {
+  padding: 8px;
+  border-bottom: 1px solid #2a2e39;
+}
+.embed-tkr-search-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #131722;
+  border: 1px solid #2a2e39;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 12.5px;
+  padding: 6px 9px;
+  outline: none;
+}
+.embed-tkr-search-input:focus {
+  border-color: #4A90E2;
+}
+.embed-tkr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #2a2e39;
+}
+.embed-tkr-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #d1d4dc;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+.embed-tkr-chip:hover {
+  border-color: #4A90E2;
+  color: #fff;
+}
+.embed-tkr-list {
+  flex: 1 1 auto;
+  min-height: 80px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.embed-tkr-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+.embed-tkr-item:hover {
+  background: #2a2e39;
+}
+.embed-tkr-item-sym {
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+}
+.embed-tkr-item-name {
+  color: #8b92a5;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 140px;
+}
 </style>
   <meta charset="UTF-8">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -495,7 +847,7 @@
   <link rel="stylesheet" href="nav.css?v=15">
   <link rel="stylesheet" href="loader.css?v=5">
   <link rel="stylesheet" href="drawings.css?v=27">
-  <link rel="stylesheet" href="responsive.css?v=13">
+  <link rel="stylesheet" href="responsive.css?v=15">
 
     <script src="page-cache.js?v=7"></script>
   <link rel="stylesheet" href="drawing-props.css?v=14">
@@ -513,6 +865,12 @@
           </svg>
           Back
         </a>
+
+        <!-- Embed Pane Ticker Switcher (only shown in ?embed=1) -->
+        <button id="embedTickerBtn" type="button" class="embed-pane-btn embed-ticker-btn embed-only" onclick="toggleEmbedTickerMenu(event)" title="Change chart symbol">
+          <span id="embedTickerLabel">--</span>
+          <span style="font-size: 0.7rem; opacity: 0.8;">&#9662;</span>
+        </button>
 
         <div class="range-dropdown" onclick="toggleRangeMenu()"
           style="display: inline-flex; position: relative; margin-left: auto; margin-right: 15px;">
@@ -536,7 +894,7 @@
         <div class="indicator-dropdown" onclick="toggleIndicatorMenu()"
           style="position: relative; padding: 4px 10px; border-radius: 4px; border: 1px solid #333; cursor: pointer; color: #d1d4dc; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; margin-right: 15px;">
           <span style="font-family: monospace;">fx</span>
-          <span>Indicators</span>
+          <span class="embed-full-only non-embed-short-hide">Indicators</span>
           <div class="indicator-menu" id="indicatorMenu" style="display: none; position: absolute; top: 100%; left: 0; background: #1e222d; border: 1px solid #2a2e39; border-radius: 6px; padding: 8px 0; min-width: 180px; z-index: 1000; margin-top: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.5);">
             <div class="indicator-item" onclick="toggleIndicator('SMA_20', event)" style="padding: 8px 16px;">
                <span class="check" id="check_SMA_20" style="visibility: visible; opacity: 0; margin-right: 8px; color: #2962FF;">&#10003;</span> <span style="color:#d1d4dc;">SMA 20</span>
@@ -575,14 +933,14 @@
         </div>
 
         <!-- Trade Icon Button -->
-        <button class="header-icon-btn" onclick="toggleTradeModal()" style="background: transparent; border: 1px solid #333; color: #d1d4dc; padding: 4px 10px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin-right: 8px; transition: all 0.2s;" onmouseover="this.style.borderColor='#4A90E2'; this.style.background='rgba(255,255,255,0.05)';" onmouseout="this.style.borderColor='#333'; this.style.background='transparent';">
+        <button id="controlsTradeBtn" class="header-icon-btn" onclick="toggleTradeModal()" style="background: transparent; border: 1px solid #333; color: #d1d4dc; padding: 4px 10px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin-right: 8px; transition: all 0.2s;" onmouseover="this.style.borderColor='#4A90E2'; this.style.background='rgba(255,255,255,0.05)';" onmouseout="this.style.borderColor='#333'; this.style.background='transparent';">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
           Trade
         </button>
 
         <!-- Positions Toggle Button -->
         <button id="headerPositionsBtn" class="header-icon-btn" onclick="togglePositionsPanel()" style="background: transparent; border: 1px solid #333; color: #d1d4dc; padding: 4px 10px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin-right: 8px; transition: all 0.2s;" onmouseover="this.style.borderColor='#4A90E2'; this.style.background='rgba(255,255,255,0.05)';" onmouseout="this.style.borderColor='#333'; this.style.background='transparent';">
-          Positions <span id="headerPositionsCount" style="background:#2962FF; color:#fff; font-size:0.7rem; padding:1px 6px; border-radius:10px; display:none;">0</span>
+          <span class="embed-full-only non-embed-short-hide">Positions</span><span class="embed-short-only non-embed-short-show">Pos</span> <span id="headerPositionsCount" style="background:#2962FF; color:#fff; font-size:0.7rem; padding:1px 6px; border-radius:10px; display:none;">0</span>
         </button>
 
         <!-- News Toggle Button -->
@@ -591,6 +949,47 @@
           News
         </button>
 
+        <!-- Multi-Chart Layout Launcher (hidden inside ?embed=1) -->
+        <button id="headerLayoutBtn" type="button" class="header-icon-btn non-embed-only" onclick="toggleLayoutMenu(event)" title="Open Multi-Chart layout" style="background: transparent; border: 1px solid #333; color: #d1d4dc; padding: 4px 10px; border-radius: 4px; cursor: pointer; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 13px; margin-right: 8px; transition: all 0.2s;" onmouseover="this.style.borderColor='#4A90E2'; this.style.background='rgba(255,255,255,0.05)';" onmouseout="this.style.borderColor='#333'; this.style.background='transparent';">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+          Layout
+        </button>
+        <div id="layoutMenu" class="layout-menu-popover non-embed-only">
+          <div class="layout-menu-item active" onclick="openMultiChartLayout('1')">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/></svg>
+            <span>1 Chart (Current)</span>
+          </div>
+          <div class="layout-menu-item layout-desktop-opt" onclick="openMultiChartLayout('2v')">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/></svg>
+            <span>2 Charts (Side-by-Side)</span>
+          </div>
+          <div class="layout-menu-item" onclick="openMultiChartLayout('2h')">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+            <span>2 Charts (Stacked)</span>
+          </div>
+          <div class="layout-menu-item layout-desktop-opt" onclick="openMultiChartLayout('3')">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/><line x1="8" y1="8" x2="14" y2="8"/></svg>
+            <span>3 Charts</span>
+          </div>
+          <div class="layout-menu-item layout-desktop-opt" onclick="openMultiChartLayout('4')">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+            <span>4 Charts (2&times;2)</span>
+          </div>
+        </div>
+
+        <!-- Embed Pane Drawing Toggle (only shown in ?embed=1) -->
+        <button id="embedDrawToggleBtn" type="button" class="embed-pane-btn embed-only" onclick="toggleEmbedDrawings()" title="Toggle drawing tools">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        </button>
+
+      </div>
+
+      <!-- Pinned right-side pane actions (never scrolled offscreen inside ?embed=1) -->
+      <div class="embed-pane-actions embed-only">
+        <button id="embedMaxBtn" type="button" class="embed-pane-btn" onclick="toggleEmbedMaximize()" title="Maximize chart">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg>
+        </button>
+        <button id="embedCloseBtn" type="button" class="embed-pane-btn" onclick="closeEmbedPane()" title="Close chart pane">&times;</button>
       </div>
 
       <!-- Header 2: Identity -->
@@ -967,24 +1366,430 @@
   
 <script src="stocks.js?v=30"></script>
 <script src="loader.js?v=4"></script>
-<script src="nav.js?v=17"></script>
+<script src="nav.js?v=18"></script>
 <script src="news.js?v=9"></script>
 <script src="ws.js"></script>
 <script src="cache.js?v=4"></script>
 <script src="axis-format.js?v=22"></script>
-<script src="dashboard.js?v=1092"></script>
+<script src="dashboard.js?v=1094"></script>
 <script src="drawing-core.js?v=39"></script>
 <script src="drawings.js?v=104"></script>
 <script src="toolbarConfig.js?v=6"></script>
 <script src="drawing-toolbar.js?v=10"></script>
 <script src="stock-logic.js?v=12"></script>
-<script src="stock-ui.js?v=12"></script>
-<script src="indicators.js?v=8"></script>
+<script src="stock-ui.js?v=13"></script>
+<script src="indicators.js?v=10"></script>
   <script src="drawing-props.js?v=11"></script>
   <script src="drawing-props-wire.js?v=24"></script>
 <!-- Phase 2C.2B: opens an option CONTRACT in this same chart page. No-op unless
      the URL ticker is a contract confirmed by /api/options/contract. -->
 <script src="option-stock-bridge.js?v=34"></script>
+<script>
+/* Multi-Chart Embed Pane Controller (Phase 1): no-op unless ?embed=1 */
+(function () {
+  var params = new URLSearchParams(window.location.search);
+  if (params.get('embed') !== '1') return;
+
+  var paneId = params.get('pane') || '';
+  var inIframe = false;
+  try { inIframe = (window.self !== window.top); } catch (e) { inIframe = true; }
+
+  var INDEX_SET = {
+    NIFTY: 1, SENSEX: 1, BANKNIFTY: 1, FINNIFTY: 1,
+    MIDCAP: 1, SMALLCAP: 1, BSE500: 1, NIFTYMIDCAP100: 1, NIFTYSMLCAP100: 1
+  };
+  var QUICK_CHIPS = ['NIFTY', 'BANKNIFTY', 'SENSEX', 'RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK'];
+
+  function _cleanTicker(t) {
+    return String(t || '').trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
+  }
+
+  function _escapeHtml(s) {
+    var d = document.createElement('div');
+    d.textContent = String(s || '');
+    return d.innerHTML;
+  }
+
+  function _syncPaneHeader() {
+    var tkr = _cleanTicker(window.currentTicker || params.get('ticker') || 'RELIANCE');
+    var lbl = document.getElementById('embedTickerLabel');
+    if (lbl) lbl.textContent = tkr || '--';
+    var tradeBtn = document.getElementById('controlsTradeBtn');
+    if (tradeBtn) {
+      tradeBtn.style.setProperty('display', INDEX_SET[tkr] ? 'none' : 'inline-flex', 'important');
+    }
+  }
+
+  function _ensurePopover() {
+    var pop = document.getElementById('embedTickerPopover');
+    if (pop) return pop;
+    pop = document.createElement('div');
+    pop.id = 'embedTickerPopover';
+    pop.innerHTML =
+      '<div class="embed-tkr-search-wrap">' +
+        '<input type="text" id="embedTickerInput" class="embed-tkr-search-input" placeholder="Search symbol (e.g. RELIANCE, NIFTY)..." autocomplete="off">' +
+      '</div>' +
+      '<div class="embed-tkr-chips" id="embedTickerChips"></div>' +
+      '<div class="embed-tkr-list" id="embedTickerList"></div>';
+    document.body.appendChild(pop);
+
+    var chipsEl = pop.querySelector('#embedTickerChips');
+    chipsEl.innerHTML = QUICK_CHIPS.map(function (c) {
+      return '<button type="button" class="embed-tkr-chip" data-tkr="' + c + '">' + c + '</button>';
+    }).join('');
+    chipsEl.addEventListener('click', function (e) {
+      var btn = e.target.closest('.embed-tkr-chip');
+      if (btn && btn.dataset.tkr) window.selectEmbedTicker(btn.dataset.tkr);
+    });
+
+    var listEl = pop.querySelector('#embedTickerList');
+    listEl.addEventListener('click', function (e) {
+      var item = e.target.closest('.embed-tkr-item');
+      if (item && item.dataset.tkr) window.selectEmbedTicker(item.dataset.tkr);
+    });
+
+    var inp = pop.querySelector('#embedTickerInput');
+    inp.addEventListener('input', function () { _renderTickerList(inp.value); });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        var first = pop.querySelector('.embed-tkr-item');
+        if (first && first.dataset.tkr) {
+          window.selectEmbedTicker(first.dataset.tkr);
+        } else if (inp.value.trim()) {
+          window.selectEmbedTicker(inp.value.trim());
+        }
+      } else if (e.key === 'Escape') {
+        pop.classList.remove('visible');
+      }
+    });
+    return pop;
+  }
+
+  function _renderTickerList(query) {
+    var listEl = document.getElementById('embedTickerList');
+    if (!listEl) return;
+    var q = String(query || '').trim().toLowerCase();
+    var all = Array.isArray(window.ALL_STOCKS) ? window.ALL_STOCKS : [];
+    var matches = [];
+
+    if (!all.length) {
+      if (typeof window.loadAllStocks === 'function') {
+        window.loadAllStocks().then(function () { _renderTickerList(query); }).catch(function () {});
+      }
+      var fallback = QUICK_CHIPS.filter(function (c) { return !q || c.toLowerCase().indexOf(q) !== -1; });
+      matches = fallback.map(function (c) { return { ticker: c, name: c }; });
+    } else {
+      for (var i = 0; i < all.length; i++) {
+        var s = all[i];
+        if (!s || !s.ticker) continue;
+        var sym = String(s.ticker);
+        var nm = String(s.name || '');
+        if (!q || sym.toLowerCase().indexOf(q) !== -1 || nm.toLowerCase().indexOf(q) !== -1) {
+          matches.push({ ticker: _cleanTicker(sym), name: nm });
+          if (matches.length >= 25) break;
+        }
+      }
+    }
+
+    if (!matches.length) {
+      listEl.innerHTML = '<div style="padding:10px;text-align:center;color:#8b92a5;font-size:12px;">No matching stocks</div>';
+      return;
+    }
+    listEl.innerHTML = matches.map(function (m) {
+      return '<div class="embed-tkr-item" data-tkr="' + _escapeHtml(m.ticker) + '">' +
+        '<span class="embed-tkr-item-sym">' + _escapeHtml(m.ticker) + '</span>' +
+        '<span class="embed-tkr-item-name">' + _escapeHtml(m.name) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  window.toggleEmbedTickerMenu = function (e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    var pop = _ensurePopover();
+    var btn = document.getElementById('embedTickerBtn');
+    var isOpen = pop.classList.contains('visible');
+    if (isOpen) {
+      pop.classList.remove('visible');
+      return;
+    }
+    if (btn) {
+      var rect = btn.getBoundingClientRect();
+      var availH = Math.max(150, window.innerHeight - (rect.bottom + 8));
+      pop.style.top = (rect.bottom + 4) + 'px';
+      pop.style.left = Math.max(6, Math.min(rect.left, window.innerWidth - 266)) + 'px';
+      pop.style.maxHeight = availH + 'px';
+    }
+    pop.classList.add('visible');
+    var inp = document.getElementById('embedTickerInput');
+    if (inp) {
+      inp.value = '';
+      _renderTickerList('');
+      setTimeout(function () { inp.focus(); }, 20);
+    }
+  };
+
+  window.selectEmbedTicker = function (rawTicker) {
+    var clean = _cleanTicker(rawTicker);
+    if (!clean) return;
+    var pop = document.getElementById('embedTickerPopover');
+    if (pop) pop.classList.remove('visible');
+
+    var nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('ticker', clean);
+    nextUrl.searchParams.set('embed', '1');
+    if (paneId) nextUrl.searchParams.set('pane', paneId);
+    if (window.activeRange) nextUrl.searchParams.set('range', window.activeRange);
+
+    if (inIframe) {
+      try {
+        window.parent.postMessage({
+          type: 'mc_ticker_changed',
+          paneId: paneId,
+          ticker: clean,
+          range: window.activeRange || params.get('range') || 'ALL'
+        }, window.location.origin);
+      } catch (e) {}
+    }
+    window.location.replace(nextUrl.pathname + nextUrl.search);
+  };
+
+  window.toggleEmbedDrawings = function () {
+    document.documentElement.classList.toggle('embed-drawings-open');
+    var btn = document.getElementById('embedDrawToggleBtn');
+    if (btn) btn.classList.toggle('active', document.documentElement.classList.contains('embed-drawings-open'));
+    requestAnimationFrame(function () { window.dispatchEvent(new Event('resize')); });
+  };
+
+  window.toggleEmbedMaximize = function () {
+    if (!inIframe) return;
+    try {
+      window.parent.postMessage({ type: 'mc_toggle_maximize', paneId: paneId }, window.location.origin);
+    } catch (e) {}
+  };
+
+  window.closeEmbedPane = function () {
+    if (!inIframe) return;
+    try {
+      window.parent.postMessage({ type: 'mc_close_pane', paneId: paneId }, window.location.origin);
+    } catch (e) {}
+  };
+
+  document.addEventListener('click', function (e) {
+    var pop = document.getElementById('embedTickerPopover');
+    if (pop && pop.classList.contains('visible') &&
+        !e.target.closest('#embedTickerPopover') && !e.target.closest('#embedTickerBtn')) {
+      pop.classList.remove('visible');
+    }
+  });
+
+  if (inIframe) {
+    var _lastFocusPing = 0;
+    document.addEventListener('pointerdown', function () {
+      var now = Date.now();
+      if (now - _lastFocusPing < 120) return;
+      _lastFocusPing = now;
+      try {
+        window.parent.postMessage({
+          type: 'mc_pane_focus',
+          paneId: paneId,
+          ticker: _cleanTicker(window.currentTicker || params.get('ticker')),
+          range: window.activeRange || params.get('range') || 'ALL'
+        }, window.location.origin);
+      } catch (e) {}
+    }, { passive: true });
+
+    window.addEventListener('message', function (evt) {
+      if (evt.source !== window.parent || evt.origin !== window.location.origin) return;
+      var msg = evt.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'mc_maximize_state') {
+        var btn = document.getElementById('embedMaxBtn');
+        if (btn) btn.classList.toggle('active', !!msg.maximized);
+      } else if (msg.type === 'mc_active_state') {
+        var tBtn = document.getElementById('embedTickerBtn');
+        if (tBtn) tBtn.classList.toggle('embed-active-pane', !!msg.active);
+      } else if (msg.type === 'mc_crosshair_move' && msg.epochSec != null) {
+        _applyRemoteCrosshair(Number(msg.epochSec));
+      } else if (msg.type === 'mc_crosshair_clear') {
+        _clearRemoteCrosshair();
+      }
+    });
+
+    // Double-clicking empty pane header toggles Maximize/Restore
+    var _hdrEl = document.querySelector('.sticky-header-container');
+    if (_hdrEl) {
+      _hdrEl.addEventListener('dblclick', function (e) {
+        if (e.target.closest('button, .range-dropdown, .indicator-dropdown, input')) return;
+        window.toggleEmbedMaximize();
+      });
+    }
+
+    // Phase 5: Crosshair sync with parent multichart shell
+    var _isRemoteCrosshair = false;
+    var _remoteClearTimer = null;
+    var _crosshairRaf = 0;
+    var _pendingCrosshairMsg = null;
+
+    function _toIstDateStr(epochSec) {
+      var d = new Date(epochSec * 1000 + 5.5 * 3600 * 1000);
+      if (isNaN(d.getTime())) return '';
+      return d.toISOString().slice(0, 10);
+    }
+
+    function _findMatchingBar(epochSec) {
+      var candles = window._chartCandles;
+      if (!Array.isArray(candles) || candles.length === 0) return null;
+      var barTimes = window._intradayBarTimes;
+      if (Array.isArray(barTimes) && barTimes.length === candles.length) {
+        var lo = 0, hi = barTimes.length - 1, best = 0;
+        while (lo <= hi) {
+          var mid = (lo + hi) >> 1;
+          if (barTimes[mid] <= epochSec) {
+            best = mid;
+            lo = mid + 1;
+          } else {
+            hi = mid - 1;
+          }
+        }
+        return candles[best] || null;
+      }
+      var targetDate = _toIstDateStr(epochSec);
+      if (!targetDate) return null;
+      var dLo = 0, dHi = candles.length - 1, dBest = 0;
+      while (dLo <= dHi) {
+        var dMid = (dLo + dHi) >> 1;
+        var t = candles[dMid].time;
+        var tStr = (typeof t === 'string') ? t
+          : (t && t.year ? (t.year + '-' + String(t.month).padStart(2, '0') + '-' + String(t.day).padStart(2, '0')) : '');
+        if (tStr <= targetDate) {
+          dBest = dMid;
+          dLo = dMid + 1;
+        } else {
+          dHi = dMid - 1;
+        }
+      }
+      return candles[dBest] || null;
+    }
+
+    function _applyRemoteCrosshair(epochSec) {
+      if (!window.bigChart || !window.bigCandleSeries || !isFinite(epochSec)) return;
+      var bar = _findMatchingBar(epochSec);
+      if (!bar || bar.time == null || bar.close == null) return;
+      _isRemoteCrosshair = true;
+      if (_remoteClearTimer) clearTimeout(_remoteClearTimer);
+      try {
+        window.bigChart.setCrosshairPosition(bar.close, bar.time, window.bigCandleSeries);
+      } catch (e) {}
+      try {
+        window._crosshairBarActive = true;
+        var oEl = document.getElementById('ohlc-open'); if (oEl && bar.open != null) { oEl.innerText = Number(bar.open).toFixed(2); oEl.style.color = '#d1d4dc'; }
+        var hEl = document.getElementById('ohlc-high'); if (hEl && bar.high != null) { hEl.innerText = Number(bar.high).toFixed(2); hEl.style.color = '#089981'; }
+        var lEl = document.getElementById('ohlc-low');  if (lEl && bar.low != null)  { lEl.innerText = Number(bar.low).toFixed(2);  lEl.style.color = '#f23645'; }
+        var cEl = document.getElementById('ohlc-close');if (cEl && bar.close != null){ cEl.innerText = Number(bar.close).toFixed(2);cEl.style.color = '#d1d4dc'; }
+        var vEl = document.getElementById('ohlc-volume');
+        if (vEl) {
+          var vv = bar.volume || 0;
+          vEl.innerText = (vv > 0 && typeof window.fmtCompact === 'function') ? window.fmtCompact(vv) : (vv > 0 ? String(vv) : '--');
+          vEl.style.color = '#d1d4dc';
+        }
+      } catch (e) {}
+      _remoteClearTimer = setTimeout(function () { _isRemoteCrosshair = false; }, 32);
+    }
+
+    function _clearRemoteCrosshair() {
+      if (!window.bigChart) return;
+      _isRemoteCrosshair = true;
+      if (_remoteClearTimer) clearTimeout(_remoteClearTimer);
+      try { window.bigChart.clearCrosshairPosition(); } catch (e) {}
+      try {
+        window._crosshairBarActive = false;
+        if (typeof window._renderLegendIdle === 'function') window._renderLegendIdle();
+      } catch (e) {}
+      _remoteClearTimer = setTimeout(function () { _isRemoteCrosshair = false; }, 32);
+    }
+
+    (function _bindCrosshairSync(attempts) {
+      if (window.bigChart && window.bigCandleSeries) {
+        window.bigChart.subscribeCrosshairMove(function (param) {
+          if (_isRemoteCrosshair) return;
+          if (!param || !param.point || param.time == null) {
+            _pendingCrosshairMsg = { type: 'mc_crosshair_clear', paneId: paneId };
+          } else {
+            var ep = (typeof window._resolveBarEpochSec === 'function')
+              ? window._resolveBarEpochSec(param.time, window.activeRange || 'ALL')
+              : null;
+            if (ep == null || !isFinite(ep)) return;
+            _pendingCrosshairMsg = { type: 'mc_crosshair_move', paneId: paneId, epochSec: ep };
+          }
+          if (!_crosshairRaf) {
+            _crosshairRaf = requestAnimationFrame(function () {
+              _crosshairRaf = 0;
+              if (_pendingCrosshairMsg) {
+                try { window.parent.postMessage(_pendingCrosshairMsg, window.location.origin); } catch (e) {}
+                _pendingCrosshairMsg = null;
+              }
+            });
+          }
+        });
+        return;
+      }
+      if (attempts < 40) {
+        setTimeout(function () { _bindCrosshairSync(attempts + 1); }, 100);
+      }
+    })(0);
+  }
+
+  _syncPaneHeader();
+})();
+
+/* Single-chart -> Multi-chart Layout Launcher */
+(function () {
+  if (new URLSearchParams(window.location.search).get('embed') === '1') return;
+
+  window.toggleLayoutMenu = function (e) {
+    if (e && e.stopPropagation) e.stopPropagation();
+    var menu = document.getElementById('layoutMenu');
+    var btn = document.getElementById('headerLayoutBtn');
+    if (!menu) return;
+    var isOpen = menu.classList.contains('visible');
+    if (isOpen) {
+      menu.classList.remove('visible');
+      return;
+    }
+    if (menu.parentElement !== document.body) {
+      document.body.appendChild(menu);
+    }
+    if (btn) {
+      var rect = btn.getBoundingClientRect();
+      menu.style.top = (rect.bottom + 4) + 'px';
+      menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 185)) + 'px';
+    }
+    menu.classList.add('visible');
+  };
+
+  window.openMultiChartLayout = function (layout) {
+    var menu = document.getElementById('layoutMenu');
+    if (menu) menu.classList.remove('visible');
+    if (layout === '1') return;
+    var isMobile = window.innerWidth <= 768;
+    var target = isMobile ? '2h' : layout;
+    var p = new URLSearchParams(window.location.search);
+    var tkr = String(window.currentTicker || p.get('ticker') || 'RELIANCE').trim().toUpperCase().replace(/\.(NS|BO)$/i, '');
+    var rng = String(window.activeRange || p.get('range') || 'ALL');
+    window.location.href = 'multichart.html?layout=' + encodeURIComponent(target) +
+      '&t1=' + encodeURIComponent(tkr) +
+      '&r1=' + encodeURIComponent(rng);
+  };
+
+  document.addEventListener('click', function (e) {
+    var menu = document.getElementById('layoutMenu');
+    if (menu && menu.classList.contains('visible') &&
+        !e.target.closest('#layoutMenu') && !e.target.closest('#headerLayoutBtn')) {
+      menu.classList.remove('visible');
+    }
+  });
+})();
+</script>
 </body>
 </html>
 

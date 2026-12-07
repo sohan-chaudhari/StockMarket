@@ -20,6 +20,10 @@
 
   
   var urlParams = new URLSearchParams(window.location.search);
+  var isEmbed = urlParams.get('embed') === '1' && (function () {
+    try { return window.self !== window.top; } catch (e) { return true; }
+  })();
+  var embedPaneId = urlParams.get('pane') || '';
   var urlTicker = urlParams.get('ticker');
   if (urlTicker && DASHBOARD_TICKERS.indexOf(urlTicker) === -1) {
       DASHBOARD_TICKERS.push(urlTicker);
@@ -135,6 +139,19 @@
 
   function connect() {
     if (!wsActive || isPageLeaving) return;
+    if (isEmbed) {
+      // Embedded multi-chart panes receive ticks relayed by the parent shell
+      // instead of opening duplicate /ws/dashboard WebSocket connections.
+      try {
+        var initTkr = (window.currentTicker || window._chartTicker || urlTicker || '').toUpperCase().replace(/\.(NS|BO)$/i, '');
+        window.parent.postMessage({
+          type: 'mc_pane_ready',
+          paneId: embedPaneId,
+          ticker: initTkr
+        }, window.location.origin);
+      } catch (e) {}
+      return;
+    }
 
     // Safety Mutex: Never open a second socket if one is already CONNECTING or OPEN
     if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) {
@@ -263,6 +280,26 @@
     }
   });
 
+  if (isEmbed) {
+    window.addEventListener('message', function (evt) {
+      if (evt.source !== window.parent || evt.origin !== window.location.origin) return;
+      var msg = evt.data;
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'mc_price_update' && msg.prices) {
+        lastMessageTime = Date.now();
+        window._lastWsPriceTime = lastMessageTime;
+        window.dispatchEvent(new CustomEvent('dashboard_price_update', {
+          detail: { prices: msg.prices, serverTs: msg.serverTs }
+        }));
+      } else if (msg.type === 'mc_market_status' && msg.detail) {
+        lastMessageTime = Date.now();
+        window.dispatchEvent(new CustomEvent('dashboard_market_status', { detail: msg.detail }));
+      } else if (msg.type === 'mc_set_range' && msg.range && typeof window.selectRange === 'function') {
+        window.selectRange(msg.range, true);
+      }
+    });
+  }
+
   /* Public API */
   window.DashboardWS = {
     start: function (extraTickers) {
@@ -271,6 +308,14 @@
           var clean = t.toUpperCase().replace(/\.(NS|BO)$/i, '');
           if (DASHBOARD_TICKERS.indexOf(clean) === -1) DASHBOARD_TICKERS.push(clean);
         });
+      }
+      if (isEmbed) {
+        wsActive = true;
+        connect();
+        if (extraTickers && extraTickers.length) {
+          this.addTickers(extraTickers);
+        }
+        return;
       }
       if (!wsActive) {
         wsActive = true;
@@ -299,6 +344,16 @@
         if (DASHBOARD_TICKERS.indexOf(clean) === -1) DASHBOARD_TICKERS.push(clean);
         cleanList.push(clean);
       });
+      if (isEmbed) {
+        try {
+          window.parent.postMessage({
+            type: 'mc_subscribe',
+            paneId: embedPaneId,
+            tickers: cleanList
+          }, window.location.origin);
+        } catch (e) {}
+        return;
+      }
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'subscribe', topics: cleanList }));
         cleanList.forEach(function (t) {
@@ -308,12 +363,17 @@
     },
     /** Check if WebSocket is currently connected */
     isConnected: function () {
+      if (isEmbed) return wsActive;
       return ws && ws.readyState === WebSocket.OPEN;
     },
     /** FE-06: connected AND actually receiving messages -- catches a
      * silent drop that isConnected() alone would miss (readyState can
      * stay OPEN with no data flowing). 45s = 30s ping interval + margin. */
     isHealthy: function () {
+      if (isEmbed) {
+        if (!wsActive || lastMessageTime === 0) return false;
+        return (Date.now() - lastMessageTime) < 45000;
+      }
       if (!ws || ws.readyState !== WebSocket.OPEN) return false;
       if (lastMessageTime === 0) return false; // never received anything yet
       return (Date.now() - lastMessageTime) < 45000;

@@ -1928,8 +1928,9 @@ async function initBigChart() {
 
   window._rightOffset = 40;
   // Read height from the CSS-controlled #chart-container (clamp-based, always visible)
+  var _isEmbedChart = new URLSearchParams(window.location.search).get('embed') === '1';
   var chartParent = document.getElementById('chart-container');
-  var chartH = Math.max(420, chartParent ? chartParent.offsetHeight : 500);
+  var chartH = Math.max(_isEmbedChart ? 180 : 420, chartParent ? chartParent.offsetHeight : 500);
   var chartW = Math.max(200, chartParent ? chartParent.clientWidth : 800);
 
   var bigChart = window.bigChart = LightweightCharts.createChart(chartContainer, {
@@ -2471,8 +2472,10 @@ async function initBigChart() {
     });
   })();
 
+  window._renderLegendIdle = _renderLegendIdle;
+
   bigChart.subscribeCrosshairMove(function(param) {
-    if (!param.time || param.point.x < 0 || param.point.y < 0) {
+    if (!param.time || !param.point || param.point.x < 0 || param.point.y < 0) {
       toolTip.style.display = 'none';
       // While the pointer is still on the chart this is just a data update --
       // keep the hovered bar's legend untouched.
@@ -2581,6 +2584,12 @@ async function initBigChart() {
           minimumWidth: minPriceScaleWidth
         }
       });
+      if (window.toolManager && typeof window.toolManager.resizeCanvas === 'function') {
+        try { window.toolManager.resizeCanvas(); } catch (e) {}
+      }
+      if (window.IndicatorEngine && typeof window.IndicatorEngine.redrawOverlays === 'function') {
+        try { window.IndicatorEngine.redrawOverlays(); } catch (e) {}
+      }
     }
   }
   (function() {
@@ -2595,6 +2604,7 @@ async function initBigChart() {
 
   /* --- Timezone Indicator --- */
   var tzLabel = document.createElement('div');
+  tzLabel.className = 'chart-tz-label';
   tzLabel.textContent = 'IST';
   tzLabel.style.cssText = 'position:absolute;bottom:32px;right:90px;z-index:10;font-size:10px;color:#555;background:rgba(10,10,11,0.8);padding:2px 6px;border-radius:3px;pointer-events:none;font-family:monospace;';
   var chartContainerEl = document.getElementById('chart-container');
@@ -4523,8 +4533,8 @@ function checkAlerts(prices) {
     checkAlerts(prices);
   });
   loadAlerts();
-  // Request notification permission
-  if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+  // Request notification permission (skip inside embedded multichart iframes)
+  if (window.self === window.top && typeof Notification !== 'undefined' && Notification.permission === 'default') {
     Notification.requestPermission();
   }
 })();

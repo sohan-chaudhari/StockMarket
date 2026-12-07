@@ -1,4 +1,11 @@
     function escapeHTML(str) { var div = document.createElement('div'); div.appendChild(document.createTextNode(str)); return div.innerHTML; }
+    const _embedParams = new URLSearchParams(window.location.search);
+    const _isEmbedMode = _embedParams.get('embed') === '1';
+    const _embedPaneId = _embedParams.get('pane') || '';
+    const _isEmbeddedIframe = _isEmbedMode && (function () {
+      try { return window.self !== window.top; } catch (e) { return true; }
+    })();
+
     // Auth Check for Private Chart Page — non-blocking; only redirect on trade actions
     function _requireAuth() {
       if (!sessionStorage.getItem('token')) {
@@ -12,6 +19,10 @@
 
     // Handle Trade Button click — show sign-in prompt OR trade modal
     function handleTradeClick(defaultType) {
+      if (_isEmbeddedIframe) {
+        showTradeModal(defaultType);
+        return;
+      }
       const token = sessionStorage.getItem('token');
       if (!token) {
         // Set the redirect URL in the sign-in modal link
@@ -150,6 +161,22 @@
 
     // Show Trade Modal
     async function showTradeModal(defaultType) {
+      if (_isEmbeddedIframe) {
+        const ticker = window.currentTicker || (_embedParams.get('ticker') || '--');
+        const price = (window.lastLivePrice > 0 ? window.lastLivePrice : 0) ||
+          parseFloat(document.getElementById('chart-ticker-price')?.textContent?.replace(/[₹,]/g, '')) ||
+          parseFloat(document.getElementById('header-price')?.textContent?.replace(/[₹,]/g, '')) || 0;
+        try {
+          window.parent.postMessage({
+            type: 'mc_open_trade',
+            paneId: _embedPaneId,
+            ticker: ticker,
+            price: price,
+            defaultType: defaultType || 'LONG'
+          }, window.location.origin);
+        } catch (e) {}
+        return;
+      }
       if (!_requireAuth()) return;
       // Mint one idempotency key per trade-modal session. It stays stable for
       // every submission attempt from this modal (so a double-click, a browser/
@@ -159,7 +186,9 @@
       // genuinely separate orders are therefore always allowed.
       window._tradeIdemKey = _newOrderIdemKey();
       const ticker = window.currentTicker || (new URLSearchParams(window.location.search).get('ticker') || '--');
-      const price = parseFloat(document.getElementById('header-price')?.textContent?.replace(/[₹,]/g, '')) || 0;
+      const price = (window.lastLivePrice > 0 ? window.lastLivePrice : 0) ||
+        parseFloat(document.getElementById('chart-ticker-price')?.textContent?.replace(/[₹,]/g, '')) ||
+        parseFloat(document.getElementById('header-price')?.textContent?.replace(/[₹,]/g, '')) || 0;
       let user = JSON.parse(sessionStorage.getItem('user') || '{}');
 
       const tickerEl = document.getElementById('tradeModalTicker');
@@ -279,6 +308,10 @@ window.showTradeModal = showTradeModal;
     window.hideTradeModal = hideTradeModal;
 
     window.toggleTradeModal = function(defaultType) {
+      if (_isEmbeddedIframe) {
+        showTradeModal(defaultType);
+        return;
+      }
       const panel = document.getElementById('tradePanelOverlay');
       if (panel && panel.classList.contains('visible')) {
         hideTradeModal();
@@ -491,6 +524,9 @@ window.showTradeModal = showTradeModal;
     }
 
     function _getLivePrice(ticker) {
+      if (window._mcLivePrices && window._mcLivePrices[ticker] > 0) {
+        return window._mcLivePrices[ticker];
+      }
       if (ticker === window.currentTicker) {
         var live = window.lastLivePrice || parseFloat(document.getElementById('header-price')?.textContent?.replace(/[₹,]/g, '')) || 0;
         if (live > 0) return live;
@@ -503,6 +539,7 @@ window.showTradeModal = showTradeModal;
     window.queuedOrders = queuedOrders;
 
     async function loadOpenPositions() {
+      if (_isEmbeddedIframe) return;
       const token = sessionStorage.getItem('token');
       if (!token) return;
 
@@ -519,7 +556,7 @@ window.showTradeModal = showTradeModal;
       }
     }
 
-    if (!window._livePnLInterval) {
+    if (!window._livePnLInterval && !_isEmbeddedIframe) {
       window._livePnLInterval = setInterval(function() {
         _fetchPositionLivePrices();
         renderOpenPositions();
@@ -532,23 +569,36 @@ window.showTradeModal = showTradeModal;
       const countEl = document.getElementById('openPositionsCount');
       const headerCountEl = document.getElementById('headerPositionsCount');
 
-      const totalItems = openPositions.length;
+      if (typeof window._onPositionsUpdated === 'function') {
+        try { window._onPositionsUpdated(openPositions); } catch (e) {}
+      }
+
+      const activeFilter = window._positionsTickerFilter || null;
+      const visiblePositions = activeFilter
+        ? openPositions.filter(p => p && p.ticker === activeFilter)
+        : openPositions;
+
+      const totalItems = visiblePositions.length;
+      const headerCount = _isEmbeddedIframe
+        ? openPositions.filter(p => p && p.ticker === window.currentTicker).length
+        : openPositions.length;
       if (countEl) countEl.textContent = `(${totalItems})`;
       if (headerCountEl) {
-        headerCountEl.textContent = totalItems;
-        headerCountEl.style.display = totalItems > 0 ? 'inline-block' : 'none';
+        headerCountEl.textContent = headerCount;
+        headerCountEl.style.display = headerCount > 0 ? 'inline-block' : 'none';
       }
 
       if (totalItems === 0) {
-        const emptyMsg = '<div style="text-align:center; padding:24px 12px; color:#a1a1aa; font-size:0.88rem;">No active open positions.</div>';
-        if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:#a1a1aa; font-size:0.9rem;">No active open positions.</td></tr>`;
+        const emptySuffix = activeFilter ? ` for ${escapeHTML(activeFilter)}` : '';
+        const emptyMsg = `<div style="text-align:center; padding:24px 12px; color:#a1a1aa; font-size:0.88rem;">No active open positions${emptySuffix}.</div>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:24px; color:#a1a1aa; font-size:0.9rem;">No active open positions${emptySuffix}.</td></tr>`;
         if (mobileList) mobileList.innerHTML = emptyMsg;
         return;
       }
 
       // Generate desktop table HTML
       if (tbody) {
-        tbody.innerHTML = openPositions.map(pos => {
+        tbody.innerHTML = visiblePositions.map(pos => {
           var live = _getLivePrice(pos.ticker);
           let currentPrice = live > 0 ? live : (pos.current_price || pos.entry_price);
 
@@ -621,7 +671,7 @@ window.showTradeModal = showTradeModal;
 
       // Generate mobile cards HTML
       if (mobileList) {
-        mobileList.innerHTML = openPositions.map(pos => {
+        mobileList.innerHTML = visiblePositions.map(pos => {
           var live = _getLivePrice(pos.ticker);
           let currentPrice = live > 0 ? live : (pos.current_price || pos.entry_price);
 
@@ -880,6 +930,17 @@ window.showTradeModal = showTradeModal;
     }
 
     function togglePositionsPanel() {
+      if (_isEmbeddedIframe) {
+        const ticker = window.currentTicker || (_embedParams.get('ticker') || '--');
+        try {
+          window.parent.postMessage({
+            type: 'mc_open_positions',
+            paneId: _embedPaneId,
+            ticker: ticker
+          }, window.location.origin);
+        } catch (e) {}
+        return;
+      }
       const panel = document.getElementById('openPositionsPanel');
       if (!panel) return;
       const isHidden = (panel.style.display === 'none' || !panel.style.display);
@@ -1392,7 +1453,8 @@ window.showTradeModal = showTradeModal;
 
         if (res.ok) {
           hideEditLimitsModal();
-          const ticker = window.currentTicker || '--';
+          const editedPos = openPositions.find(p => p && p.id === positionId);
+          const ticker = (editedPos && editedPos.ticker) || window.currentTicker || '--';
           const detail = `TP: ${tp || '-'} | SL: ${sl || '-'}`;
           showOrderSuccessModal(ticker, detail, 'Order Updated Successfully!');
           loadOpenPositions();
@@ -1629,6 +1691,7 @@ window.showTradeModal = showTradeModal;
     }
 
     function connectUserWebSocket() {
+      if (_isEmbeddedIframe) return;
       const token = sessionStorage.getItem('token');
       if (!token) return;
 
@@ -1691,6 +1754,7 @@ window.showTradeModal = showTradeModal;
     var _posPollInterval = null;
 
     function startPositionsPoll() {
+      if (_isEmbeddedIframe) return;
       stopPositionsPoll();
       _posPollInterval = setInterval(loadOpenPositions, 30000);
     }
@@ -1699,16 +1763,31 @@ window.showTradeModal = showTradeModal;
       if (_posPollInterval) { clearInterval(_posPollInterval); _posPollInterval = null; }
     }
 
-    document.addEventListener('visibilitychange', function() {
-      if (document.hidden) { stopPositionsPoll(); }
-      else { startPositionsPoll(); loadOpenPositions(); }
-    });
+    if (!_isEmbeddedIframe) {
+      document.addEventListener('visibilitychange', function() {
+        if (document.hidden) { stopPositionsPoll(); }
+        else { startPositionsPoll(); loadOpenPositions(); }
+      });
+    } else {
+      window.addEventListener('message', function(evt) {
+        if (evt.source !== window.parent || evt.origin !== window.location.origin) return;
+        const msg = evt.data;
+        if (!msg || typeof msg !== 'object') return;
+        if (msg.type === 'mc_positions_data' && Array.isArray(msg.positions)) {
+          openPositions = msg.positions;
+          window.openPositions = openPositions;
+          if (typeof window.renderOpenPositions === 'function') window.renderOpenPositions();
+        }
+      });
+    }
 
     // Load positions on page load & check URL action parameters
     document.addEventListener('DOMContentLoaded', () => {
-      setTimeout(loadOpenPositions, 1500);
-      setTimeout(startPositionsPoll, 5000);
-      connectUserWebSocket();
+      if (!_isEmbeddedIframe) {
+        setTimeout(loadOpenPositions, 1500);
+        setTimeout(startPositionsPoll, 5000);
+        connectUserWebSocket();
+      }
       
       // Auto-open Trade Modal if action query param is present (e.g. from overview.html Buy/Sell)
       try {

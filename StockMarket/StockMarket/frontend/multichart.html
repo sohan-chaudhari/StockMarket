@@ -1,0 +1,870 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <title>Multi-Chart - LEVERAGE</title>
+  <link rel="stylesheet" href="tokens.css?v=2">
+  <script src="page-cache.js?v=7"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      background: #0A0A0B;
+      color: #d1d4dc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Global Multi-Chart Toolbar */
+    .mc-topbar {
+      height: 44px;
+      min-height: 44px;
+      background: #131722;
+      border-bottom: 1px solid #2a2e39;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 10px;
+      z-index: 100;
+    }
+    .mc-top-left,
+    .mc-top-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .mc-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      text-decoration: none;
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.6px;
+      flex-shrink: 0;
+    }
+    .mc-brand img {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+    .mc-btn {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 5px;
+      border: 1px solid #2a2e39;
+      background: rgba(255, 255, 255, 0.04);
+      color: #d1d4dc;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.15s;
+    }
+    .mc-btn:hover {
+      border-color: #4A90E2;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+    }
+
+    /* Global Search for Active Pane */
+    .mc-search-wrap {
+      position: relative;
+      width: 230px;
+      max-width: 34vw;
+      flex-shrink: 1;
+    }
+    .mc-search-input {
+      width: 100%;
+      height: 28px;
+      padding: 0 10px 0 28px;
+      border-radius: 6px;
+      border: 1px solid #2a2e39;
+      background: #0d111a;
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+    .mc-search-input:focus {
+      border-color: #4A90E2;
+    }
+    .mc-search-icon {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #787b86;
+      pointer-events: none;
+      display: flex;
+    }
+    .mc-search-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      width: 280px;
+      max-width: calc(100vw - 24px);
+      max-height: 280px;
+      overflow-y: auto;
+      background: #1e222d;
+      border: 1px solid #2a2e39;
+      border-radius: 8px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
+      display: none;
+      z-index: 9999;
+    }
+    .mc-search-dropdown.visible {
+      display: block;
+    }
+    .mc-search-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+    .mc-search-item:hover {
+      background: #2a2e39;
+    }
+    .mc-search-sym {
+      color: #fff;
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+    .mc-search-name {
+      color: #8b92a5;
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 145px;
+    }
+
+    /* Layout Switcher & Sync Segmented Controls */
+    .mc-layout-group,
+    .mc-sync-group {
+      display: inline-flex;
+      align-items: center;
+      background: #0d111a;
+      border: 1px solid #2a2e39;
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .mc-layout-btn,
+    .mc-sync-btn {
+      height: 24px;
+      min-width: 28px;
+      padding: 0 7px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: #9598a1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 600;
+      transition: all 0.15s;
+    }
+    .mc-layout-btn:hover,
+    .mc-sync-btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .mc-layout-btn.active {
+      background: #2962FF;
+      color: #fff;
+    }
+    .mc-sync-btn.active {
+      background: rgba(74, 144, 226, 0.22);
+      color: #60a5fa;
+      box-shadow: inset 0 0 0 1px rgba(74, 144, 226, 0.45);
+    }
+
+    /* Live WS Status Pill */
+    .mc-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: rgba(38, 166, 154, 0.12);
+      border: 1px solid rgba(38, 166, 154, 0.28);
+      color: #26a69a;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .mc-live-pill.offline {
+      background: rgba(239, 83, 80, 0.12);
+      border-color: rgba(239, 83, 80, 0.28);
+      color: #ef5350;
+    }
+    .mc-live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Main Multi-Chart Grid */
+    .mc-grid {
+      position: relative;
+      flex: 1 1 0%;
+      min-height: 0;
+      width: 100%;
+      display: grid;
+      gap: 2px;
+      background: #2a2e39;
+      padding: 2px;
+      overflow: hidden;
+    }
+    .mc-grid.is-dragging iframe {
+      pointer-events: none !important;
+    }
+    .mc-splitter {
+      position: absolute;
+      z-index: 40;
+      background: transparent;
+      display: none;
+      transition: background 0.15s;
+    }
+    .mc-splitter:hover,
+    .mc-splitter.dragging {
+      background: rgba(74, 144, 226, 0.7);
+    }
+    .mc-splitter-v {
+      top: 0;
+      bottom: 0;
+      width: 6px;
+      transform: translateX(-50%);
+      cursor: col-resize;
+    }
+    .mc-splitter-h {
+      left: 0;
+      right: 0;
+      height: 6px;
+      transform: translateY(-50%);
+      cursor: row-resize;
+    }
+    @media (max-width: 768px) {
+      .mc-splitter {
+        display: none !important;
+      }
+    }
+    .mc-grid.layout-2v {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr;
+    }
+    .mc-grid.layout-2h {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+    .mc-grid.layout-3 {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+    .mc-grid.layout-3 .mc-pane[data-slot="0"] {
+      grid-row: 1 / 3;
+    }
+    .mc-grid.layout-4 {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+    }
+
+    /* Individual Chart Pane */
+    .mc-pane {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
+      background: #0A0A0B;
+      border: 1px solid transparent;
+      overflow: hidden;
+      display: flex;
+    }
+    .mc-pane.active {
+      border-color: #4A90E2;
+      box-shadow: inset 0 0 0 1px rgba(74, 144, 226, 0.35);
+    }
+    .mc-pane iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: #0A0A0B;
+    }
+
+    /* Maximized single-pane overlay without destroying sibling iframes */
+    .mc-grid.has-maximized .mc-pane {
+      display: none;
+    }
+    .mc-grid.has-maximized .mc-pane.mc-maximized {
+      display: flex;
+      grid-column: 1 / -1 !important;
+      grid-row: 1 / -1 !important;
+    }
+
+    /* Shared Positions Bottom Drawer */
+    #openPositionsPanel {
+      flex-shrink: 0;
+      max-height: 30vh;
+      min-height: 120px;
+      width: 100%;
+      overflow-y: auto;
+      background: #0d111a;
+      border-top: 1px solid #2a2e39;
+      z-index: 90;
+    }
+    .panel-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .panel-tabs-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .mc-pos-filter-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #a1a1aa;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .mc-pos-filter-btn.active {
+      background: rgba(74, 144, 226, 0.18);
+      border-color: #4A90E2;
+      color: #fff;
+    }
+    .desktop-only-table {
+      display: table;
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    .positions-mobile-list {
+      display: none;
+    }
+
+    /* Shared Slide-Over Trade Drawer */
+    #tradePanelOverlay.visible {
+      transform: translateX(0) !important;
+    }
+
+    /* Modals (matching stock.html / index.css) */
+    .modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 3000;
+    }
+    .modal.visible {
+      display: flex;
+    }
+    .modal-content {
+      background-color: #0e1118;
+      border: 1px solid #2a2e39;
+      border-radius: 14px;
+      padding: 24px;
+      max-width: 420px;
+      width: 92%;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85);
+      color: #d1d4dc;
+    }
+    .news-grid {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 0.25rem;
+    }
+
+    /* Success checkmark animation */
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+    .success-animation { text-align: center; margin-bottom: 18px; }
+    .checkmark-wrapper {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 12px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .checkmark-circle {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 3px solid #26a69a;
+      background: rgba(38, 166, 154, 0.12);
+    }
+    .checkmark-tick {
+      position: absolute;
+      width: 14px;
+      height: 26px;
+      border-right: 3px solid #26a69a;
+      border-bottom: 3px solid #26a69a;
+      transform: rotate(40deg) translate(-2px, -3px);
+    }
+    .success-text { font-size: 1.15rem; font-weight: 700; color: #fff; }
+    .success-subtext { font-size: 0.85rem; color: #a1a1aa; margin-top: 4px; }
+
+    /* Toast */
+    .mc-toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e222d;
+      border: 1px solid #4A90E2;
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      z-index: 10000;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    .mc-toast.visible {
+      opacity: 1;
+    }
+
+    /* Mobile Rules (<= 768px): Max 2 Stacked Charts */
+    @media (max-width: 768px) {
+      .mc-topbar {
+        padding: 0 6px;
+        gap: 4px;
+      }
+      .mc-top-left,
+      .mc-top-right {
+        gap: 4px;
+      }
+      .mc-brand-text,
+      .mc-desktop-only,
+      .mc-back-label,
+      .mc-sync-prefix {
+        display: none !important;
+      }
+      .mc-btn {
+        padding: 0 6px;
+      }
+      .mc-search-wrap {
+        width: 96px;
+        max-width: 26vw;
+      }
+      .mc-search-input {
+        padding: 0 6px 0 22px;
+        font-size: 11px;
+      }
+      .mc-search-icon {
+        left: 6px;
+      }
+      .mc-sync-btn {
+        min-width: 22px;
+        padding: 0 4px;
+        font-size: 10.5px;
+      }
+      .mc-layout-btn {
+        min-width: 24px;
+        padding: 0 5px;
+        font-size: 11px;
+      }
+      .mc-live-label {
+        display: none;
+      }
+      .mc-live-pill {
+        padding: 0 6px;
+        height: 24px;
+      }
+      .mc-grid {
+        grid-template-columns: 1fr !important;
+        grid-template-rows: 1fr 1fr !important;
+      }
+      .mc-grid.layout-3 .mc-pane[data-slot="0"] {
+        grid-row: auto !important;
+      }
+      .desktop-only-table { display: none !important; }
+      .positions-mobile-list {
+        display: flex !important;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .pos-mobile-card {
+        background: #141824;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 6px;
+        padding: 6px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .pos-m-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .pos-m-stock { display: flex; align-items: center; gap: 5px; }
+      .pos-m-logo { width: 18px; height: 18px; border-radius: 50%; object-fit: contain; }
+      .pos-m-ticker { font-weight: 700; color: #fff; font-size: 0.82rem; }
+      .pos-m-type { font-size: 0.62rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; }
+      .pos-m-pnl { padding: 2px 6px; border-radius: 4px; font-family: 'Roboto Mono', monospace; font-weight: 700; font-size: 0.8rem; }
+      .pos-m-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 3px 6px; background: rgba(255,255,255,0.02); border-radius: 4px; }
+      .pos-m-stat { display: flex; flex-direction: column; gap: 1px; }
+      .pos-m-stat-lbl { font-size: 0.58rem; color: #888; text-transform: uppercase; }
+      .pos-m-stat-val { font-family: 'Roboto Mono', monospace; font-size: 0.72rem; color: #e2e8f0; font-weight: 600; }
+      .pos-m-actions { display: flex; gap: 6px; }
+      .pos-m-btn-edit { flex: 1; background: rgba(74,144,226,0.12); border: 1px solid rgba(74,144,226,0.3); color: #4A90E2; height: 24px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; cursor: pointer; }
+      .pos-m-btn-close { flex: 1; background: rgba(255,82,82,0.12); border: 1px solid rgba(255,82,82,0.3); color: #FF5252; height: 24px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; cursor: pointer; }
+      #tradePanelOverlay { width: 100% !important; max-width: 340px !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="mc-topbar">
+    <div class="mc-top-left">
+      <a href="home.html" class="mc-brand" title="LEVERAGE Home">
+        <img src="Leverage_Icon_White.svg" alt="LEVERAGE" onerror="this.style.display='none'">
+        <span class="mc-brand-text">LEVERAGE</span>
+      </a>
+      <a href="home.html" id="mcBackBtn" class="mc-btn" title="Back">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+        <span class="mc-back-label">Back</span>
+      </a>
+      <div class="mc-search-wrap" id="mcSearchWrap">
+        <span class="mc-search-icon">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        </span>
+        <input type="text" id="mcSearchInput" class="mc-search-input" placeholder="Search for active chart..." autocomplete="off">
+        <div id="mcSearchDropdown" class="mc-search-dropdown"></div>
+      </div>
+    </div>
+
+    <div class="mc-top-right">
+      <div class="mc-sync-group" role="group" aria-label="Cross-pane sync">
+        <button type="button" id="mcSyncRangeBtn" class="mc-sync-btn" title="Sync Timeframe across all charts">
+          <span class="mc-sync-prefix">Sync</span><span>TF</span>
+        </button>
+        <button type="button" id="mcSyncSymbolBtn" class="mc-sync-btn" title="Sync Symbol across all charts">
+          <span class="mc-sync-prefix">Sync</span><span>Sym</span>
+        </button>
+        <button type="button" id="mcSyncCrosshairBtn" class="mc-sync-btn" title="Sync Crosshair across all charts">
+          <span>&#10011;</span>
+        </button>
+      </div>
+
+      <div class="mc-layout-group" role="group" aria-label="Chart layout">
+        <button type="button" class="mc-layout-btn" data-layout="1" title="1 Chart (Single View)">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/></svg>
+          <span>1</span>
+        </button>
+        <button type="button" class="mc-layout-btn mc-desktop-only" data-layout="2v" title="2 Charts (Side by Side)">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/></svg>
+          <span>2</span>
+        </button>
+        <button type="button" class="mc-layout-btn" data-layout="2h" title="2 Charts (Stacked Top/Bottom)">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+          <span id="mc2hLabel">2H</span>
+        </button>
+        <button type="button" class="mc-layout-btn mc-desktop-only" data-layout="3" title="3 Charts">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/><line x1="8" y1="8" x2="14" y2="8"/></svg>
+          <span>3</span>
+        </button>
+        <button type="button" class="mc-layout-btn mc-desktop-only" data-layout="4" title="4 Charts (2x2 Grid)">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
+          <span>4</span>
+        </button>
+      </div>
+
+      <div id="mcLivePill" class="mc-live-pill" title="Shared WebSocket status">
+        <span class="mc-live-dot"></span>
+        <span class="mc-live-label" id="mcLiveText">Live</span>
+      </div>
+    </div>
+  </header>
+
+  <main id="mcGrid" class="mc-grid layout-2v">
+    <div id="mcSplitV" class="mc-splitter mc-splitter-v" title="Drag to resize columns (double-click to reset)"></div>
+    <div id="mcSplitH" class="mc-splitter mc-splitter-h" title="Drag to resize rows (double-click to reset)"></div>
+  </main>
+
+  <!-- Shared Bottom Positions Drawer -->
+  <div id="openPositionsPanel" style="display:none;">
+    <div style="padding:6px 10px;">
+      <div class="panel-top-bar">
+        <div class="panel-tabs-group">
+          <button id="tabPanelOpen" onclick="switchPositionsTab('open')" style="background:#4A90E2; color:#fff; border:none; padding:3px 8px; border-radius:4px; font-weight:700; font-size:0.75rem; cursor:pointer; display:flex; align-items:center; gap:4px; height:24px;">
+            <span>Positions</span> <span id="openPositionsCount" style="background:rgba(255,255,255,0.2); padding:0 5px; border-radius:8px; font-size:0.65rem;">(0)</span>
+          </button>
+          <button id="tabPanelHistory" onclick="switchPositionsTab('history')" style="background:rgba(255,255,255,0.06); color:#a1a1aa; border:1px solid rgba(255,255,255,0.1); padding:3px 8px; border-radius:4px; font-weight:700; font-size:0.75rem; cursor:pointer; display:flex; align-items:center; gap:4px; height:24px;">
+            <span>History</span> <span id="closedPositionsCount" style="background:rgba(255,255,255,0.15); color:#a1a1aa; padding:0 5px; border-radius:8px; font-size:0.65rem;">(0)</span>
+          </button>
+          <button id="mcPosFilterThis" type="button" class="mc-pos-filter-btn active" onclick="setPositionsFilter('this')">
+            <span id="mcPosFilterThisLabel">This Chart</span>
+          </button>
+          <button id="mcPosFilterAll" type="button" class="mc-pos-filter-btn" onclick="setPositionsFilter('all')">
+            All Positions
+          </button>
+        </div>
+        <button onclick="togglePositionsPanel()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#d1d4dc; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:0.72rem; font-weight:600; height:24px; white-space:nowrap;">&#10005; Close</button>
+      </div>
+
+      <div id="openPositionsContainer" style="overflow-x:auto;">
+        <table class="desktop-only-table">
+          <thead>
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.02);">
+              <th style="text-align:left; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Stock</th>
+              <th style="text-align:left; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Type</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Qty</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Entry</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">CMP</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">P&amp;L</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">TP / SL</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="openPositionsBody"></tbody>
+        </table>
+        <div id="openPositionsMobileList" class="positions-mobile-list"></div>
+      </div>
+
+      <div id="closedPositionsContainer" style="display:none; overflow-x:auto;">
+        <table class="desktop-only-table">
+          <thead>
+            <tr style="border-bottom:1px solid rgba(255,255,255,0.08); background:rgba(255,255,255,0.02);">
+              <th style="text-align:left; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Stock</th>
+              <th style="text-align:left; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Type</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Qty</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Entry</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Exit</th>
+              <th style="text-align:center; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Exit Reason</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Realized P&amp;L</th>
+              <th style="text-align:right; padding:8px 12px; color:#a1a1aa; font-weight:600; font-size:0.75rem; text-transform:uppercase;">Date</th>
+            </tr>
+          </thead>
+          <tbody id="closedPositionsBody"></tbody>
+        </table>
+        <div id="closedPositionsMobileList" class="positions-mobile-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Slide-Over Trade Drawer -->
+  <div id="tradePanelOverlay" class="right-sidebar" style="position: fixed; right: 0; top: 0; bottom: 0; width: 320px; flex-shrink: 0; border-left: 1px solid #2a2e39; background: #0A0A0B; display: flex; flex-direction: column; z-index: 2000; box-shadow: -5px 0 15px rgba(0,0,0,0.5); transform: translateX(100%); transition: transform 0.3s ease-in-out;">
+    <div id="tradeModal" style="flex: 1; display: flex; flex-direction: column;">
+      <div class="sidebar-content" style="padding: 12px; flex: 1; overflow-y: auto;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0; font-size:1.2rem; color:#fff;">Place Order</h2>
+            <div id="paperTradeDisclosure" role="note" style="margin-top:8px; padding:7px 10px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:6px; font-size:0.74rem; font-weight:600; color:#fbbf24; line-height:1.35;">Simulated - paper trading only. No real order is placed.</div>
+            <div style="font-size:0.85rem; color:#a1a1aa; margin-top:4px;">
+              <span id="tradeModalTicker" style="color:#4A90E2; font-weight:700;"></span><span id="tradeModalExchange" style="color:#a1a1aa; font-weight:600; margin-left:6px;"></span>
+              &nbsp;&middot;&nbsp; Balance: <span id="tradeAvailableBalance" style="color:#00C853; font-weight:600;">--</span>
+            </div>
+          </div>
+          <button onclick="hideTradeModal()" style="background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.12); color:#a1a1aa; width:32px; height:32px; border-radius:50%; cursor:pointer; font-size:18px; line-height:1; display:flex; align-items:center; justify-content:center;">&times;</button>
+        </div>
+
+        <div id="amoBanner" style="display:none; margin-bottom:12px; padding:10px 14px; background:rgba(255,82,82,0.12); border:1px solid rgba(255,82,82,0.3); border-radius:8px; font-size:0.82rem; color:#ff8a80; line-height:1.4;">
+          <div style="display:flex; align-items:center; gap:6px; font-weight:700; color:#ff5252;"><span>Market is Closed</span></div>
+          <div id="marketClosedNextOpenText" style="font-size:0.78rem; color:#ffdcd8; margin-top:3px;">
+            Trading is strictly disabled outside NSE hours (09:15 - 15:30 IST). Please trade at 09:15 AM on the next trading day.
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+          <button id="btnLong" onclick="setPositionType('LONG')" style="flex:1; padding:8px; border-radius:8px; border:2px solid #00C853; background:rgba(0,200,83,0.12); color:#00C853; font-weight:700; cursor:pointer; font-size:0.9rem;">&#9650; Buy (Long)</button>
+          <button id="btnShort" onclick="setPositionType('SHORT')" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(255,255,255,0.1); background:transparent; color:#888; font-weight:700; cursor:pointer; font-size:0.9rem;">&#9660; Sell (Short)</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div>
+            <label style="font-size:0.78rem; color:#a1a1aa; text-transform:uppercase; letter-spacing:0.4px;">Entry Price (&#8377;)</label>
+            <input type="number" id="tradeEntryPrice" step="0.05" oninput="calculateTotal()" style="width:100%; padding:8px 10px; border-radius:7px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.04); color:#fff; font-size:0.95rem; outline:none; margin-top:5px;">
+          </div>
+          <div>
+            <label style="font-size:0.78rem; color:#a1a1aa; text-transform:uppercase; letter-spacing:0.4px;">Quantity</label>
+            <input type="number" id="tradeQuantity" value="1" oninput="calculateTotal()" style="width:100%; padding:8px 10px; border-radius:7px; border:1px solid rgba(255,255,255,0.1); background:rgba(255,255,255,0.04); color:#fff; font-size:0.95rem; outline:none; margin-top:5px;">
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div>
+              <label style="font-size:0.78rem; color:#a1a1aa; text-transform:uppercase; letter-spacing:0.4px;">Take Profit (opt)</label>
+              <input type="number" id="tradeTakeProfit" step="0.05" placeholder="--" style="width:100%; padding:8px 10px; border-radius:7px; border:1px solid rgba(255,255,255,0.1); background:rgba(0,200,83,0.04); color:#fff; font-size:0.9rem; outline:none; margin-top:5px;">
+            </div>
+            <div>
+              <label style="font-size:0.78rem; color:#a1a1aa; text-transform:uppercase; letter-spacing:0.4px;">Stop Loss (opt)</label>
+              <input type="number" id="tradeStopLoss" step="0.05" placeholder="--" style="width:100%; padding:8px 10px; border-radius:7px; border:1px solid rgba(255,82,82,0.15); background:rgba(255,82,82,0.04); color:#fff; font-size:0.9rem; outline:none; margin-top:5px;">
+            </div>
+          </div>
+          <div style="padding:10px 14px; background:rgba(255,255,255,0.03); border-radius:7px; font-size:0.9rem; color:#a1a1aa;">
+            Total Investment: <span id="tradeTotalInvestment" style="color:#fff; font-weight:600;">--</span>
+          </div>
+        </div>
+        <button id="tradeSubmitBtn" onclick="submitTrade()" style="width:100%; margin-top:12px; padding:10px; border-radius:9px; border:none; background:linear-gradient(135deg,#4A90E2,#7B61FF); color:#fff; font-size:1rem; font-weight:700; cursor:pointer; letter-spacing:0.3px;">Place Order</button>
+        <div id="tradeMessage" style="margin-top:10px; min-height:20px; font-size:0.85rem; text-align:center;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sign-In Prompt Modal -->
+  <div id="signInPromptModal" class="modal">
+    <div class="modal-content" style="min-width:300px; max-width:400px; text-align:center; padding:32px 28px;">
+      <h2 style="margin:0 0 8px; font-size:1.3rem; color:#fff;">Sign in to Trade</h2>
+      <p style="color:#a1a1aa; font-size:0.9rem; margin:0 0 22px; line-height:1.6;">Create a free account or sign in to start virtual trading with &#8377;10,00,000 practice balance.</p>
+      <a id="signInRedirectBtn" href="login.html" style="display:block; padding:10px; border-radius:9px; background:linear-gradient(135deg,#4A90E2,#7B61FF); color:#fff; font-size:1rem; font-weight:700; text-decoration:none; margin-bottom:10px;">Sign In / Register</a>
+      <button onclick="document.getElementById('signInPromptModal').classList.remove('visible')" style="width:100%; padding:8px; border-radius:9px; border:1px solid rgba(255,255,255,0.1); background:transparent; color:#a1a1aa; cursor:pointer; font-size:0.9rem;">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Edit TP/SL Modal -->
+  <div id="editLimitsModal" class="modal">
+    <div class="modal-content" style="max-width: 360px;">
+      <h2 style="color: #fff; margin: 0 0 18px; font-size: 18px;">Edit TP/SL</h2>
+      <input type="hidden" id="editPositionId">
+      <div style="margin-bottom: 14px;">
+        <label style="color: #26a69a; font-size: 13px; display: block; margin-bottom: 6px;">Take Profit</label>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <input type="number" id="editTakeProfit" step="0.01" style="flex:1; padding:8px 10px; background:#1e1e1e; border:1px solid #333; border-radius:6px; color:#fff; font-size:14px;">
+          <span id="editTPCount" style="color: #666; font-size: 12px;">0/3</span>
+        </div>
+      </div>
+      <div style="margin-bottom: 18px;">
+        <label style="color: #ef5350; font-size: 13px; display: block; margin-bottom: 6px;">Stop Loss</label>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <input type="number" id="editStopLoss" step="0.01" style="flex:1; padding:8px 10px; background:#1e1e1e; border:1px solid #333; border-radius:6px; color:#fff; font-size:14px;">
+          <span id="editSLCount" style="color: #666; font-size: 12px;">0/3</span>
+        </div>
+      </div>
+      <div id="editLimitsMessage" style="margin-bottom: 14px; text-align: center; min-height: 20px;"></div>
+      <div style="display: flex; gap: 10px;">
+        <button onclick="hideEditLimitsModal()" style="flex:1; padding:11px; background:#333; border:none; border-radius:8px; color:#fff; font-weight:600; cursor:pointer;">Cancel</button>
+        <button onclick="submitEditLimits()" style="flex:1; padding:11px; background:#4A90E2; border:none; border-radius:8px; color:#fff; font-weight:600; cursor:pointer;">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Close Position Confirmation Modal -->
+  <div id="closePositionModal" class="modal">
+    <div class="modal-content" style="max-width: 400px;">
+      <div style="text-align: center; margin-bottom: 16px;">
+        <h2 style="color: #fff; margin: 0 0 6px 0; font-size: 20px;">Close Position?</h2>
+        <p style="color: #888; margin: 0; font-size: 13.5px;">Are you sure you want to close this position?</p>
+      </div>
+      <div id="closePositionDetails" style="background: #1a1a24; border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11px;">
+          <div><div style="color: #666; margin-bottom: 2px;">Ticker</div><div id="closeDetailTicker" style="color: #fff; font-weight: 600;">-</div></div>
+          <div><div style="color: #666; margin-bottom: 2px;">Quantity</div><div id="closeDetailQty" style="color: #fff; font-weight: 600;">-</div></div>
+          <div><div style="color: #666; margin-bottom: 2px;">Entry Price</div><div id="closeDetailEntry" style="color: #fff; font-weight: 600;">-</div></div>
+          <div><div style="color: #666; margin-bottom: 2px;">Exit Price</div><div id="closeDetailExit" style="color: #fff; font-weight: 600;">-</div></div>
+          <div><div style="color: #666; margin-bottom: 2px;">Take Profit</div><div id="closeDetailTP" style="color: #26a69a; font-weight: 600;">-</div></div>
+          <div><div style="color: #666; margin-bottom: 2px;">Stop Loss</div><div id="closeDetailSL" style="color: #ef5350; font-weight: 600;">-</div></div>
+        </div>
+        <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #2a2a34;">
+          <div style="color: #666; margin-bottom: 2px; font-size: 11px;">Live P&amp;L</div>
+          <div id="closeDetailPnL" style="font-size: 16px; font-weight: 700;">-</div>
+        </div>
+      </div>
+      <input type="hidden" id="closePositionId">
+      <div id="closePositionMessage" style="margin-bottom: 14px; text-align: center; min-height: 20px;"></div>
+      <div style="display: flex; gap: 10px;">
+        <button onclick="hideClosePositionModal()" style="flex:1; padding:11px; background:#333; border:none; border-radius:8px; color:#fff; font-weight:600; cursor:pointer;">Cancel</button>
+        <button id="btnConfirmClose" onclick="confirmClosePosition()" style="flex:1; padding:11px; background:#ef5350; border:none; border-radius:8px; color:#fff; font-weight:600; cursor:pointer;">Yes, Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Position Closed Success Modal -->
+  <div id="positionClosedSuccessModal" class="modal">
+    <div class="modal-content" style="max-width: 380px; padding: 32px 20px;">
+      <div class="success-animation">
+        <div class="checkmark-wrapper"><div class="checkmark-circle"></div><div class="checkmark-tick"></div></div>
+        <div class="success-text">Position Closed!</div>
+        <div class="success-subtext">Your position has been closed successfully</div>
+      </div>
+      <div style="background: #1a1a2e; padding: 16px; border-radius: 12px; margin-bottom: 18px; text-align: center;">
+        <div style="color: #888; font-size: 13px; margin-bottom: 6px;">Realized P&amp;L</div>
+        <div id="closedPnlAmount" style="font-size: 28px; font-weight: 700; color: #26a69a;">+&#8377;0.00</div>
+      </div>
+      <button onclick="hidePositionClosedSuccessModal()" style="width: 100%; padding: 12px; background: #4A90E2; border: none; border-radius: 8px; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;">Done</button>
+    </div>
+  </div>
+
+  <!-- Order Success Modal -->
+  <div id="orderSuccessModal" class="modal">
+    <div class="modal-content" style="max-width: 380px; padding: 32px 20px;">
+      <div class="success-animation">
+        <div class="checkmark-wrapper"><div class="checkmark-circle"></div><div class="checkmark-tick"></div></div>
+        <div class="success-text" id="successTitle">Order Placed Successfully!</div>
+        <div class="success-subtext" id="successDetails">-</div>
+      </div>
+      <div id="successTicker" style="text-align:center; color:#4A90E2; font-weight:600; font-size:14px; margin-bottom:14px;"></div>
+      <button onclick="hideOrderSuccessModal()" style="width: 100%; padding: 12px; background: #4A90E2; border: none; border-radius: 8px; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;">Done</button>
+    </div>
+  </div>
+
+  <!-- Shared News Sentiment Modal -->
+  <div id="newsModal" class="modal">
+    <div class="modal-content" style="max-width: 800px; max-height: 82vh; overflow-y: auto;">
+      <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid #2a2e39; padding-bottom: 0.75rem;">
+        <h2 id="newsModalTitle" style="color: white; margin: 0; font-size: 1.2rem;">Stock News Sentiment</h2>
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <button id="downloadPdfBtn" style="display: none; background: #4A90E2; border: none; color: #fff; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600;">Download PDF</button>
+          <button onclick="toggleNewsModal()" style="background: none; border: none; color: #999; font-size: 24px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+      </div>
+      <div id="ticker-news-container" class="news-grid"></div>
+    </div>
+  </div>
+
+  <div id="mcToast" class="mc-toast"></div>
+
+  <script src="stocks.js?v=30"></script>
+  <script src="news.js?v=9"></script>
+  <script src="ws.js"></script>
+  <script src="stock-logic.js?v=12"></script>
+  <script src="stock-ui.js?v=13"></script>
+  <script src="multichart.js?v=5"></script>
+</body>
+</html>
