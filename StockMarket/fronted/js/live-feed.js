@@ -109,9 +109,42 @@
   function startPoll() { if (!pollTimer) { pollOnce(); pollTimer = setInterval(pollOnce, 10000); } }
   function stopPoll() { clearInterval(pollTimer); pollTimer = null; }
 
+  /* ---------- private socket: order fills (TP / SL executed by the server) ---------- */
+  var uws = null, uRetry = 0, uTimer = null, uStopped = false;
+  function money(n) { return (n >= 0 ? '+\u20b9' : '-\u20b9') + Math.abs(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function userConnect() {
+    if (uws || uStopped || !D.getUser || !D.getUser().loggedIn) return;
+    try { uws = new WebSocket((global.location.protocol === 'https:' ? 'wss://' : 'ws://') + global.location.host + (CFG.userWsPath || '/ws/user')); }
+    catch (e) { uws = null; return; }
+    var sock = uws;
+    sock.onopen = function () { try { sock.send(JSON.stringify({ token: '' })); } catch (e) {} };   // the HttpOnly session cookie authenticates the handshake
+    sock.onmessage = function (e) {
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.type === 'authenticated') { uRetry = 0; }
+      else if (m.type === 'ping') { try { sock.send(JSON.stringify({ type: 'pong' })); } catch (x) {} }
+      else if (m.type === 'order_filled' && m.data) {
+        var d = m.data, tp = d.order_type === 'TP';
+        if (global.LEVERAGE_UI) global.LEVERAGE_UI.toast(tp ? 'Take-profit hit' : 'Stop-loss hit',
+          d.ticker + ' closed at \u20b9' + Number(d.execution_price).toFixed(2) + ' \u00b7 P&L ' + money(d.pnl), Number(d.pnl) >= 0 ? 'success' : 'info');
+        D.trading.onFill(d).then(function () { if (global.LEVERAGE_UI && global.LEVERAGE_UI.refreshPnlBar) global.LEVERAGE_UI.refreshPnlBar(); });
+      }
+    };
+    sock.onclose = function () {
+      if (uws === sock) uws = null;
+      clearTimeout(uTimer);
+      if (!uStopped && D.getUser().loggedIn) uTimer = setTimeout(userConnect, Math.min(30000, 1000 * Math.pow(2, uRetry++)) + Math.random() * 500);
+    };
+    sock.onerror = function () {};
+  }
+  function userStop() { uStopped = true; clearTimeout(uTimer); try { if (uws) uws.close(1000); } catch (e) {} uws = null; }
+  global.addEventListener('leverage:auth', function () {
+    if (D.getUser().loggedIn) { uStopped = false; uRetry = 0; userConnect(); } else userStop();
+  });
+
   /* ---------- lifecycle ---------- */
   function start() {
     if (!D.backend.online) return;                 // offline: pages keep what they have
+    uStopped = false; userConnect();
     defaultTopics().forEach(function (s) { topics[s] = true; });
     closing = false;
     connect();
@@ -119,6 +152,7 @@
     setTimeout(function () { if (!open) startPoll(); }, 4000);
   }
   function stop() {
+    userStop();
     closing = true;
     clearTimeout(retryTimer); clearInterval(pingTimer); stopPoll();
     try { if (ws) ws.close(1000); } catch (e) {}

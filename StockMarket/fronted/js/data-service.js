@@ -780,6 +780,192 @@
     };
   }
 
+
+  /* ==========================================================
+     PHASE 8 — watchlist, positions, paper orders
+       D.getWatchlist() / D.toggleWatchlist(sym)       guests: kept in this browser; signed in: /api/watchlist
+       D.getPositions() / getHistory() / getSummary()  cached from /api/portfolio/*  (refreshed on login, every 30 s while the market is open,
+                                                       and instantly when the server pushes an order fill over /ws/user)
+       D.orders.place(o) / close(id) / setLevels(id, sl, tp)   -> Promise<{ok, ...}>   (same shape in mock mode)
+     The server is the authority: it uses its own market price for entry and exit, deducts the full order value, and only
+     trades while NSE is open. The browser never sets a price.
+     ========================================================== */
+  var upSym = function (s) { return String(s || '').toUpperCase(); };
+  function toastMsg(title, text, tone) { try { if (global.LEVERAGE_UI) global.LEVERAGE_UI.toast(title, text, tone || 'info'); } catch (e) {} }
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function fmtWhen(iso) {                                            // server times are IST wall clock
+    var m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(iso || ''));
+    if (!m) return '';
+    var today = new Date(Date.now() + 19800000).toISOString().slice(0, 10);
+    var day = m[1] + '-' + m[2] + '-' + m[3];
+    var yest = new Date(Date.now() + 19800000 - 86400000).toISOString().slice(0, 10);
+    var when = day === today ? 'Today' : day === yest ? 'Yesterday' : (+m[3]) + ' ' + MONTHS[+m[2] - 1];
+    return when + ' ' + m[4] + ':' + m[5] + ' IST';
+  }
+  function uuid() {
+    try { if (global.crypto && global.crypto.randomUUID) return global.crypto.randomUUID(); } catch (e) {}
+    return 'o-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  }
+
+  /* ---- mock mode: same Promise API over the demo engine ---- */
+  D.orders = {
+    place: function (o) { return Promise.resolve(D.placeOrder(o)); },
+    close: function (id) { var r = D.closePosition(id); return Promise.resolve(r ? { ok: true, pnl: r.pnl } : { ok: false, error: 'Position not found.' }); },
+    setLevels: function (id, sl, tp) { return Promise.resolve(D.updatePositionLevels(id, sl, tp)); }
+  };
+  D.getSummary = function () { return null; };
+  D.trading = { hydrate: function () { return Promise.resolve(); }, refresh: function () { return Promise.resolve(); } };
+
+  if (D.mode === 'live') {
+    var WL_DEFAULT = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK'];
+    var wl = [], posList = [], histList = [], summary = null;
+
+    /* ---- watchlist ---- */
+    function guestWl() {
+      try { var v = JSON.parse(global.localStorage.getItem('lv_guest_wl') || 'null'); if (Array.isArray(v)) return v; } catch (e) {}
+      return WL_DEFAULT.slice();
+    }
+    function saveGuestWl() { try { global.localStorage.setItem('lv_guest_wl', JSON.stringify(wl)); } catch (e) {} }
+    function warmSymbols(list) {
+      list = (list || []).map(upSym).filter(Boolean);
+      if (!list.length) return Promise.resolve();
+      if (D.watch) D.watch(list);
+      return D.quotes(list);
+    }
+    D.getWatchlist = function () { return wl; };
+    D.toggleWatchlist = function (symbol) {
+      var s = upSym(symbol), idx = wl.indexOf(s), adding = idx < 0;
+      if (adding) wl.unshift(s); else wl.splice(idx, 1);
+      if (D.getUser().loggedIn) {
+        var req = adding ? API.post('/api/watchlist/add?ticker=' + encodeURIComponent(s)) : API.del('/api/watchlist/remove', { ticker: s });
+        req.catch(function (e) {
+          if (adding && e.status === 400) return;                    // already in the list on the server: nothing to undo
+          if (!adding && e.status === 404) return;
+          var i = wl.indexOf(s);                                     // anything else: put the list back as it was
+          if (adding && i >= 0) wl.splice(i, 1); else if (!adding && i < 0) wl.unshift(s);
+          toastMsg('Watchlist not updated', D.auth.errorText(e), 'error');
+        });
+      } else saveGuestWl();
+      if (adding) warmSymbols([s]);
+      return adding;
+    };
+    function hydrateWatchlist() {
+      if (!D.getUser().loggedIn) { wl.length = 0; guestWl().forEach(function (s) { wl.push(s); }); return warmSymbols(wl); }
+      return API.get('/api/watchlist', null, { retries: 1 }).then(function (r) {
+        wl.length = 0;
+        ((r && r.watchlist) || []).forEach(function (i) { wl.push(upSym(i.ticker)); });
+        return warmSymbols(wl);
+      }).catch(function (e) { log('watchlist failed', e); });
+    }
+
+    /* ---- positions ---- */
+    function mapPos(p) {
+      return { id: String(p.id), symbol: upSym(p.ticker), name: p.stock_name || p.ticker, side: p.position_type, qty: p.quantity, entry: p.entry_price,
+               sl: p.stop_loss, tp: p.take_profit, time: fmtWhen(p.created_at), invested: p.total_investment, tpEdits: p.tp_edit_count || 0, slEdits: p.sl_edit_count || 0 };
+    }
+    function mapHist(h) {
+      return { id: 'h' + h.id, symbol: upSym(h.ticker), side: h.position_type, qty: h.quantity, entry: h.entry_price, exit: h.closing_price,
+               pnl: Number(h.realized_pnl) || 0, closedAt: fmtWhen(h.closed_at), reason: h.exit_reason || h.close_type || '' };
+    }
+    D.getPositions = function () { return posList; };
+    D.getHistory = function () { return histList; };
+    D.getSummary = function () { return summary; };
+    D.getPositionPnl = function (pos) {
+      var inst = D.findInstrument(pos.symbol);
+      var cmp = inst && inst.price > 0 ? inst.price : pos.entry;
+      var diff = pos.side === 'SHORT' ? (pos.entry - cmp) : (cmp - pos.entry);
+      return { cmp: cmp, pnl: diff * pos.qty, pct: pos.entry > 0 ? (diff / pos.entry) * 100 : 0 };
+    };
+    D.getTotalUnrealizedPnl = function () { return posList.reduce(function (sum, p) { return sum + D.getPositionPnl(p).pnl; }, 0); };
+    D.getAutoExecute = function () { return true; };                 // TP / SL orders are executed by the server
+    D.setAutoExecute = function () {};
+
+    function fireChange() { try { global.dispatchEvent(new CustomEvent('leverage:auth', { detail: D.getUser() })); } catch (e) {} }
+    function setBalance(b) {
+      var u = D.getUser();
+      if (u.loggedIn && isFinite(Number(b))) { u.balance = Number(b); fireChange(); }
+    }
+
+    var refreshing = null;
+    D.trading.refresh = function (full) {
+      if (!D.getUser().loggedIn) { posList.length = 0; histList.length = 0; summary = null; return Promise.resolve(); }
+      if (refreshing) return refreshing;
+      var jobs = [API.get('/api/portfolio/open-positions', null, { retries: 1 }).then(function (r) {
+        posList.length = 0; (r || []).forEach(function (p) { posList.push(mapPos(p)); });
+        return warmSymbols(posList.map(function (p) { return p.symbol; }));
+      })];
+      if (full) {
+        jobs.push(API.get('/api/portfolio/closed-positions', { page: 1, limit: 50 }, { retries: 1 }).then(function (r) {
+          histList.length = 0; (r || []).forEach(function (h) { histList.push(mapHist(h)); });
+        }));
+        jobs.push(API.get('/api/portfolio/summary', null, { retries: 1 }).then(function (s) { summary = s; if (s) setBalance(s.balance); }));
+      }
+      refreshing = Promise.all(jobs.map(function (j) { return j.catch(function (e) { log('portfolio refresh failed', e); }); })).then(function () { refreshing = null; });
+      return refreshing;
+    };
+    D.trading.hydrate = function () {
+      var page = (global.location.pathname.split('/').pop() || '').toLowerCase();
+      return Promise.all([hydrateWatchlist(), D.trading.refresh(page === 'portfolio.html')]);
+    };
+    D.trading.onFill = function (d) {                                 // the server closed a position (TP / SL hit): sync balance + lists
+      if (d && d.new_balance != null) setBalance(d.new_balance);
+      return D.trading.refresh(true);
+    };
+    D.trading.poll = function () {                                    // one poll for everything a signed-in page shows
+      var page = (global.location.pathname.split('/').pop() || '').toLowerCase();
+      D.poll('portfolio', function () { return D.trading.refresh(page === 'portfolio.html'); }, { open: 60000, closed: 0 });   // fills also arrive instantly over /ws/user
+    };
+    global.addEventListener('leverage:auth', function () {            // login / logout without a page reload
+      var li = D.getUser().loggedIn;
+      if (li !== lastLoggedIn) { lastLoggedIn = li; D.trading.hydrate(); }
+    });
+    var lastLoggedIn = null;
+    hydrators.push(function () { lastLoggedIn = D.getUser().loggedIn; D.trading.poll(); return D.trading.hydrate(); });
+
+    /* ---- orders ---- */
+    function needLogin() { return { ok: false, needsLogin: true, error: 'Please sign in to trade.' }; }
+    D.orders = {
+      place: function (o) {
+        if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
+        var sym = upSym(o.symbol), inst = D.findInstrument(sym), qty = Math.max(1, parseInt(o.qty || 1, 10));
+        var body = { ticker: sym, position_type: o.side === 'SELL' ? 'SHORT' : 'LONG', quantity: qty,
+                     entry_price: inst && inst.price > 0 ? inst.price : 1,          // the server ignores this and uses its own market price
+                     take_profit: Number(o.tp) > 0 ? Number(o.tp) : null, stop_loss: Number(o.sl) > 0 ? Number(o.sl) : null,
+                     client_order_id: o.clientOrderId || uuid() };
+        return API.post('/api/trade/place-order', body, { retries: 0, timeout: 20000 }).then(function (r) {
+          setBalance(r && r.balance);
+          return D.trading.refresh(true).then(function () {
+            var p = posList.find(function (x) { return x.id === String(r.position_id); });
+            return { ok: true, price: p ? p.entry : (inst && inst.price) || 0, symbol: sym, qty: qty, duplicate: !!(r && r.is_duplicate), message: r && r.message };
+          });
+        }, function (e) { return { ok: false, error: D.auth.errorText(e), status: e.status }; });
+      },
+      close: function (id) {
+        if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
+        var p = posList.find(function (x) { return x.id === String(id); });
+        if (!p) return Promise.resolve({ ok: false, error: 'Position not found.' });
+        var inst = D.findInstrument(p.symbol);
+        return API.post('/api/trade/close-position', { position_id: Number(p.id), closing_price: inst && inst.price > 0 ? inst.price : p.entry }, { retries: 0, timeout: 20000 }).then(function (r) {
+          setBalance(r && (r.balance != null ? r.balance : r.virtual_balance));
+          return D.trading.refresh(true).then(function () { return { ok: true, pnl: Number(r && r.realized_pnl) || 0 }; });
+        }, function (e) { return { ok: false, error: D.auth.errorText(e), status: e.status }; });
+      },
+      setLevels: function (id, sl, tp) {
+        if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
+        var p = posList.find(function (x) { return x.id === String(id); });
+        if (!p) return Promise.resolve({ ok: false, error: 'Position not found.' });
+        sl = Number(sl); tp = Number(tp);
+        if (!(sl > 0) || !(tp > 0)) return Promise.resolve({ ok: false, error: 'Enter a stop-loss and a target above 0.' });
+        return API.post('/api/trade/set-limits', { position_id: Number(p.id), take_profit: tp, stop_loss: sl }, { retries: 0 }).then(function () {
+          return D.trading.refresh().then(function () {
+            var np = posList.find(function (x) { return x.id === String(id); }) || p;
+            return { ok: true, position: np };
+          });
+        }, function (e) { return { ok: false, error: D.auth.errorText(e), status: e.status }; });
+      }
+    };
+  }
+
   /* ---------- search / tape / lookup (live overrides) ---------- */
   function liveOverrides() {
     var mockSearch = D.searchAll;

@@ -974,8 +974,9 @@
       pos.symbol + ' · ' + (pos.side === 'LONG' ? 'Long' : 'Short') + ' · <span class="num">' + pos.qty + '</span> qty · CMP <span class="num">₹' + fmtNum(cmp) + '</span>';
     document.getElementById('pnlEditSL').value = pos.sl != null ? pos.sl : '';
     document.getElementById('pnlEditTP').value = pos.tp != null ? pos.tp : '';
-    document.getElementById('pnlEditHintSL').textContent = pos.side === 'LONG' ? 'Below CMP' : 'Above CMP';
-    document.getElementById('pnlEditHintTP').textContent = pos.side === 'LONG' ? 'Above CMP' : 'Below CMP';
+    var liveMode = D.mode === 'live';                                 // the server checks levels against the ENTRY price and allows 3 edits each
+    document.getElementById('pnlEditHintSL').textContent = (pos.side === 'LONG' ? 'Below ' : 'Above ') + (liveMode ? 'entry' : 'CMP') + (liveMode ? ' \u00b7 ' + (3 - (pos.slEdits || 0)) + ' edit(s) left' : '');
+    document.getElementById('pnlEditHintTP').textContent = (pos.side === 'LONG' ? 'Above ' : 'Below ') + (liveMode ? 'entry' : 'CMP') + (liveMode ? ' \u00b7 ' + (3 - (pos.tpEdits || 0)) + ' edit(s) left' : '');
     var err = document.getElementById('pnlEditError');
     err.hidden = true;
     err.textContent = '';
@@ -990,16 +991,21 @@
     if (e) e.preventDefault();
     if (!pnlEditId) return;
     var D = global.LEVERAGE_DATA;
-    var res = D.updatePositionLevels(pnlEditId, document.getElementById('pnlEditSL').value, document.getElementById('pnlEditTP').value);
     var err = document.getElementById('pnlEditError');
-    if (!res.ok) {
-      err.textContent = res.error;
-      err.hidden = false;
-      return;
-    }
-    closeEditLevels();
-    renderPnlBar();
-    toast('SL/TP updated', res.position.symbol + ': SL ₹' + fmtNum(res.position.sl) + ' · TP ₹' + fmtNum(res.position.tp), 'success');
+    var saveBtn = e && e.submitter ? e.submitter : null;
+    if (saveBtn) saveBtn.disabled = true;
+    D.orders.setLevels(pnlEditId, document.getElementById('pnlEditSL').value, document.getElementById('pnlEditTP').value).then(function (res) {
+      if (saveBtn) saveBtn.disabled = false;
+      if (!res.ok) {
+        if (res.needsLogin) { closeEditLevels(); openDialog('authDialogBackdrop'); return; }
+        err.textContent = res.error;
+        err.hidden = false;
+        return;
+      }
+      closeEditLevels();
+      renderPnlBar();
+      toast('SL/TP updated', res.position.symbol + ': SL ₹' + fmtNum(res.position.sl) + ' · TP ₹' + fmtNum(res.position.tp), 'success');
+    });
   }
 
   function setPnlDropup(open) {
@@ -1109,6 +1115,7 @@
 
     var auto = document.getElementById('globalAutoExecute');
     auto.checked = D.getAutoExecute();
+    if (D.mode === 'live') { auto.disabled = true; auto.title = 'Take-profit and stop-loss orders are executed automatically on the server.'; }
     auto.addEventListener('change', function () {
       D.setAutoExecute(auto.checked);
       toast('Auto-Execute ' + (auto.checked ? 'enabled' : 'paused'), 'SL/TP monitoring updated.', 'info');
@@ -1152,11 +1159,17 @@
     });
     document.getElementById('globalPnlCloseConfirm').addEventListener('click', function () {
       if (!pnlPendingCloseId) return;
-      var res = D.closePosition(pnlPendingCloseId);
-      pnlPendingCloseId = null;
-      closeDialog('globalPnlCloseBackdrop');
-      updateAuthHeaderUI();
-      if (res) toast('Position closed', 'Realized P&L: ' + (res.pnl >= 0 ? '+₹' : '-₹') + fmtNum(Math.abs(res.pnl)), res.pnl >= 0 ? 'success' : 'info');
+      var btn = document.getElementById('globalPnlCloseConfirm');
+      var id = pnlPendingCloseId;
+      btn.disabled = true;
+      D.orders.close(id).then(function (res) {
+        btn.disabled = false;
+        pnlPendingCloseId = null;
+        closeDialog('globalPnlCloseBackdrop');
+        updateAuthHeaderUI();
+        if (!res.ok) { toast('Could not close the position', res.error, 'error'); return; }
+        toast('Position closed', 'Realized P&L: ' + (res.pnl >= 0 ? '+₹' : '-₹') + fmtNum(Math.abs(res.pnl)), res.pnl >= 0 ? 'success' : 'info');
+      });
     });
 
     renderPnlBar();

@@ -189,7 +189,7 @@
       '</div>' +
       '<div class="ui-segment" role="group" aria-label="Order type">' +
         '<button type="button" class="ui-segment-btn' + (T.type === 'MARKET' ? ' is-on' : '') + '" data-pt-type="MARKET">Market</button>' +
-        '<button type="button" class="ui-segment-btn' + (T.type === 'LIMIT' ? ' is-on' : '') + '" data-pt-type="LIMIT">Limit</button>' +
+        (d.mode === 'live' ? '' : '<button type="button" class="ui-segment-btn' + (T.type === 'LIMIT' ? ' is-on' : '') + '" data-pt-type="LIMIT">Limit</button>') +
       '</div>' +
       '<div class="pt-grid">' +
         '<div class="ui-field"><label class="ui-label" for="ptQty">Quantity</label><input class="ui-input ui-mono" type="number" id="ptQty" min="1" step="1" value="' + esc(T.qty) + '" /></div>' +
@@ -214,7 +214,7 @@
     function summary() {
       var qty = Math.max(0, Math.floor(num('ptQty')) || 0), px = entryPrice();
       var sl = num('ptSl'), tp = num('ptTp');
-      var value = qty * px, margin = value * 0.2;
+      var value = qty * px, margin = d.mode === 'live' ? value : value * 0.2;
       var risk = isFinite(sl) ? Math.abs(px - sl) * qty : NaN;
       var reward = isFinite(tp) ? Math.abs(tp - px) * qty : NaN;
       var rr = risk > 0 && reward >= 0 ? (reward / risk).toFixed(2) : '--';
@@ -223,7 +223,7 @@
       function row(k, v, cls) { return '<div><dt>' + k + '</dt><dd class="ui-mono ' + (cls || '') + '">' + v + '</dd></div>'; }
       document.getElementById('ptSummary').innerHTML =
         row('Order value', money(value)) +
-        row('Margin required (5x)', money(margin)) +
+        row(d.mode === 'live' ? 'Cost (full order value)' : 'Margin required (5x)', money(margin)) +
         row('Available balance', money(d.getBalance())) +
         row('Max risk', isFinite(risk) ? money(risk) : '--', 'ui-text-red') +
         row('Max reward', isFinite(reward) ? money(reward) : '--', 'ui-text-green') +
@@ -261,11 +261,21 @@
       else if (isFinite(sl) && (buy ? sl >= px : sl <= px)) msg = buy ? 'Stop loss must be below the entry price for a buy.' : 'Stop loss must be above the entry price for a sell.';
       else if (isFinite(tp) && (buy ? tp <= px : tp >= px)) msg = buy ? 'Target must be above the entry price for a buy.' : 'Target must be below the entry price for a sell.';
       if (msg) { err.textContent = msg; err.hidden = false; return; }
-      var res = d.placeOrder({ symbol: inst.symbol, side: T.side, qty: qty, sl: isFinite(sl) ? sl : '', tp: isFinite(tp) ? tp : '', limit: T.type === 'LIMIT' ? T.limit : '' });
-      if (!res.ok) { err.textContent = res.error; err.hidden = false; return; }
-      ui.updateAuthHeaderUI();
-      ui.toast('Order placed', (buy ? 'Bought ' : 'Sold ') + res.qty + ' ' + res.symbol + ' @ ' + money(res.price) + ' (paper)', 'success');
-      renderTrade(ctx);
+      var submit = document.getElementById('ptSubmit');
+      if (submit.disabled) return;                                       // one click = one order
+      if (d.mode === 'live' && !d.getUser().loggedIn) { ui.openDialog('authDialogBackdrop'); return; }
+      if (d.mode === 'live' && !d.getMarketStatus().open) { err.textContent = 'The market is closed. Paper trades can be placed between 09:15 and 15:30 IST on trading days.'; err.hidden = false; return; }
+      submit.disabled = true;
+      d.orders.place({ symbol: inst.symbol, side: T.side, qty: qty, sl: isFinite(sl) ? sl : '', tp: isFinite(tp) ? tp : '', limit: T.type === 'LIMIT' ? T.limit : '' }).then(function (res) {
+        submit.disabled = false;
+        if (!res.ok) {
+          if (res.needsLogin) { ui.openDialog('authDialogBackdrop'); return; }
+          err.textContent = res.error; err.hidden = false; return;
+        }
+        ui.updateAuthHeaderUI();
+        ui.toast(res.duplicate ? 'Order already processed' : 'Order placed', (buy ? 'Bought ' : 'Sold ') + res.qty + ' ' + res.symbol + ' @ ' + money(res.price) + ' (paper)', 'success');
+        renderTrade(ctx);
+      });
     });
   }
 

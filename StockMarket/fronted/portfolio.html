@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210n" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261210n" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210n" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210n" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210p" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261210p" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210p" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210p" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -83,17 +83,21 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261210n"></script>
-  <script src="js/config.js?v=20261210n"></script>
-  <script src="js/api.js?v=20261210n"></script>
-  <script src="js/mock-data.js?v=20261210n"></script>
-  <script src="js/data-service.js?v=20261210n"></script>
-  <script src="js/live-feed.js?v=20261210n"></script>
-  <script src="js/ui-components.js?v=20261210n"></script>
+  <script src="js/icons.js?v=20261210p"></script>
+  <script src="js/config.js?v=20261210p"></script>
+  <script src="js/api.js?v=20261210p"></script>
+  <script src="js/mock-data.js?v=20261210p"></script>
+  <script src="js/data-service.js?v=20261210p"></script>
+  <script src="js/live-feed.js?v=20261210p"></script>
+  <script src="js/ui-components.js?v=20261210p"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
       var ordSide = 'BUY', pendingCloseId = null;
+      if (D.mode === 'live' && !D.getUser().loggedIn) {                  // protected page: sign in first, then come back here
+        window.location.replace('login.html?redirect=portfolio.html');
+        return;
+      }
 
       UI.initShell({
         activeNav: 'portfolio',
@@ -111,9 +115,10 @@
       function render() {
         var pos = D.getPositions(), hist = D.getHistory();
         var unrl = D.getTotalUnrealizedPnl();
-        var real = hist.reduce(function (a, h) { return a + h.pnl; }, 0);
+        var sm = D.getSummary();                                          // live: server totals (the closed list below shows the latest 50)
+        var real = sm ? sm.realized_pnl : hist.reduce(function (a, h) { return a + h.pnl; }, 0);
         var wins = hist.filter(function (h) { return h.pnl >= 0; }).length;
-        var wr = hist.length ? ((wins / hist.length) * 100).toFixed(0) : '0';
+        var wr = sm ? Number(sm.win_rate).toFixed(0) : (hist.length ? ((wins / hist.length) * 100).toFixed(0) : '0');
 
         document.getElementById('pfBalance').textContent = '₹' + UI.fmtNum(D.getBalance());
         var uEl = document.getElementById('pfUnrealized');
@@ -123,7 +128,7 @@
         rEl.textContent = (real >= 0 ? '+₹' : '-₹') + UI.fmtNum(Math.abs(real));
         rEl.className = 'ui-mono ' + (real >= 0 ? 'ui-text-green' : 'ui-text-red');
         document.getElementById('pfWinRate').textContent = wr + '%';
-        document.getElementById('pfCountBadge').textContent = pos.length + ' Open • ' + hist.length + ' Closed';
+        document.getElementById('pfCountBadge').textContent = pos.length + ' Open • ' + (sm ? sm.closed_positions : hist.length) + ' Closed';
 
         document.getElementById('pfOpenWrap').innerHTML = pos.length
           ? '<div class="ui-table-wrap" style="border:none;"><table class="ui-table"><thead><tr><th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Entry</th><th class="is-num">CMP</th><th class="is-num">SL / TP</th><th class="is-num">P&amp;L</th><th style="text-align:right;">Action</th></tr></thead><tbody>' +
@@ -157,20 +162,30 @@
       document.getElementById('pfBuy').addEventListener('click', function () { ordSide = 'BUY'; document.getElementById('pfBuy').className = 'ui-toggle-btn is-active-buy'; document.getElementById('pfSell').className = 'ui-toggle-btn'; });
       document.getElementById('pfSell').addEventListener('click', function () { ordSide = 'SELL'; document.getElementById('pfSell').className = 'ui-toggle-btn is-active-sell'; document.getElementById('pfBuy').className = 'ui-toggle-btn'; });
       document.getElementById('pfExecBtn').addEventListener('click', function () {
-        var res = D.placeOrder({ symbol: sel.value, side: ordSide, qty: document.getElementById('pfQty').value });
-        if (!res.ok) return UI.toast('Rejected', res.error, 'error');
-        if (sheetCtrl) sheetCtrl.close();
-        UI.updateAuthHeaderUI(); render();
-        UI.toast('Order Executed', ordSide + ' ' + res.qty + ' ' + res.symbol, 'success');
+        var btn = document.getElementById('pfExecBtn');
+        if (btn.disabled) return;
+        btn.disabled = true;
+        D.orders.place({ symbol: sel.value, side: ordSide, qty: document.getElementById('pfQty').value }).then(function (res) {
+          btn.disabled = false;
+          if (!res.ok) return UI.toast('Rejected', res.error, 'error');
+          if (sheetCtrl) sheetCtrl.close();
+          UI.updateAuthHeaderUI(); render();
+          UI.toast('Order Executed', ordSide + ' ' + res.qty + ' ' + res.symbol, 'success');
+        });
       });
       document.getElementById('pfCancelClose').addEventListener('click', function () { UI.closeDialog('pfCloseDialog'); });
       document.getElementById('pfConfirmClose').addEventListener('click', function () {
         if (pendingCloseId) {
-          D.closePosition(pendingCloseId);
-          pendingCloseId = null;
-          UI.closeDialog('pfCloseDialog');
-          UI.updateAuthHeaderUI(); render();
-          UI.toast('Position Closed', 'Realized P&L updated.', 'success');
+          var id = pendingCloseId, cbtn = document.getElementById('pfConfirmClose');
+          cbtn.disabled = true;
+          D.orders.close(id).then(function (res) {
+            cbtn.disabled = false;
+            pendingCloseId = null;
+            UI.closeDialog('pfCloseDialog');
+            UI.updateAuthHeaderUI(); render();
+            if (!res.ok) return UI.toast('Could not close the position', res.error, 'error');
+            UI.toast('Position Closed', 'Realized P&L: ' + (res.pnl >= 0 ? '+₹' : '-₹') + UI.fmtNum(Math.abs(res.pnl)), res.pnl >= 0 ? 'success' : 'info');
+          });
         }
       });
 

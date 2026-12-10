@@ -20,7 +20,10 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
 - Phase 7 DONE (full flow verified live on 2026-12-10 with a real e-mailed code and reset link: register -> verify -> auto sign-in -> reload keeps session -> logout invalidates -> login (wrong password rejected) -> forgot -> reset -> old password rejected, reset link single-use): LEVERAGE_DATA.auth (login / register / verify / resend / forgot / reset / logout / refresh),
   login.html + register.html + the header sign-in dialog on real /api/auth/*, new verify-email.html + reset-password.html (the pages the backend's e-mails link to), header shows the real user + balance,
   session marker so guests make no /api/auth/me call, 401 -> guest. Password rule = server rule (12+ chars, upper, lower, digit, symbol). Social sign-in is not available (toast).
-  Still simulated: option panels, watchlist, positions, P&L bar. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
+- Phase 8 DONE (tested live with the test account on 2026-12-10): watchlist on /api/watchlist (guests: default list kept in the browser), portfolio + positions + P&L bar on /api/portfolio/*,
+  paper orders via LEVERAGE_DATA.orders.place/close/setLevels (server price, full cost, NSE hours only, idempotent client_order_id, 3 SL/TP edits), TP/SL fills pushed over /ws/user,
+  portfolio.html redirects guests to login. Limit orders and the Auto-Execute switch are not supported by the server (limit hidden, switch locked on).
+  Still simulated: option panels, price alerts, calendar, mutual funds. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
   Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 
 ## Ground facts (from the exploration)
