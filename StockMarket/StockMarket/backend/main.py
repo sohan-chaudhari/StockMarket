@@ -117,6 +117,24 @@ def _resolve_ticker_exchange(db: Session, clean_ticker: str) -> str:
     return "NSE" if ("NSE" in exchanges or not exchanges) else next(iter(exchanges))
 
 
+# Our stock_metadata spells these with an underscore while the exchange and Yahoo use a hyphen
+# (`BAJAJ_AUTO` -> Yahoo `BAJAJ-AUTO.NS`). Asking Yahoo for the underscore form fails, so these
+# stocks never got any daily history. Only the symbol sent to Yahoo changes; every table keeps our spelling.
+_YF_SYMBOL_ALIASES = {
+    "BAJAJ_AUTO": "BAJAJ-AUTO",
+    "HCL_INSYS": "HCL-INSYS",
+    "NAM_INDIA": "NAM-INDIA",
+    "MCCHRLS_B": "MCCHRLS-B",
+    "BOSCH_HCIL": "BOSCH-HCIL",
+}
+
+
+def _yf_equity_symbol(clean_ticker: str) -> str:
+    """The symbol Yahoo knows this equity by (no exchange suffix)."""
+    t = (clean_ticker or "").strip().upper()
+    return _YF_SYMBOL_ALIASES.get(t, t)
+
+
 def _yfinance_ticker(clean_ticker: str, exchange: str = "NSE") -> str:
     """Map an internal clean ticker to the yfinance symbol.
 
@@ -130,7 +148,7 @@ def _yfinance_ticker(clean_ticker: str, exchange: str = "NSE") -> str:
     if clean_ticker in YFINANCE_INDEX_MAP:
         return YFINANCE_INDEX_MAP[clean_ticker]
     suffix = ".BO" if exchange == "BSE" else ".NS"
-    return f"{clean_ticker}{suffix}"
+    return f"{_yf_equity_symbol(clean_ticker)}{suffix}"
 
 def _is_yfinance_failed(ticker: str) -> bool:
     """Check if a ticker is in the yfinance failure cache (delisted / invalid).
@@ -2591,7 +2609,7 @@ async def _yf_fetch_prices(yf_eligible: List[str], market_open: bool) -> Dict[st
         elif "." in t:
             yf_tickers.append(t)
         else:
-            yf_tickers.append(f"{t}.NS")
+            yf_tickers.append(f"{_yf_equity_symbol(t)}.NS")
 
     loop = asyncio.get_running_loop()
     now_ist = datetime.now(IST)
@@ -2658,7 +2676,7 @@ async def _yf_fetch_prices(yf_eligible: List[str], market_open: bool) -> Dict[st
             elif "." in raw:
                 yf_key = raw
             else:
-                yf_key = f"{raw}.NS"
+                yf_key = f"{_yf_equity_symbol(raw)}.NS"
         try:
             # Get prev_close from daily data
             prev_close_val = 0
@@ -9789,7 +9807,7 @@ def _profile_for_ticker(ticker: str):
     """
     try:
         import yfinance as _yf
-        info = _yf.Ticker(f"{ticker}.NS").info or {}
+        info = _yf.Ticker(f"{_yf_equity_symbol(ticker)}.NS").info or {}
         raw = (info.get("sector") or "").strip()
         sec = _YF_SECTOR_MAP.get(raw.lower(), raw) if raw else None
         nm = (info.get("longName") or info.get("shortName") or "").strip() or None
