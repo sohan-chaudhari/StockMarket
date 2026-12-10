@@ -202,7 +202,9 @@
       });
     }
 
+    var holdOlderUntil = 0;
     function apply(list, more) {
+      holdOlderUntil = Date.now() + 1200;
       setAxis(!!TF[baseTf(tf)].intraday);
       candles = list;
       hasMoreOlder = !!more;
@@ -228,7 +230,7 @@
       hasMoreOlder = false;
       if (!D.isKnown(symbol)) { candles = []; global._chartCandles = candles; setAll([]); showMsg('No instrument called \u201c' + String(symbol).replace(/[^A-Za-z0-9&_.\-]/g, '') + '\u201d. Use search to find the right symbol.'); return; }
       showMsg('Loading chart\u2026');
-      D.watch([symbol]);
+      D.setWatch('view', [symbol]);                          // the socket follows the symbol on screen
       D.ensureInstruments([symbol]);
       D.getChartCandles(symbol, baseTf(tf)).then(function (res) {
         if (token !== loadToken) return;                     // symbol / timeframe changed meanwhile
@@ -245,23 +247,26 @@
       });
     }
 
-    /* scroll to the left edge of the daily chart -> page in older bars */
+    /* scroll to the left edge of ANY timeframe -> page in older bars (the store fetches one more page with before=) */
     chart.timeScale().subscribeVisibleLogicalRangeChange(function (r) {
-      if (!live || !r || !hasMoreOlder || loadingOlder || !candles.length || baseTf(tf) !== '1D') return;
-      if (r.from > 15) return;
+      if (!live || !r || !hasMoreOlder || loadingOlder || !candles.length) return;
+      if (r.from > 15 || Date.now() < holdOlderUntil) return;      // not at the left edge, or the range was just set by a (re)load
       loadingOlder = true;
-      var token = loadToken, firstTime = candles[0].time;
-      D.getOlderDaily(symbol, firstTime).then(function (res) {
+      var token = loadToken, oldLen = candles.length;
+      D.getOlderChartCandles(symbol, baseTf(tf)).then(function (res) {
         loadingOlder = false;
         if (token !== loadToken) return;
         hasMoreOlder = res.hasMore;
-        var older = res.candles.filter(function (c) { return c.time < firstTime; });
-        if (!older.length) { hasMoreOlder = false; return; }
+        var arr = res.candles, added = arr.length - oldLen;
+        if (added <= 0) { hasMoreOlder = false; return; }
+        var local = candles[candles.length - 1];             // keep the forming candle the live feed has been moving
+        if (arr.length && arr[arr.length - 1].time === local.time) arr[arr.length - 1] = local;
+        else if (!arr.length || local.time > arr[arr.length - 1].time) arr.push(local);
         var vr = chart.timeScale().getVisibleLogicalRange();
-        candles = older.concat(candles);
+        candles = arr;
         global._chartCandles = candles;
         setAll(candles);
-        if (vr) chart.timeScale().setVisibleLogicalRange({ from: vr.from + older.length, to: vr.to + older.length });
+        if (vr) chart.timeScale().setVisibleLogicalRange({ from: vr.from + added, to: vr.to + added });
         if (global.IndicatorEngine) global.IndicatorEngine.onCandlesLoaded(candles, tf);
         if (global.toolManager) global.toolManager._needsRedraw = true;
       }).catch(function () { loadingOlder = false; });

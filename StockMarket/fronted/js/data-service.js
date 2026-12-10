@@ -80,6 +80,15 @@
       });
     });
   }
+  function kvDel(k) {
+    return idb().then(function (db) {
+      if (!db) return;
+      return new Promise(function (res) {
+        try { var tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete(k); tx.oncomplete = res; tx.onerror = res; }
+        catch (e) { res(); }
+      });
+    });
+  }
   function kvSet(k, v) {
     return idb().then(function (db) {
       if (!db) return;
@@ -137,21 +146,18 @@
   D.ensureInstruments = function (syms) {
     syms = (syms || []).map(function (s) { return String(s || '').toUpperCase(); }).filter(Boolean);
     if (D.mode !== 'live' || !syms.length) return Promise.resolve();
-    return API.post('/api/live-prices', { tickers: syms }, { noCsrf: true }).then(function (data) {
-      syms.forEach(function (s) {
-        var inst = D.INDICES.find(function (x) { return x.symbol === s; }) ||
-                   D.STOCKS.find(function (x) { return x.symbol === s; }) || makeExtra(s);
-        applyLivePrice(inst, data && data[s]);
-      });
-    }).catch(function (e) { log('ensureInstruments failed', e); });
+    return D.quotes(syms).then(function () {}).catch(function (e) { log('ensureInstruments failed', e); });   // joins the boot's single live-prices call
   };
 
   var sectorInst = {};                                               // sector indices (filled by initSectors)
+  var earlyQ = {};
   /* one live quote (WebSocket / REST) folded into whichever object represents the symbol */
   D._applyQuote = function (sym, q) {
     sym = String(sym || '').toUpperCase();
     var inst = D.INDICES.find(function (x) { return x.symbol === sym; }) ||
                D.STOCKS.find(function (x) { return x.symbol === sym; }) || extras[sym] || sectorInst[sym];
+    if (!inst && D.INSTRUMENT_LIST) inst = makeExtra(sym);                         // any listed stock we were sent a price for
+    if (!inst && !D.INSTRUMENT_LIST) { earlyQ[sym] = q; return false; }            // arrived before the instrument list: apply it once that is ready
     var before = inst ? inst.price : null;
     if (inst) applyLivePrice(inst, q);
     var meta = D.INSTRUMENTS[sym];
@@ -184,14 +190,25 @@
                    price: price || 0, prevClose: price && pct > -100 ? price / (1 + pct / 100) : price || 0, pct: pct };
       });
       D.INSTRUMENT_LIST = Object.keys(map).map(function (k) { return map[k]; });
+      Object.keys(earlyQ).forEach(function (k) { D._applyQuote(k, earlyQ[k]); });
+      earlyQ = {};
       log('instruments ready', D.INSTRUMENT_LIST.length);
     });
   }
 
   function pageNeeds() { return NEEDS[(global.location.pathname.split('/').pop() || '').toLowerCase()] || []; }
+  var TAPE_SYMBOLS = ['RELIANCE', 'TCS', 'HDFCBANK', 'INFY', 'ICICIBANK', 'BHARTIARTL', 'SBIN', 'ITC', 'LT', 'KOTAKBANK', 'AXISBANK', 'HINDUNILVR'];
+  D.orderSymbols = function () {                                     // symbols offered in the portfolio order form (live: watchlist + tape, not the whole screener)
+    var seen = {}, out = [];
+    (D.getWatchlist ? D.getWatchlist() : []).concat(TAPE_SYMBOLS).forEach(function (s) { if (!seen[s]) { seen[s] = 1; out.push(D.findInstrument(s)); } });
+    return out;
+  };
+  D.tapeStocks = function () { return TAPE_SYMBOLS.map(function (s) { return D.findInstrument(s); }); };
+  function urlTicker() { var m = /[?&](?:ticker|symbol)=([^&]+)/i.exec(global.location.search); return m ? decodeURIComponent(m[1]).toUpperCase() : ''; }
   function hydrateIndices() {
-    var list = INDEX_SYMS.slice();
-    if (pageNeeds().indexOf('sectors') >= 0) {                       // same request also carries the sector indices
+    var list = INDEX_SYMS.concat(TAPE_SYMBOLS);                      // one request carries: indices + the ticker tape + (sectors) + the viewed symbol
+    var u = urlTicker(); if (u && list.indexOf(u) < 0) list.push(u);
+    if (pageNeeds().indexOf('sectors') >= 0) {
       initSectors();
       SECTOR_DEFS.forEach(function (d) { if (list.indexOf(d.ticker) < 0) list.push(d.ticker); });
     }
@@ -203,16 +220,9 @@
 
   var movers = null;
   function hydrateStocks() {
-    return Promise.all([
-      API.get('/api/screener', { page_size: 500 }, { timeout: 30000 }),
-      D.swr('movers:all', 20000, function () { return API.get('/api/market-movers'); }).catch(function () { return null; })
-    ]).then(function (r) {
-      var rows = (r[0] && r[0].data) || [];
-      movers = r[1];
+    return API.get('/api/screener', { page_size: 500 }, { timeout: 30000 }).then(function (r) {
+      var rows = (r && r.data) || [];
       var capOf = {};
-      if (movers) ['gainers', 'losers', 'most_active', 'volume_shockers'].forEach(function (k) {
-        (movers[k] || []).forEach(function (m) { if (m.cap) capOf[String(m.ticker).toUpperCase()] = m.cap.charAt(0).toUpperCase() + m.cap.slice(1); });
-      });
       var out = [];
       rows.forEach(function (x) {
         var sym = String(x.ticker || '').toUpperCase();
@@ -230,12 +240,19 @@
         });
       });
       if (out.length) {                              // keep array identity: pages hold D.STOCKS
+        var prev = {};
+        D.STOCKS.forEach(function (x) { prev[x.symbol] = x; });
         D.STOCKS.length = 0;
-        out.forEach(function (s) { D.STOCKS.push(s); });
+        out.forEach(function (n) {                   // refresh in place when the row already exists (the table keeps its row objects)
+          var o = prev[n.symbol];
+          if (o) { Object.keys(n).forEach(function (k) { if (k !== 'price' || !o.price || !o._ticked) o[k] = n[k]; }); D.STOCKS.push(o); }
+          else D.STOCKS.push(n);
+        });
       }
       log('stocks working set', D.STOCKS.length);
     });
   }
+  D.refreshStocks = function () { return D.mode === 'live' ? hydrateStocks().catch(function (e) { log('stocks refresh failed', e); }) : Promise.resolve(); };
 
   function hydrateCurrentTicker() {
     var m = /[?&](?:ticker|symbol)=([^&]+)/i.exec(global.location.search);
@@ -245,53 +262,161 @@
   }
 
 
-  /* ---------- real chart series (live) ----------
-     D.getSeries(symbol, range) -> Promise<{ points, history }>   (both modes)
-       range 1D : 5m bars of the last session (previous session too if it just opened)
-       range 1W : 15m bars of the last 5 sessions
-       range 1M : last 22 daily bars      1Y : last 250      ALL : everything (500 cap)
-     Times follow the demo convention ("IST-as-UTC": real UTC epoch + 19800 s) so the
-     axis reads in IST. `history` holds the bars before the window, so the chart can
-     be scrolled back. Raw bars are cached for 60 s per symbol. */
+  /* ---------- candle store (live) ----------
+     One store per symbol + kind, shared by Overview, the Dashboard mini chart and the Chart page:
+       kinds  '5m' '15m' (real UTC seconds)   'D' 'W' 'M' (UTC midnight of the IST date)
+     - the first request asks for only the newest N bars (limit), older bars are paged in on demand (before=)
+     - kept in memory AND in IndexedDB, so moving between pages / reloading costs ~0 bytes
+     - refreshed with a tiny delta (intraday/since, range?after, last 3 weekly bars), never a full download:
+         market open  -> intraday every 20 s, daily 45 s, weekly/monthly 5 min
+         market closed -> only if the copy was taken before the last 15:30 close
+     D.getSeries(sym, range)            Promise<{points, history}>  Overview / mini chart ("IST-as-UTC" times, as the demo)
+     D.getChartCandles(sym, tf)         Promise<{candles, hasMore}> Chart page (5m 15m 30m 1h 1D 3M 6M 1Y ALL 1W 1M)
+     D.getOlderChartCandles(sym, tf)    Promise<{candles, hasMore}> one more page of history for that tf
+     D.loadStats(sym)                   52-week range from the same daily series                              */
   var IST_S = 19800;
-  var barsCache = {};
+  var barsCache = {};                                                // small shared memo (news)
+  var CAND = {}, CAND_Q = {}, candDirty = {}, candTimer = null;
+  var CAND_PAGE = { '5m': 600, '15m': 400, 'D': 600, 'W': 400, 'M': 200 };
+
+  function candKey(sym, kind) { return sym + '|' + kind; }
   function istDay(t) { return new Date(t * 1000).toISOString().slice(0, 10); }   // t already IST-as-UTC
 
-  function fetchBars(sym, kind) {
-    var key = sym + '|' + kind, hit = barsCache[key];
-    if (hit && Date.now() - hit.at < 60000) return hit.p;
-    var req = kind === 'D'
-      ? API.get('/api/stock-data/range', { ticker: sym, range: '5Y' }, { timeout: 30000 })
-      : kind === 'W' ? API.get('/api/stock-data/weekly', { ticker: sym }, { timeout: 30000 })
-      : kind === 'M' ? API.get('/api/stock-data/monthly', { ticker: sym }, { timeout: 30000 })
-      : API.get('/api/stock-data/intraday', { ticker: sym, interval: kind }, { timeout: 30000 });
-    var p = req.then(function (rows) {
-      var out = [];
-      (rows || []).forEach(function (r) {
-        var o = num(r.open), h = num(r.high), l = num(r.low), c = num(r.close);
-        if (!(c > 0) || !(o > 0) || !(h > 0) || !(l > 0)) return;
-        var t;
-        if (typeof r.time === 'number') t = r.time + IST_S;
-        else {
-          var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.time));
-          if (!m) return;
-          t = Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000 + 15 * 3600 + 30 * 60;   // daily bar sits at the 15:30 close
-        }
-        out.push({ time: t, open: o, high: h, low: l, close: c, value: c, volume: num(r.volume) || 0 });
-      });
-      out.sort(function (a, b) { return a.time - b.time; });
-      var ded = [];
-      out.forEach(function (b) { if (ded.length && ded[ded.length - 1].time === b.time) ded[ded.length - 1] = b; else ded.push(b); });
-      return ded;
-    });
-    barsCache[key] = { at: Date.now(), p: p };
-    p.catch(function () { delete barsCache[key]; });
-    return p;
+  function rowToBar(kind, r) {
+    var o = num(r.open), h = num(r.high), l = num(r.low), c = num(r.close), t;
+    if (!(c > 0) || !(o > 0) || !(h > 0) || !(l > 0)) return null;
+    if (kind === 'D') {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.time));
+      if (!m) return null;
+      t = Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000;
+    } else {
+      if (typeof r.time !== 'number') return null;
+      t = kind === 'W' || kind === 'M' ? r.time + IST_S : r.time;
+    }
+    return { time: t, open: o, high: h, low: l, close: c, value: c, volume: num(r.volume) || 0 };
+  }
+  function mapRows(kind, rows) {
+    var out = [];
+    (rows || []).forEach(function (r) { var b = rowToBar(kind, r); if (b) out.push(b); });
+    return mergeBars([], out);
+  }
+  function mergeBars(base, extra) {                                  // by time, newer copy wins, ascending
+    var map = {};
+    base.forEach(function (b) { map[b.time] = b; });
+    extra.forEach(function (b) { map[b.time] = b; });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return a.time - b.time; });
+  }
+  function lastCloseMs() {                                           // epoch ms of the last NSE close (15:30 IST on a weekday) that has already passed
+    var now = Date.now(), ist = new Date(now + 19800000);
+    var t = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) + 15.5 * 3600000 - 19800000;
+    if (t > now) t -= 86400000;
+    for (var i = 0; i < 4; i++) { var wd = new Date(t + 19800000).getUTCDay(); if (wd !== 0 && wd !== 6) break; t -= 86400000; }
+    return t;
+  }
+  function dateOf(t) { return new Date(t * 1000).toISOString().slice(0, 10); }
+
+  function fetchLatest(sym, kind, count) {
+    var req = kind === '5m' || kind === '15m' ? API.get('/api/stock-data/intraday/paginated', { ticker: sym, interval: kind, limit: count }, { timeout: 30000 })
+      : kind === 'D' ? API.get('/api/stock-data/range/paginated', { ticker: sym, limit: count }, { timeout: 30000 })
+      : API.get('/api/stock-data/history-before', { ticker: sym, timeframe: kind === 'W' ? '1W' : '1M', before: 9999999999, limit: count }, { timeout: 30000 });
+    return req.then(function (r) { return { bars: mapRows(kind, r && r.data), hasMore: !!(r && r.has_more) }; });
+  }
+  function fetchOlder(sym, kind, firstTime, count) {
+    var req = kind === '5m' || kind === '15m' ? API.get('/api/stock-data/intraday/paginated', { ticker: sym, interval: kind, before: firstTime, limit: count }, { timeout: 30000 })
+      : kind === 'D' ? API.get('/api/stock-data/range/paginated', { ticker: sym, before: dateOf(firstTime), limit: count }, { timeout: 30000 })
+      : API.get('/api/stock-data/history-before', { ticker: sym, timeframe: kind === 'W' ? '1W' : '1M', before: firstTime - IST_S, limit: count }, { timeout: 30000 });
+    return req.then(function (r) { return { bars: mapRows(kind, r && r.data), hasMore: !!(r && r.has_more) }; });
+  }
+  function fetchDelta(sym, kind, st) {
+    var n = st.bars.length, last = st.bars[n - 1].time, req;
+    if (kind === '5m' || kind === '15m') req = API.get('/api/stock-data/intraday/since', { ticker: sym, interval: kind, since: last - (kind === '5m' ? 600 : 1800) }, { timeout: 20000, retries: 1 })
+      .then(function (rows) { return mapRows(kind, Array.isArray(rows) ? rows : (rows && rows.data)); });
+    else if (kind === 'D') req = API.get('/api/stock-data/range/paginated', { ticker: sym, after: dateOf(st.bars[Math.max(0, n - 4)].time), limit: 10 }, { timeout: 20000, retries: 1 })
+      .then(function (r) { return mapRows('D', r && r.data); });
+    else req = API.get('/api/stock-data/history-before', { ticker: sym, timeframe: kind === 'W' ? '1W' : '1M', before: 9999999999, limit: 3 }, { timeout: 20000, retries: 1 })
+      .then(function (r) { return mapRows(kind, r && r.data); });
+    return req;
   }
 
+  /* persistence (IndexedDB), debounced, at most 40 series */
+  function candSaveSoon(key) {
+    candDirty[key] = true;
+    clearTimeout(candTimer);
+    candTimer = setTimeout(function () {
+      var keys = Object.keys(candDirty); candDirty = {};
+      kvGet('c1|index').then(function (idx) {
+        idx = idx || {};
+        keys.forEach(function (k) {
+          var st = CAND[k]; if (!st) return;
+          idx[k] = Date.now();
+          kvSet('c1|' + k, { bars: st.bars.slice(-4000), hasMore: st.hasMore, at: st.at });
+        });
+        var all = Object.keys(idx);
+        if (all.length > 40) {
+          all.sort(function (a, b) { return idx[a] - idx[b]; }).slice(0, all.length - 40).forEach(function (k) { delete idx[k]; kvDel('c1|' + k); });
+        }
+        kvSet('c1|index', idx);
+      });
+    }, 1500);
+  }
+  function candLoad(key) {
+    if (CAND[key]) return Promise.resolve(CAND[key]);
+    return kvGet('c1|' + key).then(function (v) {
+      if (v && v.bars && v.bars.length && !CAND[key]) CAND[key] = { bars: v.bars, hasMore: !!v.hasMore, at: v.at || 0 };
+      return CAND[key] || null;
+    });
+  }
+
+  /* need(sym, kind, count): a store holding at least `count` newest bars (or all there are), refreshed if stale */
+  function need(sym, kind, count) {
+    var key = candKey(sym, kind);
+    var run = function () {
+      return candLoad(key).then(function (st) {
+        if (st && (st.bars.length >= count || !st.hasMore)) return refreshIfStale(sym, kind, st, key);
+        return fetchLatest(sym, kind, Math.max(count, st ? st.bars.length : 0)).then(function (r) {
+          CAND[key] = { bars: r.bars, hasMore: r.hasMore, at: Date.now() };
+          candSaveSoon(key);
+          return CAND[key];
+        });
+      });
+    };
+    var p = (CAND_Q[key] || Promise.resolve()).catch(function () {}).then(run);     // calls for one key run one after another, never twice in parallel
+    CAND_Q[key] = p;
+    return p;
+  }
+  function refreshIfStale(sym, kind, st, key) {
+    var open = D.getMarketStatus().open, age = Date.now() - st.at;
+    var intraday = kind === '5m' || kind === '15m';
+    var stale = open ? age > (intraday ? 20000 : kind === 'D' ? 45000 : 300000) : st.at < lastCloseMs();
+    if (!stale) return Promise.resolve(st);
+    return fetchDelta(sym, kind, st).then(function (fresh) {
+      if (fresh.length) st.bars = mergeBars(st.bars, fresh);
+      st.at = Date.now(); candSaveSoon(key);
+      return st;
+    }, function () { return st; });                                   // a failed refresh keeps what we have
+  }
+  function older(sym, kind) {
+    var key = candKey(sym, kind);
+    return candLoad(key).then(function (st) {
+      if (!st || !st.hasMore || !st.bars.length) return st;
+      return fetchOlder(sym, kind, st.bars[0].time, CAND_PAGE[kind] || 400).then(function (r) {
+        st.bars = mergeBars(r.bars, st.bars); st.hasMore = r.hasMore && r.bars.length > 0; candSaveSoon(key);
+        return st;
+      });
+    });
+  }
+  function copy(bars) { return bars.map(function (b) { return Object.assign({}, b); }); }
+
+  /* ---- Overview / mini chart ---- */
+  function toOverview(kind, bars) {                                  // demo convention: IST wall clock as UTC; a daily bar sits at its 15:30 close
+    var off = kind === 'D' ? 55800 : IST_S;
+    return bars.map(function (b) { return Object.assign({}, b, { time: b.time + off }); });
+  }
   function liveSeries(sym, range) {
     if (range === '1D' || range === '1W') {
-      return fetchBars(sym, range === '1D' ? '5m' : '15m').then(function (bars) {
+      var kind = range === '1D' ? '5m' : '15m';
+      return need(sym, kind, 160).then(function (st) {
+        var bars = toOverview(kind, st.bars);
         if (!bars.length) return { points: [], history: [] };
         var days = [];
         bars.forEach(function (b) { var d = istDay(b.time); if (days[days.length - 1] !== d) days.push(d); });
@@ -302,13 +427,13 @@
         return { points: bars.slice(start), history: bars.slice(0, start) };
       });
     }
-    return fetchBars(sym, 'D').then(function (bars) {
+    return need(sym, 'D', 520).then(function (st) {
+      var bars = toOverview('D', st.bars);
       var n = range === '1M' ? 22 : range === '1Y' ? 250 : bars.length;
       var start = Math.max(0, bars.length - n);
       return { points: bars.slice(start), history: bars.slice(0, start) };
     });
   }
-
   D.getSeries = function (sym, range) {
     sym = String(sym || '').toUpperCase();
     if (D.mode !== 'live') {
@@ -320,18 +445,25 @@
       return { points: [], history: [], error: true };
     });
   };
+  /* 52-week range + latest volume from the same daily series (fills the overview "52W" box) */
+  D.loadStats = function (sym) {
+    sym = String(sym || '').toUpperCase();
+    if (D.mode !== 'live') return Promise.resolve();
+    return need(sym, 'D', 520).then(function (st) {
+      var inst = D.INDICES.find(function (x) { return x.symbol === sym; }) ||
+                 D.STOCKS.find(function (x) { return x.symbol === sym; }) || makeExtra(sym);
+      if (!inst || !st.bars.length) return;
+      var yr = st.bars.slice(-250);
+      inst.w52H = Math.max.apply(null, yr.map(function (b) { return b.high; }));
+      inst.w52L = Math.min.apply(null, yr.map(function (b) { return b.low; }));
+      var last = st.bars[st.bars.length - 1];
+      if (!(inst.volume > 0) && last.volume > 0) inst.volume = last.volume;
+    }).catch(function (e) { log('stats failed', e); });
+  };
 
-
-  /* ---------- full-chart candles (chart.html) ----------
-     D.getChartCandles(sym, tf) -> Promise<{ candles, hasMore }>
-       tf: 5m 15m 30m 1h (30m/1h are built from 5m on NSE session boundaries)
-           1D 3M 6M 1Y ALL (daily, newest 1500 bars)   1W   1M
-     Time convention of the chart-pro engines: intraday = REAL UTC epoch seconds (they add
-     +5.5 h themselves for labels); daily / weekly / monthly = UTC midnight of the IST date.
-     D.getOlderDaily(sym, firstBarTime) pages further back for the daily chart. */
+  /* ---- Chart page ---- */
   var SESSION_OPEN_MIN = 9 * 60 + 15, SESSION_CLOSE_MIN = 15 * 60 + 30;
-
-  function aggregate(bars, stepMin) {
+  function aggregate(bars, stepMin) {                                // bars in IST-as-UTC; 30m / 1h on NSE session boundaries
     var out = [], cur = null;
     bars.forEach(function (b) {
       var day = Math.floor(b.time / 86400) * 86400;
@@ -348,68 +480,42 @@
     });
     return out;
   }
-
-  function mapDailyRows(rows) {
-    var out = [];
-    (rows || []).forEach(function (r) {
-      var o = num(r.open), h = num(r.high), l = num(r.low), c = num(r.close);
-      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.time));
-      if (!m || !(c > 0) || !(o > 0) || !(h > 0) || !(l > 0)) return;
-      out.push({ time: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000, open: o, high: h, low: l, close: c, value: c, volume: num(r.volume) || 0 });
-    });
-    out.sort(function (a, b) { return a.time - b.time; });
-    return out;
+  function tfSpec(tf) {                                              // chart timeframe -> store kind, initial count, derived step
+    if (tf === '5m') return { kind: '5m', count: 600 };
+    if (tf === '15m') return { kind: '15m', count: 400 };
+    if (tf === '30m') return { kind: '5m', count: 900, step: 30 };
+    if (tf === '1h') return { kind: '5m', count: 900, step: 60 };
+    if (tf === '1W') return { kind: 'W', count: 400 };
+    if (tf === '1M') return { kind: 'M', count: 200 };
+    return { kind: 'D', count: 600 };                                // 1D, 3M, 6M, 1Y, ALL
   }
-
-  function fetchChartDaily(sym) {
-    var key = sym + '|CD', hit = barsCache[key];
-    if (hit && Date.now() - hit.at < 60000) return hit.p;
-    var p = API.get('/api/stock-data/range/paginated', { ticker: sym, limit: 1500 }, { timeout: 30000 }).then(function (r) {
-      return { candles: mapDailyRows(r && r.data), hasMore: !!(r && r.has_more) };
-    });
-    barsCache[key] = { at: Date.now(), p: p };
-    p.catch(function () { delete barsCache[key]; });
-    return p;
+  function chartView(spec, st) {
+    var bars = st.bars;
+    if (spec.step) {
+      var shifted = bars.map(function (b) { return Object.assign({}, b, { time: b.time + IST_S }); });
+      bars = aggregate(shifted, spec.step).map(function (b) { b.time -= IST_S; return b; });
+    } else bars = copy(bars);
+    return { candles: bars, hasMore: st.hasMore };
   }
-
   D.getChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();
-    var DAY_OFF = 15 * 3600 + 30 * 60;                   // fetchBars() puts daily bars at the 15:30 close
-    var wrap = function (candles) { return { candles: candles, hasMore: false }; };
-    var toUtc = function (bars) { return bars.map(function (b) { return Object.assign({}, b, { time: b.time - IST_S }); }); };
-    if (tf === '5m' || tf === '15m') return fetchBars(sym, tf).then(function (b) { return wrap(toUtc(b)); });
-    if (tf === '30m' || tf === '1h') return fetchBars(sym, '5m').then(function (b) { return wrap(toUtc(aggregate(b, tf === '30m' ? 30 : 60))); });
-    if (tf === '1W' || tf === '1M') {
-      return fetchBars(sym, tf === '1W' ? 'W' : 'M').then(function (bars) {
-        return wrap(bars.map(function (b) { return Object.assign({}, b); }));
-      });
-    }
-    return fetchChartDaily(sym);                         // 1D, 3M, 6M, 1Y, ALL
+    var spec = tfSpec(tf);
+    return need(sym, spec.kind, spec.count).then(function (st) { return chartView(spec, st); });
   };
-
-  D.getOlderDaily = function (sym, firstBarTime) {
+  D.getOlderChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();
-    var before = new Date(firstBarTime * 1000).toISOString().slice(0, 10);
-    return API.get('/api/stock-data/range/paginated', { ticker: sym, before: before, limit: 1500 }, { timeout: 30000 }).then(function (r) {
-      return { candles: mapDailyRows(r && r.data), hasMore: !!(r && r.has_more) };
-    });
+    var spec = tfSpec(tf);
+    return older(sym, spec.kind).then(function (st) { return chartView(spec, st); });
   };
-
-  /* 52-week range + latest volume from real daily bars (fills the overview "52W" box) */
-  D.loadStats = function (sym) {
-    sym = String(sym || '').toUpperCase();
-    if (D.mode !== 'live') return Promise.resolve();
-    return fetchBars(sym, 'D').then(function (bars) {
-      var inst = D.INDICES.find(function (x) { return x.symbol === sym; }) ||
-                 D.STOCKS.find(function (x) { return x.symbol === sym; }) || makeExtra(sym);
-      if (!inst || !bars.length) return;
-      var yr = bars.slice(-250);
-      inst.w52H = Math.max.apply(null, yr.map(function (b) { return b.high; }));
-      inst.w52L = Math.min.apply(null, yr.map(function (b) { return b.low; }));
-      var last = bars[bars.length - 1];
-      if (!(inst.volume > 0) && last.volume > 0) inst.volume = last.volume;
-    }).catch(function (e) { log('stats failed', e); });
-  };
+  /* start the page's own chart request together with the rest of the boot (see startLive) */
+  function prefetchCharts(here) {
+    var m = /[?&](?:ticker|symbol)=([^&]+)/i.exec(global.location.search), sym = m ? decodeURIComponent(m[1]).toUpperCase() : '';
+    var jobs = [];
+    if (here === 'overview.html' && sym) { jobs.push(need(sym, '5m', 160), need(sym, 'D', 520)); }
+    else if (here === 'chart.html') { jobs.push(need(sym || 'SBIN', 'D', 600)); }
+    else if (here === '' || here === 'index.html') { jobs.push(need('NIFTY', '5m', 160)); }
+    jobs.forEach(function (p) { p.catch(function () {}); });
+  }
 
   /* ticker news (real: /api/news/search/<SYM>) mapped to the NEWS_ITEMS shape */
   function ago(iso) {
@@ -498,7 +604,7 @@
       if (iv && Date.now() - p.last > Math.min(iv, 15000)) run(); else schedule();
     };
     document.addEventListener('visibilitychange', p.vis);
-    run();                                                           // first run now (one fetch even when the market is closed)
+    if (o.immediate === false) schedule(); else run();               // first run now (one fetch even when the market is closed)
     return function () { D.stopPoll(name); };
   };
 
@@ -563,7 +669,7 @@
   }
   D.refreshSectors = function () {
     var tickers = SECTOR_DEFS.map(function (d) { return d.ticker; });
-    if (D.watch) D.watch(tickers);
+    if (D.setWatch) D.setWatch('sectors', tickers);
     var socketUp = sectorsSeeded && D.feed && D.feed.isOpen() && D.feed.lastTickAt() && Date.now() - D.feed.lastTickAt() < 20000;
     sectorsSeeded = true;
     return Promise.all([
@@ -586,7 +692,7 @@
     var entry = (leaders || []).find(function (l) { return String(l.sector).toLowerCase() === String(id).toLowerCase(); });
     if (!entry || !entry.top5) return [];
     var syms = entry.top5.map(function (t) { return t.symbol; });
-    if (D.watch) D.watch(syms);
+    if (D.setWatch) D.setWatch('sector-stocks', syms);
     if (!seededConstituents[id] || !(D.feed && D.feed.isOpen())) {   // quote once; after that the socket delivers the ticks
       seededConstituents[id] = true;
       D.swr('sq:' + id, 30000, function () { return D.quotes(syms); }).catch(function () {});
@@ -619,7 +725,10 @@
     if (!raw || typeof raw !== 'object') return;
     cap = String(cap || 'all').toLowerCase();
     var mv = MOVERS[cap] = parseMovers(raw);
-    if (D.watch) D.watch([].concat(mv.gainers, mv.losers, mv.active, mv.shockers).map(function (s) { return s.symbol; }));
+    if (D.setWatch) {                                                // only what the screen shows: the top of each list
+      var top = [].concat(mv.gainers.slice(0, 8), mv.losers.slice(0, 8), mv.active.slice(0, 12), mv.shockers.slice(0, 5));
+      D.setWatch('movers:' + cap, top.map(function (s) { return s.symbol; }));
+    }
     return mv;
   };
   D.loadMovers = function (cap) {
@@ -658,13 +767,13 @@
   /* what each page needs loaded before it first paints (everything else loads lazily) */
   var NEEDS = {
     'index.html': ['movers', 'sectors', 'news'], '': ['movers', 'sectors', 'news'], 'market.html': ['movers', 'sectors'], 'news.html': ['news'],
-    'overview.html': ['movers'], 'chart.html': ['movers']
+    'stocks.html': ['stocks'], 'overview.html': ['movers'], 'chart.html': ['movers']
   };
   D.use = function (what) {                                          // pages / widgets can ask for more
     if (D.mode !== 'live') return;
     if (what === 'movers') {
       D.poll('movers', function () {
-        var f = D.feed; if (f && f.isOpen() && f.lastMoversAt() && Date.now() - f.lastMoversAt() < 45000) return;   // socket delivers them
+        var f = D.feed; if (f && f.isOpen()) return;                  // the socket pushes movers every 30 s
         return D.loadMovers('all');
       }, { open: 30000, closed: 0 });
     } else if (what === 'sectors') {
@@ -830,11 +939,10 @@
       return WL_DEFAULT.slice();
     }
     function saveGuestWl() { try { global.localStorage.setItem('lv_guest_wl', JSON.stringify(wl)); } catch (e) {} }
-    function warmSymbols(list) {
+    function warmSymbols(list, scope) {
       list = (list || []).map(upSym).filter(Boolean);
-      if (!list.length) return Promise.resolve();
-      if (D.watch) D.watch(list);
-      return D.quotes(list);
+      if (D.setWatch) D.setWatch(scope || 'misc', list);
+      return list.length ? D.quotes(list) : Promise.resolve();
     }
     D.getWatchlist = function () { return wl; };
     D.toggleWatchlist = function (symbol) {
@@ -850,15 +958,15 @@
           toastMsg('Watchlist not updated', D.auth.errorText(e), 'error');
         });
       } else saveGuestWl();
-      if (adding) warmSymbols([s]);
+      warmSymbols(wl, 'watchlist');                                  // the socket follows the list as it changes
       return adding;
     };
     function hydrateWatchlist() {
-      if (!D.getUser().loggedIn) { wl.length = 0; guestWl().forEach(function (s) { wl.push(s); }); return warmSymbols(wl); }
+      if (!D.getUser().loggedIn) { wl.length = 0; guestWl().forEach(function (s) { wl.push(s); }); return warmSymbols(wl, 'watchlist'); }
       return API.get('/api/watchlist', null, { retries: 1 }).then(function (r) {
         wl.length = 0;
         ((r && r.watchlist) || []).forEach(function (i) { wl.push(upSym(i.ticker)); });
-        return warmSymbols(wl);
+        return warmSymbols(wl, 'watchlist');
       }).catch(function (e) { log('watchlist failed', e); });
     }
 
@@ -896,7 +1004,7 @@
       if (refreshing) return refreshing;
       var jobs = [API.get('/api/portfolio/open-positions', null, { retries: 1 }).then(function (r) {
         posList.length = 0; (r || []).forEach(function (p) { posList.push(mapPos(p)); });
-        return warmSymbols(posList.map(function (p) { return p.symbol; }));
+        return warmSymbols(posList.map(function (p) { return p.symbol; }), 'positions');
       })];
       if (full) {
         jobs.push(API.get('/api/portfolio/closed-positions', { page: 1, limit: 50 }, { retries: 1 }).then(function (r) {
@@ -917,14 +1025,19 @@
     };
     D.trading.poll = function () {                                    // one poll for everything a signed-in page shows
       var page = (global.location.pathname.split('/').pop() || '').toLowerCase();
-      D.poll('portfolio', function () { return D.trading.refresh(page === 'portfolio.html'); }, { open: 60000, closed: 0 });   // fills also arrive instantly over /ws/user
+      D.poll('portfolio', function () { return D.trading.refresh(page === 'portfolio.html'); }, { open: 300000, closed: 0, immediate: false });   // fills also arrive instantly over /ws/user
     };
-    global.addEventListener('leverage:auth', function () {            // login / logout without a page reload
+    var lastLoggedIn = null, tradingBooted = false;
+    global.addEventListener('leverage:auth', function () {            // login / logout without a page reload (ignored while booting)
+      if (!tradingBooted) return;
       var li = D.getUser().loggedIn;
       if (li !== lastLoggedIn) { lastLoggedIn = li; D.trading.hydrate(); }
     });
-    var lastLoggedIn = null;
-    hydrators.push(function () { lastLoggedIn = D.getUser().loggedIn; D.trading.poll(); return D.trading.hydrate(); });
+    hydrators.push(function () {
+      lastLoggedIn = D.getUser().loggedIn; tradingBooted = true;
+      D.trading.poll();
+      return D.trading.hydrate();
+    });
 
     /* ---- orders ---- */
     function needLogin() { return { ok: false, needsLogin: true, error: 'Please sign in to trade.' }; }
@@ -1089,16 +1202,7 @@
 
     D.getTapeItems = function () {
       var items = D.INDICES.map(function (x) { return { symbol: x.symbol, price: x.price, pct: D.pctChange(x) }; });
-      var src = movers && movers.most_active && movers.most_active.length ? movers.most_active : null;
-      if (src) {
-        src.slice(0, 12).forEach(function (m) {
-          var t = String(m.ticker).toUpperCase();
-          var s = D.STOCKS.find(function (x) { return x.symbol === t; });
-          items.push({ symbol: t, price: s ? s.price : Number(m.current_price || m.current), pct: s ? D.pctChange(s) : Number(m.change_pct) || 0 });
-        });
-      } else {
-        D.STOCKS.slice(0, 12).forEach(function (x) { items.push({ symbol: x.symbol, price: x.price, pct: D.pctChange(x) }); });
-      }
+      D.tapeStocks().forEach(function (x) { if (x && x.price > 0) items.push({ symbol: x.symbol, price: x.price, pct: D.pctChange(x) }); });
       return items;
     };
   }
@@ -1130,16 +1234,26 @@
   if (D.mode === 'live') {
     installBootGate();
     liveOverrides();
-    D.ready = probe().then(function () {
-      if (!D.backend.online) return D;               // offline: mock data stays, pages still render
+    D.ready = (function () {
       var here = (global.location.pathname.split('/').pop() || '').toLowerCase();
-      if (['login.html', 'register.html', 'verify-email.html', 'reset-password.html'].indexOf(here) >= 0) return D;   // auth pages need no market data
-      return hydrateInstruments()
-        .then(function () { return Promise.all([hydrateIndices(), hydrateStocks(), D.auth.refresh()]); })
-        .then(function () { return hydrateCurrentTicker(); })
-        .then(function () { return Promise.all(hydrators.map(function (h) { return Promise.resolve().then(h).catch(function (e) { log('hydrator failed', e); }); })); })
-        .then(function () { return D; });
-    }).catch(function (e) {
+      var pProbe = probe();                                             // runs alongside everything below (no longer a gate in front of it)
+      if (['login.html', 'register.html', 'verify-email.html', 'reset-password.html'].indexOf(here) >= 0) return pProbe.then(function () { return D; });   // auth pages need no market data
+      var needs = pageNeeds();
+      var quiet = function (name) { return function (e) { log(name + ' failed', e); }; };
+      prefetchCharts(here);                                             // the page's own chart/candle request starts now, not after "ready"
+      var authP = D.auth.refresh().catch(quiet('auth'));
+      var jobs = [
+        hydrateInstruments().catch(quiet('instruments')),
+        hydrateIndices().catch(quiet('indices'))                        // ONE live-prices call: indices + tape + sectors + viewed symbol (+ watchlist / positions join it)
+      ];
+      if (needs.indexOf('stocks') >= 0) jobs.push(hydrateStocks().catch(quiet('stocks')));
+      jobs.push(authP.then(function () {                                // account + page extras (movers, sectors, news, watchlist, positions) once we know who is signed in
+        return Promise.all(hydrators.map(function (h) { return Promise.resolve().then(h).catch(quiet('hydrator')); }));
+      }));
+      return Promise.all(jobs.concat([pProbe])).then(function () {
+        return D;                                                       // offline: every call failed quietly, mock data stays
+      });
+    })().catch(function (e) {
       D.backend.error = (e && (e.detail || e.message)) || 'hydrate failed';
       log('hydration failed — falling back to mock data', e);
       return D;

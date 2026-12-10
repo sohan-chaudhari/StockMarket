@@ -156,3 +156,28 @@ CPU is fine: 0 long tasks, 60 fps on the heaviest page (stocks, 150 rows, 3 000 
 ## Suggested order (value / effort)
 1. gzip on the server (minutes, −80 % bytes everywhere)  2. socket topics ≈ 3× less traffic (small)  3. start-up parallelisation + NEEDS for screener/movers (medium, 3.4 s → ~1 s)
 4. chart requests with limits + shared daily series + IndexedDB cache (medium, −90 % chart bytes)  5. dedupe signed-in hydrate (tiny)  6. stocks table cell patching (small)  7. hashed asset names + immutable cache at the Phase-12 deploy.
+
+---
+
+## Part 3 - Optimisations applied (items 2-6) and re-measured
+
+Same method as Part 2 (guest, live, market closed for the portfolio check, Resource Timing + `D.feed.stats()`).
+
+| Page | Before | After |
+|---|---|---|
+| Dashboard | 10 req / 425 KB | 8 req / 74 KB, ready 1.3 s |
+| Market | not measured separately | 6 req / 45 KB, socket 11 KB/s, 0 requests while idle (30 s) |
+| Stocks | screener + movers + sectors | 4 req / 49 KB, 0 requests in 20 s idle |
+| Overview (SBIN) | 11 req / 545 KB | 7 req / 140 KB, ready 1.15 s; switching 1W/1M/1Y/ALL/1D costs 0 extra requests after the first |
+| Chart (RELIANCE) | full daily history | 1 request (600 daily bars, 70 KB); a repeat visit makes 0 chart requests (IndexedDB); timeframe switches 0 requests on repeat |
+| Portfolio (signed in) | portfolio endpoints called twice | each endpoint once (8 req / 6 KB) |
+| Socket | 35-45 KB/s, 106-123 topics | 11-15 KB/s, 48-57 topics |
+
+What changed:
+- **Socket topics are scoped** (`D.setWatch(scope, symbols)`): indices, tape, current ticker, movers (top 8 gainers + 8 losers + 12 active + 5 shockers), sector stocks, watchlist, open positions, and the top 40 rows of the stocks table. Leaving a scope drops its topics.
+- **Parallel start-up**: probe, instruments, indices/tape quotes, candle prefetch and auth run together; the screener loads only on the Stocks page, movers only where used.
+- **Candle store** (`CAND` in data-service.js): one series per symbol and kind (5m, 15m, D, W, M) with a `limit`, memory + IndexedDB, delta refresh, and older-bar paging on every timeframe (chart.html left-edge scroll).
+- **Signed-in hydrate** runs once (the `leverage:auth` event no longer triggers a second pass).
+- **Stocks table**: rows are built once and only changed cells are written; sort order stays stable until a filter changes or fresh screener data arrives; the screener refreshes once a minute for rows that are not streaming. Scroll position, hover and text selection survive ticks (checked).
+
+Not done / not approved: gzip (item 1) and hashed asset names (item 7). Topic count is above the 35-45 target (48-57) because the tape and movers scopes are always on.

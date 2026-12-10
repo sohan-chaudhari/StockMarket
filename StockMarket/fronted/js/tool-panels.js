@@ -79,7 +79,7 @@
     ctx.descEl.textContent = 'Get notified when a price crosses your level';
     ctx.footEl.innerHTML = '';
 
-    var stocks = data.STOCKS.slice().sort(function (a, b) { return a.symbol < b.symbol ? -1 : 1; });
+    var stocks = (data.STOCKS.length ? data.STOCKS.slice() : data.orderSymbols()).sort(function (a, b) { return a.symbol < b.symbol ? -1 : 1; });
     if (!alertDraft.symbol || !stocks.some(function (s) { return s.symbol === alertDraft.symbol; })) alertDraft.symbol = data.getWatchlist()[0] || stocks[0].symbol;
     var inst = data.findInstrument(alertDraft.symbol);
     if (alertDraft.price === '') alertDraft.price = (inst.price * (alertDraft.op === 'above' ? 1.01 : 0.99)).toFixed(2);
@@ -242,7 +242,9 @@
     if (cfg.searchable) {
       var inp = document.getElementById('ptSearch'), picks = document.getElementById('ptPicks');
       var showPicks = function (q) {
-        picks.innerHTML = d.STOCKS.filter(function (x) { return !q || x.symbol.toLowerCase().indexOf(q.toLowerCase()) >= 0 || x.name.toLowerCase().indexOf(q.toLowerCase()) >= 0; }).slice(0, 5)
+        var pool = d.mode === 'live' && q ? d.searchAll(q).filter(function (r) { return r.kind === 'Stock'; }).map(function (r) { return d.findInstrument(r.symbol); })
+                 : (d.STOCKS.length ? d.STOCKS : d.orderSymbols());
+        picks.innerHTML = pool.filter(function (x) { return !q || x.symbol.toLowerCase().indexOf(q.toLowerCase()) >= 0 || x.name.toLowerCase().indexOf(q.toLowerCase()) >= 0; }).slice(0, 5)
           .map(function (x) { return '<button type="button" class="ui-signal pt-pick" data-tone="watch" data-pt-pick="' + x.symbol + '">' + x.symbol + '</button>'; }).join('');
         picks.querySelectorAll('[data-pt-pick]').forEach(function (b) {
           b.addEventListener('click', function () { keep(); cfg.symbol = b.getAttribute('data-pt-pick'); if (cfg.onSymbol) cfg.onSymbol(cfg.symbol); renderTrade(ctx); });

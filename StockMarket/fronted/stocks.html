@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210r" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261210r" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210r" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210r" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210v" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261210v" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210v" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210v" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -85,13 +85,13 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261210r"></script>
-  <script src="js/config.js?v=20261210r"></script>
-  <script src="js/api.js?v=20261210r"></script>
-  <script src="js/mock-data.js?v=20261210r"></script>
-  <script src="js/data-service.js?v=20261210r"></script>
-  <script src="js/live-feed.js?v=20261210r"></script>
-  <script src="js/ui-components.js?v=20261210r"></script>
+  <script src="js/icons.js?v=20261210v"></script>
+  <script src="js/config.js?v=20261210v"></script>
+  <script src="js/api.js?v=20261210v"></script>
+  <script src="js/mock-data.js?v=20261210v"></script>
+  <script src="js/data-service.js?v=20261210v"></script>
+  <script src="js/live-feed.js?v=20261210v"></script>
+  <script src="js/ui-components.js?v=20261210v"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
@@ -130,6 +130,49 @@
       var dash = '<span class="ui-text-muted">\u2014</span>';
       function fmtVol(v) { return v >= 1e7 ? (v / 1e7).toFixed(2) + ' Cr' : v >= 1e5 ? (v / 1e5).toFixed(2) + ' L' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(v || 0); }
 
+      /* live table: each row is built once and then only its changed cells are touched, so scroll position, hover and
+         text selection survive every tick; the order is kept stable until a filter changes or fresh screener data lands */
+      var rowEls = {}, liveOrder = [], liveSig = '', needResort = true;
+      function liveRowHtml(s) {
+        return '<tr>' +
+          '<td><a href="overview.html?ticker=' + encodeURIComponent(s.symbol) + '" style="display:flex;align-items:center;gap:10px;">' + (D.logoHtml ? D.logoHtml(s.symbol, 28) : '') +
+            '<span><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + s.name + '</div></span></a></td>' +
+          '<td><span class="ui-badge ui-badge--outline">' + (s.sector || '\u2014') + '</span></td>' +
+          '<td class="is-num"></td><td class="is-num"></td><td class="is-num"></td><td class="is-num"></td><td class="is-num"></td>' +
+          '<td style="text-align:right;"><a href="overview.html?ticker=' + encodeURIComponent(s.symbol) + '" class="ui-btn ui-btn--primary ui-btn--sm">Inspect</a></td>' +
+        '</tr>';
+      }
+      function makeLiveRow(s) {
+        var t = document.createElement('tbody'); t.innerHTML = liveRowHtml(s);
+        var tr = t.firstElementChild, c = tr.children;
+        return { tr: tr, price: c[2], chg: c[3], vol: c[4], volx: c[5], rsi: c[6], last: {} };
+      }
+      function setCell(e, key, el, text) { if (e.last[key] !== text) { el.textContent = text; e.last[key] = text; } }
+      function patchLiveRow(e, s) {
+        var pct = D.pctChange(s), pos = pct >= 0;
+        setCell(e, 'p', e.price, '\u20b9' + UI.fmtNum(s.price));
+        setCell(e, 'c', e.chg, (pos ? '+' : '') + pct.toFixed(2) + '%');
+        if (e.last.pos !== pos) { e.chg.className = 'is-num ' + (pos ? 'ui-text-green' : 'ui-text-red'); e.last.pos = pos; }
+        setCell(e, 'v', e.vol, fmtVol(s.volume));
+        setCell(e, 'x', e.volx, s.volRatio != null ? s.volRatio.toFixed(2) + '\u00d7' : '\u2014');
+        setCell(e, 'r', e.rsi, s.rsi != null ? s.rsi.toFixed(1) : '\u2014');
+      }
+      function renderLiveRows(tbody, rows) {
+        var order = rows.map(function (s) {
+          var e = rowEls[s.symbol] || (rowEls[s.symbol] = makeLiveRow(s));
+          patchLiveRow(e, s);
+          return e.tr;
+        });
+        var cur = tbody.children, same = cur.length === order.length;
+        for (var i = 0; same && i < order.length; i++) if (cur[i] !== order[i]) same = false;
+        if (same) return;                                              // nothing moved: only cell text changed
+        var keep = new Set(order);
+        Array.prototype.slice.call(cur).forEach(function (n) { if (!keep.has(n)) tbody.removeChild(n); });
+        var frag = document.createDocumentFragment();
+        order.forEach(function (tr) { frag.appendChild(tr); });
+        tbody.appendChild(frag);
+      }
+
       function render() {
         var q = document.getElementById('fQuery').value.trim().toLowerCase();
         var sec = secSel.value;
@@ -153,8 +196,19 @@
           return true;
         });
         if (live) {
-          rows.sort(function (a, b) { return D.pctChange(b) - D.pctChange(a); });
-          if (D.watch) D.watch(rows.slice(0, 100).map(function (s) { return s.symbol; }));       // visible rows tick over the socket
+          var sig = [q, sec, maxPe, minSc].join('|'), bySym = {};
+          rows.forEach(function (r) { bySym[r.symbol] = r; });
+          if (needResort || sig !== liveSig || !liveOrder.length) {
+            rows.sort(function (a, b) { return D.pctChange(b) - D.pctChange(a); });
+            liveSig = sig; needResort = false;
+          } else {                                                     // keep the order the reader is looking at
+            var seen = {}, ordered = [];
+            liveOrder.forEach(function (sym) { if (bySym[sym]) { ordered.push(bySym[sym]); seen[sym] = 1; } });
+            rows.forEach(function (r) { if (!seen[r.symbol]) ordered.push(r); });
+            rows = ordered;
+          }
+          liveOrder = rows.map(function (r) { return r.symbol; });
+          if (D.setWatch) D.setWatch('stocks', liveOrder.slice(0, 40));   // only the top of the table streams; the rest refresh from the screener every minute
         }
 
         document.getElementById('screenerMatchBadge').textContent = rows.length + ' Stocks';
@@ -163,7 +217,8 @@
           tbody.innerHTML = '<tr><td colspan="' + (live ? 8 : 10) + '"><div class="ui-empty"><p>No stocks match your filter criteria.</p></div></td></tr>';
           return;
         }
-        tbody.innerHTML = rows.slice(0, live ? 150 : rows.length).map(function (s) {
+        if (live) { renderLiveRows(tbody, rows.slice(0, 150)); return; }
+        tbody.innerHTML = rows.slice(0, rows.length).map(function (s) {
           var pct = D.pctChange(s), pos = pct >= 0;
           var rCls = (s.rating || '').indexOf('BUY') >= 0 ? 'ui-badge--green' : 'ui-badge--secondary';
           if (live) {
@@ -213,6 +268,9 @@
 
       render();
       D.onTick(render);
+      if (live) D.poll('stocks', function () {                         // fresh screener data (price, volume, RSI) for rows that are not streaming
+        return D.refreshStocks().then(function () { needResort = true; render(); });
+      }, { open: 60000, closed: 0, immediate: false });
     });
   </script>
 </body>

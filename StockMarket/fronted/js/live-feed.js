@@ -26,14 +26,6 @@
     var m = /[?&](?:ticker|symbol)=([^&]+)/i.exec(global.location.search);
     return m ? decodeURIComponent(m[1]).toUpperCase() : null;
   }
-  function defaultTopics() {
-    var out = D.INDICES.map(function (x) { return x.symbol; });
-    var v = viewedSymbol();
-    if (v && out.indexOf(v) < 0) out.push(v);
-    D.STOCKS.slice().sort(function (a, b) { return (b.volume || 0) - (a.volume || 0); })
-      .slice(0, 45).forEach(function (s) { if (out.indexOf(s.symbol) < 0) out.push(s.symbol); });
-    return out;
-  }
 
   function send(obj) { try { if (ws && open) ws.send(JSON.stringify(obj)); } catch (e) {} }
 
@@ -45,13 +37,28 @@
     if (drop.length) { send({ type: 'unsubscribe', topics: drop }); drop.forEach(function (s) { delete sent[s]; }); }
   }
 
-  D.watch = function (syms) {
-    (syms || []).forEach(function (s) { s = String(s || '').toUpperCase(); if (s) topics[s] = true; });
+  /* Topics are owned by scopes ('indices', 'tape', 'view', 'movers:all', 'watchlist', 'positions', 'sectors', 'stocks' ...).
+     The subscription is the union of all scopes, so a widget that goes away (or changes its list) releases its symbols:
+     only what is on screen is streamed. */
+  var scopes = {};
+  function recompute() {
+    var t = {};
+    Object.keys(scopes).forEach(function (sc) { Object.keys(scopes[sc]).forEach(function (s) { t[s] = true; }); });
+    topics = t;
     syncSubscriptions();
-  };
-  D.unwatch = function (syms) {
-    (syms || []).forEach(function (s) { delete topics[String(s || '').toUpperCase()]; });
-    syncSubscriptions();
+  }
+  function toSet(syms, into) {
+    (syms || []).forEach(function (s) { s = String(s || '').toUpperCase(); if (s) into[s] = true; });
+    return into;
+  }
+  D.setWatch = function (scope, syms) { scopes[scope] = toSet(syms, {}); recompute(); };            // replace this scope's list
+  D.watch = function (syms, scope) { scope = scope || 'misc'; scopes[scope] = toSet(syms, scopes[scope] || {}); recompute(); };   // add to a scope
+  D.unwatch = function (syms, scope) {
+    Object.keys(scopes).forEach(function (sc) {
+      if (scope && sc !== scope) return;
+      (syms || []).forEach(function (s) { delete scopes[sc][String(s || '').toUpperCase()]; });
+    });
+    recompute();
   };
 
   function onPrices(data) {
@@ -146,7 +153,9 @@
   function start() {
     if (!D.backend.online) return;                 // offline: pages keep what they have
     uStopped = false; userConnect();
-    defaultTopics().forEach(function (s) { topics[s] = true; });
+    D.setWatch('indices', D.INDICES.map(function (x) { return x.symbol; }));
+    D.setWatch('tape', D.tapeStocks().map(function (x) { return x.symbol; }));
+    var v = viewedSymbol(); if (v) D.setWatch('view', [v]);
     closing = false;
     connect();
     // if the socket is slow to come up, fall back to polling meanwhile
