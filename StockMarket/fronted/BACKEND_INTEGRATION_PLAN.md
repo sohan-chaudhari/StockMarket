@@ -4,6 +4,15 @@ Decision: `StockMarket/fronted/` is FINAL. We shift straight from the old fronte
 connect it to the existing backend + existing PostgreSQL data (real stocks, real candles, real logos).
 The old `frontend/` folder is NOT connected to the new one; it just stops being served.
 
+## STATUS (updated 2026-12-10)
+- Phase 0 DONE (db dump 774 MB verified, alembic c9f1a2b3d4e5 = code head, fronted/ committed on feat/new-frontend).
+- Phase 1 DONE (backend FRONTEND_DIR / LOGOS_DIR env vars; backend serves fronted/).
+- Phase 2 DONE (js/config.js, js/api.js, js/data-service.js; `?mock=0|1` switch).
+- Phase 3 DONE (real 5.8k instruments cached in IndexedDB, real indices, 172-stock working set, search, tape, logos via /logos/<SYM>.svg).
+  Notes: pages boot through `LEVERAGE_DATA.run(fn)`; mock random-walk is off in live mode; fundamentals (P/E, ROE, AI score, rating, target) are null -> shown as dashes (Phase 11);
+  market-cap tags only exist for tickers in movers lists; SECTORS / sector dropdown / charts / watchlist / positions still mock (Phases 5-8).
+  Static files are cached by the browser: add cache-busting (?v=<build>) at cutover (Phase 12).
+
 ## Ground facts (from the exploration)
 - Backend = FastAPI (`StockMarket/StockMarket/backend`), serves a static folder at `/` + all `/api/*` + WS.
   Old frontend works because it is served by the backend (same origin, no CORS, HttpOnly cookie + CSRF).

@@ -54,11 +54,14 @@
   <div id="app-shell-footer"></div>
 
   <script src="js/icons.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/data-service.js"></script>
   <script src="js/ui-components.js"></script>
   <script src="js/chart-helpers.js"></script>
   <script>
-    (function () {
+    window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
       var selected = 'Banking';
 
@@ -98,7 +101,7 @@
 
       render();
       D.onTick(render);
-    })();
+    });
   </script>
 </body>
 </html>

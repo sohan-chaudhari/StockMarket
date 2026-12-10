@@ -38,6 +38,9 @@
   function signalTag(label, tone) {
     return '<span class="ui-signal" data-tone="' + tone + '">' + titleCase(label) + '</span>';
   }
+  function stockBox(symbol) {
+    return D.logoHtml ? D.logoHtml(symbol) : tickerBox(symbol);
+  }
   function tickerBox(symbol) {
     return '<span class="ticker-avatar" aria-hidden="true">' + String(symbol || '').charAt(0) + '</span>';
   }
@@ -81,17 +84,22 @@
   }
 
   function renderRecommendations() {
-    var topRecs = D.STOCKS.slice().sort(function (a, b) { return b.aiScore - a.aiScore; }).slice(0, 3);
+    var hasScores = D.STOCKS.some(function (s) { return s.aiScore != null; });
+    var topRecs = D.STOCKS.slice().sort(hasScores
+      ? function (a, b) { return (b.aiScore || 0) - (a.aiScore || 0); }
+      : function (a, b) { return D.pctChange(b) - D.pctChange(a); }).slice(0, 3);
     document.getElementById('stockRecList').innerHTML = topRecs.map(function (s) {
       var pct = D.pctChange(s);
       var pos = pct >= 0;
       return (
         '<a class="dash-row" href="overview.html?ticker=' + s.symbol + '">' +
           '<div class="dash-row-left">' +
-            tickerBox(s.symbol) +
+            stockBox(s.symbol) +
             '<div class="dash-row-main">' +
-              '<div class="dash-row-title"><span class="dash-row-sym">' + s.symbol + '</span>' + signalTag(s.rating, ratingTone(s.rating)) + '</div>' +
-              '<div class="dash-row-meta">Target <span class="num">₹' + UI.fmtNum(s.target, 0) + '</span>' + SEP + 'Score <span class="num">' + s.aiScore + '%</span></div>' +
+              '<div class="dash-row-title"><span class="dash-row-sym">' + s.symbol + '</span>' + (s.rating ? signalTag(s.rating, ratingTone(s.rating)) : '') + '</div>' +
+              '<div class="dash-row-meta">' + (s.target != null
+                ? 'Target <span class="num">₹' + UI.fmtNum(s.target, 0) + '</span>' + SEP + 'Score <span class="num">' + s.aiScore + '%</span>'
+                : '<span class="num">' + (s.sector || s.name || '') + '</span>') + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="dash-row-right">' +
@@ -227,7 +235,7 @@
       return (
         '<a class="dash-row" href="overview.html?ticker=' + s.symbol + '">' +
           '<div class="dash-row-left">' +
-            tickerBox(s.symbol) +
+            stockBox(s.symbol) +
             '<div class="dash-row-main"><div class="dash-row-title"><span class="dash-row-sym">' + s.symbol + '</span></div><div class="dash-row-meta">' + s.name + '</div></div>' +
           '</div>' +
           '<div class="dash-row-right"><div class="ui-mono dash-row-value">₹' + UI.fmtNum(s.price) + '</div><div class="ui-mono dash-row-sub ' + (pos ? 'ui-text-green' : 'ui-text-red') + '">' + (pos ? '+' : '') + pct.toFixed(2) + '%</div></div>' +

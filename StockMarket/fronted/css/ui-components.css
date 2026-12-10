@@ -533,6 +533,9 @@
 .ui-command-item > span:first-child { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .ui-command-item > span:first-child small { margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
 .ui-command-item > span:last-child { flex-shrink: 0; white-space: nowrap; }
+.ui-command-item > span.ui-command-main { align-items: center; gap: 10px; }
+.ui-command-main > span:last-child { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.ui-command-main small { margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
 .ui-command-item.is-selected { outline: 1px solid var(--border-strong); outline-offset: -1px; }
 
 /* Search suggestions: dark glass - the page, chart and ticker tape show softly through and blur behind it */

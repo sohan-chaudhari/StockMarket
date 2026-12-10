@@ -66,6 +66,7 @@
 
   /* ---------- rows ---------- */
   function tickerBox(symbol) {
+    if (D && D.logoHtml) return D.logoHtml(symbol);
     return '<span class="ticker-avatar" aria-hidden="true">' + String(symbol || '').charAt(0) + '</span>';
   }
   function fmtVol(v) {

@@ -56,10 +56,13 @@
   <div id="app-shell-footer"></div>
 
   <script src="js/icons.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/data-service.js"></script>
   <script src="js/ui-components.js"></script>
   <script>
-    (function () {
+    window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
       var activeFilter = 'ALL';
 
@@ -118,7 +121,7 @@
       document.getElementById('nrClose').addEventListener('click', function () { UI.closeDialog('nrBackdrop'); });
       document.getElementById('nrBackdrop').addEventListener('click', function (e) { if (e.target.id === 'nrBackdrop') UI.closeDialog('nrBackdrop'); });
       render();
-    })();
+    });
   </script>
 </body>
 </html>

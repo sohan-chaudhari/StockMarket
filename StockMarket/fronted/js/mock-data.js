@@ -604,15 +604,20 @@
 
   /* Subtle simulated live tick loop */
   var tickListeners = [];
+  // In live mode (LEVERAGE_CONFIG.useMock === false) prices come from the backend,
+  // so the random walk is skipped; the loop still fires alerts + listeners.
+  var SIMULATE = !(global.LEVERAGE_CONFIG && global.LEVERAGE_CONFIG.useMock === false);
   setInterval(function () {
-    INDICES.forEach(function (x) {
-      var delta = (Math.random() - 0.49) * x.price * 0.00045;
-      x.price = Number((x.price + delta).toFixed(2));
-    });
-    STOCKS.forEach(function (x) {
-      var delta = (Math.random() - 0.49) * x.price * 0.0007;
-      x.price = Number((x.price + delta).toFixed(2));
-    });
+    if (SIMULATE) {
+      INDICES.forEach(function (x) {
+        var delta = (Math.random() - 0.49) * x.price * 0.00045;
+        x.price = Number((x.price + delta).toFixed(2));
+      });
+      STOCKS.forEach(function (x) {
+        var delta = (Math.random() - 0.49) * x.price * 0.0007;
+        x.price = Number((x.price + delta).toFixed(2));
+      });
+    }
     checkAlerts();
     tickListeners.forEach(function (fn) { try { fn(); } catch (e) {} });
   }, 2800);

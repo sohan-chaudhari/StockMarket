@@ -382,6 +382,8 @@
 .market-row-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 0; }
 .market-row-info { min-width: 0; flex: 1; }
 .market-row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ticker-avatar.has-logo { background: #fff; overflow: hidden; }
+.ticker-avatar.has-logo img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 2px; box-sizing: border-box; }
 .ticker-avatar {
   width: var(--avatar-size);
   height: var(--avatar-size);

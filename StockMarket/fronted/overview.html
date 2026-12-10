@@ -177,13 +177,16 @@
   </div>
 
   <script src="js/icons.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/data-service.js"></script>
   <script src="js/ui-components.js"></script>
   <script src="js/tool-panels.js"></script>
   <script src="js/side-panel.js"></script>
   <script src="js/chart-helpers.js"></script>
   <script>
-    (function () {
+    window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
       var params = new URLSearchParams(window.location.search);
       var ticker = (params.get('ticker') || 'RELIANCE').toUpperCase();
@@ -204,7 +207,7 @@
         var pct = D.pctChange(inst), pos = pct >= 0;
         document.getElementById('ovSymbol').textContent = inst.symbol;
         document.getElementById('ovName').textContent = inst.name;
-        document.getElementById('ovSector').textContent = inst.sector || inst.kind || 'Index';
+        document.getElementById('ovSector').textContent = inst.sector || inst.kind || (inst.exchange ? inst.exchange + ' Equity' : 'Index');
         document.getElementById('ovPrice').textContent = '₹' + UI.fmtNum(inst.price);
         var chg = document.getElementById('ovChange');
         chg.textContent = (pos ? '+' : '') + pct.toFixed(2) + '%';
@@ -220,8 +223,8 @@
         var cEl = document.getElementById('ovC');
         cEl.textContent = UI.fmtNum(inst.price);
         cEl.className = inst.price >= openP ? 'ui-text-green' : 'ui-text-red';
-        document.getElementById('ov52w').textContent = inst.w52L ? UI.fmtNum(inst.w52L, 0) + ' – ' + UI.fmtNum(inst.w52H, 0) : 'Benchmark';
-        document.getElementById('ovCap').textContent = inst.mcapCr ? '₹' + UI.fmtNum(inst.mcapCr, 0) + ' Cr' : 'Index';
+        document.getElementById('ov52w').textContent = inst.w52L ? UI.fmtNum(inst.w52L, 0) + ' – ' + UI.fmtNum(inst.w52H, 0) : (inst.kind === 'Index' ? 'Benchmark' : '—');
+        document.getElementById('ovCap').textContent = inst.mcapCr ? '₹' + UI.fmtNum(inst.mcapCr, 0) + ' Cr' : (inst.kind === 'Index' ? 'Index' : '—');
 
         var inWl = D.getWatchlist().indexOf(inst.symbol) >= 0;
         document.getElementById('ovWatchBtn').classList.toggle('is-saved', inWl);
@@ -267,7 +270,7 @@
           '<ul>' +
             '<li><strong>Valuation &amp; ROE:</strong> Trades at P/E <code>' + (inst.pe || 'N/A') + '</code> with ROE of <code>' + (inst.roe ? inst.roe + '%' : 'N/A') + '</code>.</li>' +
             '<li><strong>Price Structure:</strong> Trading cleanly above short-term support near <code>₹' + UI.fmtNum(sl, 0) + '</code> with target potential toward <code>₹' + UI.fmtNum(tgt, 0) + '</code>.</li>' +
-            '<li><strong>Sector Flow:</strong> Belongs to <strong>' + (inst.sector || 'Index') + '</strong> with active institutional volume participation.</li>' +
+            '<li><strong>Sector Flow:</strong> Belongs to <strong>' + (inst.sector || inst.kind || 'its sector') + '</strong> with active institutional volume participation.</li>' +
           '</ul>';
         document.getElementById('whyModalBody').innerHTML = thesisHtml;
         document.getElementById('ovAnalysisBody').innerHTML = thesisHtml;
@@ -276,7 +279,7 @@
           { k: 'P/E Ratio', v: inst.pe || '--' },
           { k: 'P/B Ratio', v: inst.pb || '--' },
           { k: 'ROE %', v: inst.roe ? inst.roe + '%' : '--' },
-          { k: 'Market Cap', v: inst.mcapCr ? '₹' + UI.fmtNum(inst.mcapCr, 0) + ' Cr' : 'Index' },
+          { k: 'Market Cap', v: inst.mcapCr ? '₹' + UI.fmtNum(inst.mcapCr, 0) + ' Cr' : (inst.kind === 'Index' ? 'Index' : '--') },
           { k: 'Dividend Yield', v: inst.divYield ? inst.divYield + '%' : '--' },
           { k: 'Volume', v: inst.volume ? (inst.volume / 1e6).toFixed(2) + 'M' : '--' },
           { k: '52W High', v: inst.w52H ? '₹' + UI.fmtNum(inst.w52H, 0) : '--' },
@@ -367,7 +370,7 @@
       renderChart();
       renderRecommendationAndNews();
       D.onTick(renderHeader);
-    })();
+    });
   </script>
 </body>
 </html>

@@ -9118,7 +9118,10 @@ def get_server_time():
 from fastapi.staticfiles import StaticFiles
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
+FRONTEND_DIR = os.path.abspath(os.getenv("FRONTEND_DIR") or os.path.join(BASE_DIR, "frontend"))
+# LOGOS_DIR lets the served frontend be swapped (FRONTEND_DIR) while the 5,990
+# logo SVGs stay where they are. Unset => <BASE_DIR>/frontend/logos, unchanged.
+LOGOS_DIR = os.path.abspath(os.getenv("LOGOS_DIR") or os.path.join(BASE_DIR, "frontend", "logos"))
 
 def _startup_backfill(tickers: list, now: datetime):
     """Background pre-warm yfinance cache for tickers (intraday not persisted to DB).
@@ -9714,8 +9717,7 @@ def _logo_svg(ticker: str) -> str:
 
 
 def _logos_dir() -> str:
-    here = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(os.path.dirname(here), "frontend", "logos")
+    return LOGOS_DIR
 
 
 def _ensure_logo_files(tickers, cap: int = 5000) -> int:
@@ -12968,7 +12970,7 @@ from fastapi.responses import FileResponse
 
 @app.get("/logos/{filename}")
 async def get_stock_logo(filename: str):
-    file_path = os.path.join(FRONTEND_DIR, "logos", filename)
+    file_path = os.path.join(LOGOS_DIR, filename)
     if os.path.isfile(file_path):
         # P2.2: real logos were served without a Cache-Control header, so the
         # browser had no freshness information and re-requested every logo on

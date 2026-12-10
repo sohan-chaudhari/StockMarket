@@ -346,7 +346,8 @@
           var sign = it.pct >= 0 ? '+' : '';
           html +=
             '<a class="ui-command-item" href="' + it.href + '">' +
-              '<span><strong>' + it.symbol + '</strong><small>' + it.name + '</small></span>' +
+              '<span class="ui-command-main">' + (it.kind === 'Stock' && global.LEVERAGE_DATA.mode === 'live' ? global.LEVERAGE_DATA.logoHtml(it.symbol, 24) : '') +
+              '<span><strong>' + it.symbol + '</strong><small>' + it.name + '</small></span></span>' +
               '<span class="ui-mono ' + cls + '" style="font-size:12px;">₹' + fmtNum(it.price) + ' (' + sign + it.pct.toFixed(2) + '%)</span>' +
             '</a>';
         });

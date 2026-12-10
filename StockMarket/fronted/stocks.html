@@ -86,10 +86,13 @@
   <div id="app-shell-footer"></div>
 
   <script src="js/icons.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
   <script src="js/mock-data.js"></script>
+  <script src="js/data-service.js"></script>
   <script src="js/ui-components.js"></script>
   <script>
-    (function () {
+    window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
       UI.initShell({
         activeNav: 'stocks',
@@ -117,7 +120,8 @@
           if (q && !s.symbol.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q)) return false;
           if (sec !== 'ALL' && s.sector !== sec) return false;
           if (rat !== 'ALL' && s.rating !== rat) return false;
-          if (s.pe > maxPe || s.aiScore < minSc) return false;
+          if (s.pe != null && s.pe > maxPe) return false;
+          if (minSc > 0 && (s.aiScore == null || s.aiScore < minSc)) return false;
           return true;
         });
 
@@ -129,18 +133,19 @@
         }
         tbody.innerHTML = rows.map(function (s) {
           var pct = D.pctChange(s), pos = pct >= 0;
-          var rCls = s.rating.indexOf('BUY') >= 0 ? 'ui-badge--green' : 'ui-badge--secondary';
+          var rCls = (s.rating || '').indexOf('BUY') >= 0 ? 'ui-badge--green' : 'ui-badge--secondary';
+          var dash = '<span class="ui-text-muted">—</span>';
           return (
             '<tr>' +
               '<td><a href="overview.html?ticker=' + s.symbol + '"><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + s.name + '</div></a></td>' +
               '<td><span class="ui-badge ui-badge--outline">' + s.sector + '</span></td>' +
               '<td class="is-num">₹' + UI.fmtNum(s.price) + '</td>' +
               '<td class="is-num ' + (pos ? 'ui-text-green' : 'ui-text-red') + '">' + (pos ? '+' : '') + pct.toFixed(2) + '%</td>' +
-              '<td class="is-num">' + s.pe + '</td>' +
-              '<td class="is-num">' + s.roe + '%</td>' +
-              '<td class="is-num ui-text-green">₹' + UI.fmtNum(s.target, 0) + '</td>' +
-              '<td><div style="display:flex;align-items:center;gap:6px;min-width:95px;"><div class="ui-progress"><div class="ui-progress-bar ui-progress-bar--green" style="width:' + s.aiScore + '%;"></div></div><span class="ui-mono" style="font-size:11px;">' + s.aiScore + '</span></div></td>' +
-              '<td><span class="ui-badge ' + rCls + '">' + s.rating + '</span></td>' +
+              '<td class="is-num">' + (s.pe != null ? s.pe : dash) + '</td>' +
+              '<td class="is-num">' + (s.roe != null ? s.roe + '%' : dash) + '</td>' +
+              '<td class="is-num ui-text-green">' + (s.target != null ? '₹' + UI.fmtNum(s.target, 0) : dash) + '</td>' +
+              '<td>' + (s.aiScore != null ? '<div style="display:flex;align-items:center;gap:6px;min-width:95px;"><div class="ui-progress"><div class="ui-progress-bar ui-progress-bar--green" style="width:' + s.aiScore + '%;"></div></div><span class="ui-mono" style="font-size:11px;">' + s.aiScore + '</span></div>' : dash) + '</td>' +
+              '<td>' + (s.rating ? '<span class="ui-badge ' + rCls + '">' + s.rating + '</span>' : dash) + '</td>' +
               '<td style="text-align:right;"><a href="overview.html?ticker=' + s.symbol + '" class="ui-btn ui-btn--primary ui-btn--sm">Inspect</a></td>' +
             '</tr>'
           );
@@ -162,7 +167,7 @@
 
       render();
       D.onTick(render);
-    })();
+    });
   </script>
 </body>
 </html>
