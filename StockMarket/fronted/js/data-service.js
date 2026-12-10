@@ -252,6 +252,8 @@
     if (hit && Date.now() - hit.at < 60000) return hit.p;
     var req = kind === 'D'
       ? API.get('/api/stock-data/range', { ticker: sym, range: '5Y' }, { timeout: 30000 })
+      : kind === 'W' ? API.get('/api/stock-data/weekly', { ticker: sym }, { timeout: 30000 })
+      : kind === 'M' ? API.get('/api/stock-data/monthly', { ticker: sym }, { timeout: 30000 })
       : API.get('/api/stock-data/intraday', { ticker: sym, interval: kind }, { timeout: 30000 });
     var p = req.then(function (rows) {
       var out = [];
@@ -306,6 +308,80 @@
     return liveSeries(sym, range === 'ALL' ? 'ALL' : range).catch(function (e) {
       log('series failed', sym, range, e);
       return { points: [], history: [], error: true };
+    });
+  };
+
+
+  /* ---------- full-chart candles (chart.html) ----------
+     D.getChartCandles(sym, tf) -> Promise<{ candles, hasMore }>
+       tf: 5m 15m 30m 1h (30m/1h are built from 5m on NSE session boundaries)
+           1D 3M 6M 1Y ALL (daily, newest 1500 bars)   1W   1M
+     Time convention of the chart-pro engines: intraday = REAL UTC epoch seconds (they add
+     +5.5 h themselves for labels); daily / weekly / monthly = UTC midnight of the IST date.
+     D.getOlderDaily(sym, firstBarTime) pages further back for the daily chart. */
+  var SESSION_OPEN_MIN = 9 * 60 + 15, SESSION_CLOSE_MIN = 15 * 60 + 30;
+
+  function aggregate(bars, stepMin) {
+    var out = [], cur = null;
+    bars.forEach(function (b) {
+      var day = Math.floor(b.time / 86400) * 86400;
+      var min = Math.floor((b.time - day) / 60);
+      if (min < SESSION_OPEN_MIN || min >= SESSION_CLOSE_MIN) return;
+      var t = day + (SESSION_OPEN_MIN + Math.floor((min - SESSION_OPEN_MIN) / stepMin) * stepMin) * 60;
+      if (cur && cur.time === t) {
+        cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low);
+        cur.close = b.close; cur.value = b.close; cur.volume += b.volume;
+      } else {
+        cur = { time: t, open: b.open, high: b.high, low: b.low, close: b.close, value: b.close, volume: b.volume };
+        out.push(cur);
+      }
+    });
+    return out;
+  }
+
+  function mapDailyRows(rows) {
+    var out = [];
+    (rows || []).forEach(function (r) {
+      var o = num(r.open), h = num(r.high), l = num(r.low), c = num(r.close);
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.time));
+      if (!m || !(c > 0) || !(o > 0) || !(h > 0) || !(l > 0)) return;
+      out.push({ time: Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000, open: o, high: h, low: l, close: c, value: c, volume: num(r.volume) || 0 });
+    });
+    out.sort(function (a, b) { return a.time - b.time; });
+    return out;
+  }
+
+  function fetchChartDaily(sym) {
+    var key = sym + '|CD', hit = barsCache[key];
+    if (hit && Date.now() - hit.at < 60000) return hit.p;
+    var p = API.get('/api/stock-data/range/paginated', { ticker: sym, limit: 1500 }, { timeout: 30000 }).then(function (r) {
+      return { candles: mapDailyRows(r && r.data), hasMore: !!(r && r.has_more) };
+    });
+    barsCache[key] = { at: Date.now(), p: p };
+    p.catch(function () { delete barsCache[key]; });
+    return p;
+  }
+
+  D.getChartCandles = function (sym, tf) {
+    sym = String(sym || '').toUpperCase();
+    var DAY_OFF = 15 * 3600 + 30 * 60;                   // fetchBars() puts daily bars at the 15:30 close
+    var wrap = function (candles) { return { candles: candles, hasMore: false }; };
+    var toUtc = function (bars) { return bars.map(function (b) { return Object.assign({}, b, { time: b.time - IST_S }); }); };
+    if (tf === '5m' || tf === '15m') return fetchBars(sym, tf).then(function (b) { return wrap(toUtc(b)); });
+    if (tf === '30m' || tf === '1h') return fetchBars(sym, '5m').then(function (b) { return wrap(toUtc(aggregate(b, tf === '30m' ? 30 : 60))); });
+    if (tf === '1W' || tf === '1M') {
+      return fetchBars(sym, tf === '1W' ? 'W' : 'M').then(function (bars) {
+        return wrap(bars.map(function (b) { return Object.assign({}, b); }));
+      });
+    }
+    return fetchChartDaily(sym);                         // 1D, 3M, 6M, 1Y, ALL
+  };
+
+  D.getOlderDaily = function (sym, firstBarTime) {
+    sym = String(sym || '').toUpperCase();
+    var before = new Date(firstBarTime * 1000).toISOString().slice(0, 10);
+    return API.get('/api/stock-data/range/paginated', { ticker: sym, before: before, limit: 1500 }, { timeout: 30000 }).then(function (r) {
+      return { candles: mapDailyRows(r && r.data), hasMore: !!(r && r.has_more) };
     });
   };
 

@@ -13,7 +13,9 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
   market-cap tags only exist for tickers in movers lists; SECTORS / sector dropdown / charts / watchlist / positions still mock (Phases 5-8).
 - Phase 4 DONE (js/live-feed.js: /ws/dashboard ticks into INDICES/STOCKS/extras, reconnect + REST fallback, backend market status).
 - Phase 5 PARTIAL: overview.html and the dashboard NIFTY minichart use real candles via LEVERAGE_DATA.getSeries (1D/1W/1M/1Y/All), real 52W range, real ticker news.
-  Still simulated: chart.html (full chart + drawings), index sector/option panels. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
+- Phase 5 DONE for chart.html: real candles for 5m/15m/30m/1h/1D/1W/1M/3M/6M/1Y/ALL (30m/1h built from 5m on NSE session boundaries), forming candle from the live feed,
+  older daily bars paged in on scroll-left, IST axis + crosshair labels. Time convention: intraday = real UTC epoch, daily/weekly/monthly = UTC midnight of the IST date (what chart-pro expects).
+  Still simulated: index sector/option panels. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
   Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 
 ## Ground facts (from the exploration)

@@ -8,14 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210a" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261210a" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210a" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210a" />
-  <link rel="stylesheet" href="css/chart-pro/drawings.css?v=20261210a" />
-  <link rel="stylesheet" href="css/chart-pro/drawing-props.css?v=20261210a" />
-  <link rel="stylesheet" href="css/chart-page.css?v=20261210a" />
-  <script src="js/lightweight-charts.js?v=20261210a"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261210d" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261210d" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210d" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210d" />
+  <link rel="stylesheet" href="css/chart-pro/drawings.css?v=20261210d" />
+  <link rel="stylesheet" href="css/chart-pro/drawing-props.css?v=20261210d" />
+  <link rel="stylesheet" href="css/chart-page.css?v=20261210d" />
+  <script src="js/lightweight-charts.js?v=20261210d"></script>
 </head>
 <body class="rail-md has-side-rail ch-page" data-rail-watchlist>
   <div id="app-shell-top"></div>
@@ -125,32 +125,34 @@
   <div id="indicatorMenu" class="indicator-menu" style="display:none;"></div>
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261210a"></script>
-  <script src="js/config.js?v=20261210a"></script>
-  <script src="js/api.js?v=20261210a"></script>
-  <script src="js/mock-data.js?v=20261210a"></script>
-  <script src="js/data-service.js?v=20261210a"></script>
-  <script src="js/live-feed.js?v=20261210a"></script>
-  <script src="js/ui-components.js?v=20261210a"></script>
-  <script src="js/tool-panels.js?v=20261210a"></script>
-  <script src="js/side-panel.js?v=20261210a"></script>
+  <script src="js/icons.js?v=20261210d"></script>
+  <script src="js/config.js?v=20261210d"></script>
+  <script src="js/api.js?v=20261210d"></script>
+  <script src="js/mock-data.js?v=20261210d"></script>
+  <script src="js/data-service.js?v=20261210d"></script>
+  <script src="js/live-feed.js?v=20261210d"></script>
+  <script src="js/ui-components.js?v=20261210d"></script>
+  <script src="js/tool-panels.js?v=20261210d"></script>
+  <script src="js/side-panel.js?v=20261210d"></script>
   <!-- Drawing + indicator engines (copied unchanged from the live frontend) -->
-  <script src="js/chart-pro/axis-format.js?v=20261210a"></script>
-  <script src="js/chart-pro/tv-icons.js?v=20261210a"></script>
-  <script src="js/chart-pro/drawing-core.js?v=20261210a"></script>
-  <script src="js/chart-pro/drawings.js?v=20261210a"></script>
-  <script src="js/chart-pro/toolbarConfig.js?v=20261210a"></script>
-  <script src="js/chart-pro/drawing-toolbar.js?v=20261210a"></script>
-  <script src="js/chart-pro/indicators.js?v=20261210a"></script>
-  <script src="js/chart-pro/drawing-props.js?v=20261210a"></script>
-  <script src="js/chart-pro/drawing-props-wire.js?v=20261210a"></script>
-  <script src="js/chart-pro/tool-style-memory.js?v=20261210a"></script>
-  <script src="js/chart-page.js?v=20261210a"></script>
+  <script src="js/chart-pro/axis-format.js?v=20261210d"></script>
+  <script src="js/chart-pro/tv-icons.js?v=20261210d"></script>
+  <script src="js/chart-pro/drawing-core.js?v=20261210d"></script>
+  <script src="js/chart-pro/drawings.js?v=20261210d"></script>
+  <script src="js/chart-pro/toolbarConfig.js?v=20261210d"></script>
+  <script src="js/chart-pro/drawing-toolbar.js?v=20261210d"></script>
+  <script src="js/chart-pro/indicators.js?v=20261210d"></script>
+  <script src="js/chart-pro/drawing-props.js?v=20261210d"></script>
+  <script src="js/chart-pro/drawing-props-wire.js?v=20261210d"></script>
+  <script src="js/chart-pro/tool-style-memory.js?v=20261210d"></script>
+  <script src="js/chart-page.js?v=20261210d"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
       var params = new URLSearchParams(window.location.search);
-      var inst = D.findInstrument((params.get('ticker') || 'SBIN').toUpperCase());
+      var wantSym = (params.get('ticker') || 'SBIN').toUpperCase();
+      var inst = D.findInstrument(wantSym);
+      var chartSym = D.isKnown(wantSym) ? inst.symbol : wantSym;   // live mode: an unknown symbol shows a message, never another stock
       var sheetSide = 'BUY', sheetTicker = inst.symbol;
 
       UI.initShell({ activeNav: 'stocks', showBack: false, hidePnlBar: true });
@@ -164,6 +166,7 @@
         // Clicking a watchlist row switches the chart in place; the panel stays open
         onSelect: function (sym) {
           inst = D.findInstrument(sym);
+          wantSym = chartSym = inst.symbol;
           sheetTicker = inst.symbol;
           chartCtl.setSymbol(inst.symbol);
           sidePanel.setActive(inst.symbol);
@@ -202,10 +205,10 @@
       }
 
       /* chart */
-      var chartCtl = LEVERAGE_CHART_PAGE.create({ symbol: inst.symbol, tf: 'ALL' });
+      var chartCtl = LEVERAGE_CHART_PAGE.create({ symbol: chartSym, tf: 'ALL' });
 
       function renderHeader() {
-        document.getElementById('chart-ticker-name').textContent = inst.symbol;
+        document.getElementById('chart-ticker-name').textContent = D.isKnown(wantSym) ? inst.symbol : chartSym;
       }
 
       var tfBtn = document.getElementById('chTfBtn'), tfMenu = document.getElementById('chTfMenu');

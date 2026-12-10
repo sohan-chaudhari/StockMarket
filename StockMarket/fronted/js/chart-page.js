@@ -3,8 +3,10 @@
    Builds the Lightweight Chart and publishes it on the globals the
    drawing + indicator engines (js/chart-pro/) expect:
      window.bigChart, bigCandleSeries, _chartCandles, currentTicker
-   Candles are generated locally (seeded, ends at the instrument's price);
-   nothing here talks to a backend.
+   Mock mode : candles are generated locally (seeded, ends at the instrument's price).
+   Live mode : real candles from the backend via LEVERAGE_DATA.getChartCandles(),
+               a forming candle driven by the live feed, older daily bars paged in
+               when you scroll to the left edge.
    ========================================================== */
 (function (global) {
   var D = global.LEVERAGE_DATA, UI = global.LEVERAGE_UI;
@@ -148,13 +150,65 @@
       ch.className = chg >= 0 ? 'ui-text-green' : 'ui-text-red';
     }
 
-    function load() {
-      candles = genCandles(symbol, baseTf(tf));
+    var live = D.mode === 'live';
+    var loadToken = 0, hasMoreOlder = false, loadingOlder = false;
+
+    /* message laid over the chart (loading / error / empty) */
+    function showMsg(text) {
+      var m = document.getElementById('chartMsg');
+      if (!text) { if (m) m.remove(); return; }
+      if (!m) {
+        m = document.createElement('div');
+        m.id = 'chartMsg';
+        m.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;z-index:5;pointer-events:none;color:var(--text-secondary,#9a9aa6);font:500 13px system-ui,sans-serif;text-align:center;padding:24px;';
+        hostBox.appendChild(m);
+      }
+      m.textContent = text;
+    }
+    function setAll(list) {
+      candle.setData(list.map(function (c) { return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }; }));
+      line.setData(list.map(function (c) { return { time: c.time, value: c.close }; }));
+      volume.setData(list.map(function (c) { return { time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(8,153,129,.45)' : 'rgba(242,54,69,.45)' }; }));
+    }
+
+    /* chart-pro engines expect intraday times as REAL UTC epoch (they add +5.5 h for labels), so the
+       chart's own axis + crosshair must show IST too. Daily/weekly/monthly times are UTC midnight of the date. */
+    var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    function p2(n) { return n < 10 ? '0' + n : '' + n; }
+    function setAxis(intraday) {
+      var off = intraday ? IST * 1000 : 0;
+      chart.applyOptions({
+        timeScale: {
+          tickMarkFormatter: function (t, type) {
+            var d = new Date((typeof t === 'number' ? t * 1000 : Date.UTC(t.year, t.month - 1, t.day)) + off);
+            if (type === 0) return '' + d.getUTCFullYear();
+            if (type === 1) return MON[d.getUTCMonth()];
+            // intraday: Lightweight Charts flags mid-session marks as "day" too; only the session's first bar (09:15) is a date mark
+            if (intraday && type >= 2) {
+              var hh = d.getUTCHours(), mm = d.getUTCMinutes();
+              return (hh === 9 && mm < 30) ? '' + d.getUTCDate() : p2(hh) + ':' + p2(mm);
+            }
+            if (type === 2) return '' + d.getUTCDate();
+            return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
+          }
+        },
+        localization: {
+          timeFormatter: function (t) {
+            var d = new Date((typeof t === 'number' ? t * 1000 : Date.UTC(t.year, t.month - 1, t.day)) + off);
+            var date = p2(d.getUTCDate()) + ' ' + MON[d.getUTCMonth()] + " '" + String(d.getUTCFullYear()).slice(2);
+            return intraday ? date + '  ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) : date;
+          }
+        }
+      });
+    }
+
+    function apply(list, more) {
+      setAxis(!!TF[baseTf(tf)].intraday);
+      candles = list;
+      hasMoreOlder = !!more;
       global._chartCandles = candles;
       global._lastFormingRange = tf;
-      candle.setData(candles.map(function (c) { return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }; }));
-      line.setData(candles.map(function (c) { return { time: c.time, value: c.close }; }));
-      volume.setData(candles.map(function (c) { return { time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(8,153,129,.45)' : 'rgba(242,54,69,.45)' }; }));
+      setAll(candles);
       var n = candles.length, show = RANGES[tf] !== undefined ? RANGES[tf] : (TF[tf].intraday ? 120 : 110);
       if (show === 0) chart.timeScale().fitContent();
       else chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show), to: n + 6 });
@@ -163,10 +217,83 @@
       if (global.toolManager) global.toolManager._needsRedraw = true;
     }
 
+    function load() {
+      if (!live) {
+        var gen = genCandles(symbol, baseTf(tf));
+        if (TF[baseTf(tf)].intraday) gen.forEach(function (c) { c.time -= IST; });   // demo times are IST wall clock -> real UTC
+        apply(gen, false);
+        return;
+      }
+      var token = ++loadToken;
+      hasMoreOlder = false;
+      if (!D.isKnown(symbol)) { candles = []; global._chartCandles = candles; setAll([]); showMsg('No instrument called \u201c' + String(symbol).replace(/[^A-Za-z0-9&_.\-]/g, '') + '\u201d. Use search to find the right symbol.'); return; }
+      showMsg('Loading chart\u2026');
+      D.watch([symbol]);
+      D.ensureInstruments([symbol]);
+      D.getChartCandles(symbol, baseTf(tf)).then(function (res) {
+        if (token !== loadToken) return;                     // symbol / timeframe changed meanwhile
+        if (!res.candles.length) {
+          candles = []; global._chartCandles = candles; setAll([]);
+          showMsg('No ' + (TF[baseTf(tf)] ? TF[baseTf(tf)].label : '') + ' chart data stored for ' + symbol + ' yet.');
+          return;
+        }
+        showMsg('');
+        apply(res.candles, res.hasMore);
+      }).catch(function () {
+        if (token !== loadToken) return;
+        showMsg('Could not load chart data. Check your connection and try again.');
+      });
+    }
+
+    /* scroll to the left edge of the daily chart -> page in older bars */
+    chart.timeScale().subscribeVisibleLogicalRangeChange(function (r) {
+      if (!live || !r || !hasMoreOlder || loadingOlder || !candles.length || baseTf(tf) !== '1D') return;
+      if (r.from > 15) return;
+      loadingOlder = true;
+      var token = loadToken, firstTime = candles[0].time;
+      D.getOlderDaily(symbol, firstTime).then(function (res) {
+        loadingOlder = false;
+        if (token !== loadToken) return;
+        hasMoreOlder = res.hasMore;
+        var older = res.candles.filter(function (c) { return c.time < firstTime; });
+        if (!older.length) { hasMoreOlder = false; return; }
+        var vr = chart.timeScale().getVisibleLogicalRange();
+        candles = older.concat(candles);
+        global._chartCandles = candles;
+        setAll(candles);
+        if (vr) chart.timeScale().setVisibleLogicalRange({ from: vr.from + older.length, to: vr.to + older.length });
+        if (global.IndicatorEngine) global.IndicatorEngine.onCandlesLoaded(candles, tf);
+        if (global.toolManager) global.toolManager._needsRedraw = true;
+      }).catch(function () { loadingOlder = false; });
+    });
+
+    /* start time of the candle that contains "now" (IST-as-UTC seconds), or null when the market is shut */
+    function currentSlot() {
+      var st = D.getMarketStatus();
+      if (!st.open) return null;
+      var base = baseTf(tf), nowIst = Math.floor(Date.now() / 1000) + IST;
+      var day = Math.floor(nowIst / 86400) * 86400, min = Math.floor((nowIst - day) / 60);
+      if (TF[base].intraday) {
+        var step = TF[base].step / 60;
+        if (min < 555 || min >= 930) return null;
+        return day + (555 + Math.floor((min - 555) / step) * step) * 60 - IST;   // real UTC, like the loaded candles
+      }
+      if (base === '1W') return day - ((new Date(day * 1000).getUTCDay() + 6) % 7) * 86400;
+      if (base === '1M') { var d = new Date(day * 1000); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000; }
+      return day;                                            // 1D and the range presets
+    }
+
     /* live tick: move the forming (last) candle with the instrument price */
     function tick() {
       var inst = D.findInstrument(symbol), last = candles[candles.length - 1];
       if (!last) return;
+      if (live) {
+        var slot = currentSlot();
+        if (slot && slot > last.time && inst.price > 0) {      // a new period started: open its candle at the previous close
+          last = { time: slot, open: last.close, high: Math.max(last.close, inst.price), low: Math.min(last.close, inst.price), close: inst.price, volume: 0 };
+          candles.push(last);
+        }
+      }
       last.close = inst.price;
       last.high = Math.max(last.high, inst.price);
       last.low = Math.min(last.low, inst.price);
