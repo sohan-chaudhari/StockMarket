@@ -181,3 +181,23 @@ What changed:
 - **Stocks table**: rows are built once and only changed cells are written; sort order stays stable until a filter changes or fresh screener data arrives; the screener refreshes once a minute for rows that are not streaming. Scroll position, hover and text selection survive ticks (checked).
 
 Not done / not approved: gzip (item 1) and hashed asset names (item 7). Topic count is above the 35-45 target (48-57) because the tape and movers scopes are always on.
+
+---
+
+## Part 4 - Chart data checked against the `candles` table
+
+Method: for 8 tickers (SBIN, HDFCBANK, ITC, NIFTY, BANKNIFTY, RELIANCE, SYNCOMF, DRREDDY) x 4 ranges, the points the Overview plots were compared with the rows in `candles`, bar by bar (time, open, high, low, close, tolerance half a paisa). Before the fix 26 of 32 matched; after, 30 of 32 (the other two differ only by one extra 2026-09-28 bar the API supplies and the table lacks).
+
+What was wrong and is fixed (frontend only, `js/data-service.js`):
+* **1W** was built from the stored 15m series, which is stale in the table (15m/30m/1h stop in Jun-Sep 2026; only 5m and 1D are current) and had a 3-month hole for some tickers (HDFCBANK, ITC). The chart joined September to December and the price axis stretched to September's prices. 1W now uses the table's complete 5m bars (last 5 sessions) grouped to 15 min.
+* **Chart page 15m** had the same problem; it is now derived from 5m like 30m and 1h.
+* **ALL** showed only ~2 years of daily bars; it now uses the weekly series (back to 1996), falls back to daily for very new listings.
+* **1M / 1Y** cut by bar count (22 / 250); now by calendar (30 / 365 days). The 52-week range uses the same 365-day window.
+* **Stale cache**: the backend corrects daily bars after the close (SBIN 7 and 8 Dec changed by Rs 4-5), but a copy taken after 15:30 was treated as final, and a copy older than ~10 trading days would have left a permanent hole (the daily `limit` returns the newest N rows). Copies are now re-checked for 2 h after the close, the refresh window re-reads the last 8 daily bars and is sized by the gap, and the IndexedDB key was versioned (`c2|`) so old copies are discarded.
+* **ALL line**: single weekly bars far outside both neighbours (e.g. HDFCBANK 2003-03-17 close 38.95 between weeks at 9.7) are skipped for the line only.
+
+Not fixed - data in the table (needs a backend/data job):
+* `candles` 15m / 30m / 1h are not being kept up to date (newest rows Jun-Sep 2026); 1W / 1M stored rows are sparse or old for many tickers until the API backfills them on demand.
+* Daily rows from Yahoo (`data_source = YFINANCE`, Sep 2025 - mid 2026) have long-decimal values that look dividend-adjusted, while the weekly bars the API serves for the same weeks are raw (SBIN week of 2026-02-23: high 1212.84 in daily vs 1234.70 weekly). 52-week highs derived from those days are therefore ~1-2 % low.
+* A few single-week bad prints in the old weekly history (HDFCBANK x5, RELIANCE, DRREDDY).
+* 2026-09-28 is missing for a few tickers (HDFCBANK, RELIANCE; 3,345 of ~3,390 have it).

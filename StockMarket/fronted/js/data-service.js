@@ -331,10 +331,17 @@
     var n = st.bars.length, last = st.bars[n - 1].time, req;
     if (kind === '5m' || kind === '15m') req = API.get('/api/stock-data/intraday/since', { ticker: sym, interval: kind, since: last - (kind === '5m' ? 600 : 1800) }, { timeout: 20000, retries: 1 })
       .then(function (rows) { return mapRows(kind, Array.isArray(rows) ? rows : (rows && rows.data)); });
-    else if (kind === 'D') req = API.get('/api/stock-data/range/paginated', { ticker: sym, after: dateOf(st.bars[Math.max(0, n - 4)].time), limit: 10 }, { timeout: 20000, retries: 1 })
-      .then(function (r) { return mapRows('D', r && r.data); });
-    else req = API.get('/api/stock-data/history-before', { ticker: sym, timeframe: kind === 'W' ? '1W' : '1M', before: 9999999999, limit: 3 }, { timeout: 20000, retries: 1 })
-      .then(function (r) { return mapRows(kind, r && r.data); });
+    else if (kind === 'D') {
+      var back = st.bars[Math.max(0, n - 8)].time;                     // re-read the last 8 bars: they can be corrected after the close
+      var gapDays = Math.ceil((Date.now() / 1000 - back) / 86400);
+      req = API.get('/api/stock-data/range/paginated', { ticker: sym, after: dateOf(back), limit: Math.min(600, Math.max(20, Math.ceil(gapDays * 5 / 7) + 10)) }, { timeout: 20000, retries: 1 })
+        .then(function (r) { return mapRows('D', r && r.data); });
+    } else {
+      var unit = kind === 'W' ? 7 * 86400 : 30 * 86400;
+      var lim = Math.min(400, Math.max(4, Math.ceil((Date.now() / 1000 - last) / unit) + 3));
+      req = API.get('/api/stock-data/history-before', { ticker: sym, timeframe: kind === 'W' ? '1W' : '1M', before: 9999999999, limit: lim }, { timeout: 20000, retries: 1 })
+        .then(function (r) { return mapRows(kind, r && r.data); });
+    }
     return req;
   }
 
@@ -344,24 +351,32 @@
     clearTimeout(candTimer);
     candTimer = setTimeout(function () {
       var keys = Object.keys(candDirty); candDirty = {};
-      kvGet('c1|index').then(function (idx) {
+      kvGet('c2|index').then(function (idx) {
         idx = idx || {};
         keys.forEach(function (k) {
           var st = CAND[k]; if (!st) return;
           idx[k] = Date.now();
-          kvSet('c1|' + k, { bars: st.bars.slice(-4000), hasMore: st.hasMore, at: st.at });
+          kvSet('c2|' + k, { bars: st.bars.slice(-4000), hasMore: st.hasMore, at: st.at });
         });
         var all = Object.keys(idx);
         if (all.length > 40) {
-          all.sort(function (a, b) { return idx[a] - idx[b]; }).slice(0, all.length - 40).forEach(function (k) { delete idx[k]; kvDel('c1|' + k); });
+          all.sort(function (a, b) { return idx[a] - idx[b]; }).slice(0, all.length - 40).forEach(function (k) { delete idx[k]; kvDel('c2|' + k); });
         }
-        kvSet('c1|index', idx);
+        kvSet('c2|index', idx);
       });
     }, 1500);
   }
+  /* copies written by the first version (prefix c1) could contain holes: remove them once */
+  setTimeout(function () {
+    kvGet('c1|index').then(function (idx) {
+      if (!idx) return;
+      Object.keys(idx).forEach(function (k) { kvDel('c1|' + k); });
+      kvDel('c1|index');
+    }).catch(function () {});
+  }, 4000);
   function candLoad(key) {
     if (CAND[key]) return Promise.resolve(CAND[key]);
-    return kvGet('c1|' + key).then(function (v) {
+    return kvGet('c2|' + key).then(function (v) {
       if (v && v.bars && v.bars.length && !CAND[key]) CAND[key] = { bars: v.bars, hasMore: !!v.hasMore, at: v.at || 0 };
       return CAND[key] || null;
     });
@@ -387,7 +402,9 @@
   function refreshIfStale(sym, kind, st, key) {
     var open = D.getMarketStatus().open, age = Date.now() - st.at;
     var intraday = kind === '5m' || kind === '15m';
-    var stale = open ? age > (intraday ? 20000 : kind === 'D' ? 45000 : 300000) : st.at < lastCloseMs();
+    var closeMs = lastCloseMs();
+    var stale = open ? age > (intraday ? 20000 : kind === 'D' ? 45000 : 300000)
+                     : st.at < closeMs + 2 * 3600000 && (age > 300000 || st.at < closeMs);   // end-of-day corrections land within ~2 h of the close
     if (!stale) return Promise.resolve(st);
     return fetchDelta(sym, kind, st).then(function (fresh) {
       if (fresh.length) st.bars = mergeBars(st.bars, fresh);
@@ -409,30 +426,75 @@
 
   /* ---- Overview / mini chart ---- */
   function toOverview(kind, bars) {                                  // demo convention: IST wall clock as UTC; a daily bar sits at its 15:30 close
-    var off = kind === 'D' ? 55800 : IST_S;
+    var off = (kind === 'D' || kind === 'W' || kind === 'M') ? 55800 : IST_S;
     return bars.map(function (b) { return Object.assign({}, b, { time: b.time + off }); });
   }
-  function liveSeries(sym, range) {
-    if (range === '1D' || range === '1W') {
-      var kind = range === '1D' ? '5m' : '15m';
-      return need(sym, kind, 160).then(function (st) {
-        var bars = toOverview(kind, st.bars);
-        if (!bars.length) return { points: [], history: [] };
-        var days = [];
-        bars.forEach(function (b) { var d = istDay(b.time); if (days[days.length - 1] !== d) days.push(d); });
-        var take = range === '1W' ? 5 : 1;
-        if (range === '1D' && bars.filter(function (b) { return istDay(b.time) === days[days.length - 1]; }).length < 12 && days.length > 1) take = 2;
-        var keep = days.slice(-take);
-        var start = bars.findIndex(function (b) { return keep.indexOf(istDay(b.time)) >= 0; });
-        return { points: bars.slice(start), history: bars.slice(0, start) };
-      });
-    }
+  /* Each range reads the series that is complete in the candles table:
+       1D   latest session of 5m bars
+       1W   last 5 sessions of 5m bars, grouped to 15 min   (the stored 15m series is stale / has holes, so it is not used)
+       1M   daily bars, last 30 calendar days   1Y  daily bars, last 365 calendar days
+       ALL  weekly bars, the table's whole history (falls back to daily for very new listings)
+     `history` = earlier bars of the same series, one scroll away (never mixed with another series or across a gap). */
+  function sessionDays(bars) {
+    var days = [];
+    bars.forEach(function (b) { var d = istDay(b.time); if (days[days.length - 1] !== d) days.push(d); });
+    return days;
+  }
+  function split(bars, from) {                                       // bars at index >= from are the chart, the rest is scroll-back history
+    return { points: bars.slice(from), history: bars.slice(0, from) };
+  }
+  /* The stored weekly history (1996 onwards, from Yahoo) has a few single-week bad prints, e.g. HDFCBANK 2003-03-17 closes at
+     38.95 between weeks at 9.7. A listed share cannot jump 1.8x and fall back the next week (NSE price bands are far tighter), so a
+     bar far outside BOTH neighbours is skipped for the line only; the table itself is not touched. */
+  function dropBadPrints(bars) {
+    return bars.filter(function (b, i) {
+      if (i === 0 || i === bars.length - 1) return true;
+      var p = bars[i - 1].close, n = bars[i + 1].close;
+      return !(b.close > 1.8 * Math.max(p, n) || b.close < 0.55 * Math.min(p, n));
+    });
+  }
+  function dailyRange(sym, spanDays) {
     return need(sym, 'D', 520).then(function (st) {
       var bars = toOverview('D', st.bars);
-      var n = range === '1M' ? 22 : range === '1Y' ? 250 : bars.length;
-      var start = Math.max(0, bars.length - n);
-      return { points: bars.slice(start), history: bars.slice(0, start) };
+      if (!bars.length) return { points: [], history: [] };
+      if (!spanDays) return { points: bars, history: [] };
+      var cut = bars[bars.length - 1].time - spanDays * 86400;
+      var start = bars.findIndex(function (b) { return b.time >= cut; });
+      return split(bars, start < 0 ? 0 : start);
     });
+  }
+  function liveSeries(sym, range) {
+    if (range === '1D') {
+      return need(sym, '5m', 160).then(function (st) {
+        var bars = toOverview('5m', st.bars);
+        if (!bars.length) return { points: [], history: [] };
+        var days = sessionDays(bars), take = 1;
+        if (bars.filter(function (b) { return istDay(b.time) === days[days.length - 1]; }).length < 12 && days.length > 1) take = 2;   // just after the open
+        var keep = days.slice(-take);
+        return split(bars, bars.findIndex(function (b) { return keep.indexOf(istDay(b.time)) >= 0; }));
+      });
+    }
+    if (range === '1W') {
+      return need(sym, '5m', 420).then(function (st) {
+        var bars = toOverview('5m', st.bars);
+        if (!bars.length) return { points: [], history: [] };
+        var days = sessionDays(bars), keep = days.slice(-5);
+        var r = split(bars, bars.findIndex(function (b) { return keep.indexOf(istDay(b.time)) >= 0; }));
+        var hist = r.history;
+        if (days.length > keep.length && hist.length) {              // the 420-bar window may have cut the oldest session: leave it out
+          hist = hist.filter(function (b) { return istDay(b.time) !== days[0]; });
+        }
+        return { points: aggregate(r.points, 15), history: aggregate(hist, 15) };
+      });
+    }
+    if (range === 'ALL') {
+      return need(sym, 'W', 2000).then(function (st) {
+        var bars = dropBadPrints(toOverview('W', st.bars));
+        if (bars.length >= 8) return { points: bars, history: [] };
+        return dailyRange(sym, 0);
+      });
+    }
+    return dailyRange(sym, range === '1M' ? 30 : 365);
   }
   D.getSeries = function (sym, range) {
     sym = String(sym || '').toUpperCase();
@@ -453,7 +515,8 @@
       var inst = D.INDICES.find(function (x) { return x.symbol === sym; }) ||
                  D.STOCKS.find(function (x) { return x.symbol === sym; }) || makeExtra(sym);
       if (!inst || !st.bars.length) return;
-      var yr = st.bars.slice(-250);
+      var lastT = st.bars[st.bars.length - 1].time;
+      var yr = st.bars.filter(function (b) { return b.time >= lastT - 365 * 86400; });
       inst.w52H = Math.max.apply(null, yr.map(function (b) { return b.high; }));
       inst.w52L = Math.min.apply(null, yr.map(function (b) { return b.low; }));
       var last = st.bars[st.bars.length - 1];
@@ -482,7 +545,7 @@
   }
   function tfSpec(tf) {                                              // chart timeframe -> store kind, initial count, derived step
     if (tf === '5m') return { kind: '5m', count: 600 };
-    if (tf === '15m') return { kind: '15m', count: 400 };
+    if (tf === '15m') return { kind: '5m', count: 1200, step: 15 };
     if (tf === '30m') return { kind: '5m', count: 900, step: 30 };
     if (tf === '1h') return { kind: '5m', count: 900, step: 60 };
     if (tf === '1W') return { kind: 'W', count: 400 };
