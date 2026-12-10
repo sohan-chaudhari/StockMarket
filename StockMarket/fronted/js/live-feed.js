@@ -1,0 +1,144 @@
+/* ==========================================================
+   LEVERAGE — live price feed (Phase 4)
+   WebSocket /ws/dashboard -> LEVERAGE_DATA instruments (INDICES / STOCKS / extras).
+   Pages re-render through D.onTick (mock-data.js fires listeners every ~2.8 s).
+   - subscribes: the 5 indices, the viewed symbol, the busiest working-set stocks,
+     plus anything pages add with D.watch(['SBIN', ...])
+   - reconnects with back-off, pings, closes on pagehide (bfcache) and reopens on pageshow
+   - REST fallback: POST /api/live-prices every 10 s while the socket is down
+   - D.getMarketStatus() follows the backend 'market_status' message (holidays included)
+   Live mode only; in mock mode this file does nothing.
+   ========================================================== */
+(function (global) {
+  var D = global.LEVERAGE_DATA, CFG = global.LEVERAGE_CONFIG || {}, API = global.LEVERAGE_API;
+  if (!D || D.mode !== 'live' || !API) return;
+
+  var MAX_TOPICS = 70;
+  var ws = null, open = false, closing = false, retry = 0, retryTimer = null, pingTimer = null, pollTimer = null;
+  var topics = {};                                  // symbol -> true
+  var sent = {};                                    // symbols the server already has
+  var marketStatus = null;                          // 'open' | 'closed' | ... from the backend
+  var lastTickAt = 0;
+
+  function log() { if (CFG.debug && global.console) console.log.apply(console, ['[LEVERAGE ws]'].concat([].slice.call(arguments))); }
+
+  function viewedSymbol() {
+    var m = /[?&](?:ticker|symbol)=([^&]+)/i.exec(global.location.search);
+    return m ? decodeURIComponent(m[1]).toUpperCase() : null;
+  }
+  function defaultTopics() {
+    var out = D.INDICES.map(function (x) { return x.symbol; });
+    var v = viewedSymbol();
+    if (v && out.indexOf(v) < 0) out.push(v);
+    D.STOCKS.slice().sort(function (a, b) { return (b.volume || 0) - (a.volume || 0); })
+      .slice(0, 45).forEach(function (s) { if (out.indexOf(s.symbol) < 0) out.push(s.symbol); });
+    return out;
+  }
+
+  function send(obj) { try { if (ws && open) ws.send(JSON.stringify(obj)); } catch (e) {} }
+
+  function syncSubscriptions() {
+    var want = Object.keys(topics).slice(0, MAX_TOPICS);
+    var add = want.filter(function (s) { return !sent[s]; });
+    var drop = Object.keys(sent).filter(function (s) { return !topics[s]; });
+    if (add.length) { send({ type: 'subscribe', topics: add }); add.forEach(function (s) { sent[s] = true; }); }
+    if (drop.length) { send({ type: 'unsubscribe', topics: drop }); drop.forEach(function (s) { delete sent[s]; }); }
+  }
+
+  D.watch = function (syms) {
+    (syms || []).forEach(function (s) { s = String(s || '').toUpperCase(); if (s) topics[s] = true; });
+    syncSubscriptions();
+  };
+  D.unwatch = function (syms) {
+    (syms || []).forEach(function (s) { delete topics[String(s || '').toUpperCase()]; });
+    syncSubscriptions();
+  };
+
+  function onPrices(data) {
+    var n = 0;
+    Object.keys(data || {}).forEach(function (sym) {
+      if (sym.charAt(0) === '_') return;
+      if (D._applyQuote(sym, data[sym])) n++;
+    });
+    if (n) lastTickAt = Date.now();
+  }
+
+  /* ---------- socket ---------- */
+  function url() {
+    return (global.location.protocol === 'https:' ? 'wss://' : 'ws://') + global.location.host + (CFG.wsPath || '/ws/dashboard');
+  }
+  function connect() {
+    if (ws || closing || document.hidden && retry > 0) return;
+    try { ws = new WebSocket(url()); } catch (e) { scheduleRetry(); return; }
+    ws.onopen = function () {
+      open = true; retry = 0; sent = {};
+      log('open');
+      syncSubscriptions();
+      clearInterval(pingTimer);
+      pingTimer = setInterval(function () { send({ type: 'ping' }); }, 25000);
+      stopPoll();
+    };
+    ws.onmessage = function (e) {
+      var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (m.type === 'price_update') onPrices(m.data);
+      else if (m.type === 'market_status') {
+        marketStatus = m.status;
+        D.backend.marketOpen = m.status === 'open';
+      }
+    };
+    ws.onclose = function () {
+      open = false; ws = null; clearInterval(pingTimer);
+      log('closed');
+      if (!closing) { startPoll(); scheduleRetry(); }
+    };
+    ws.onerror = function () { /* onclose follows; stay quiet (bfcache / navigation noise) */ };
+  }
+  function scheduleRetry() {
+    clearTimeout(retryTimer);
+    var wait = Math.min(30000, 1000 * Math.pow(2, retry++)) + Math.random() * 500;
+    retryTimer = setTimeout(connect, wait);
+  }
+
+  /* ---------- REST fallback ---------- */
+  function pollOnce() {
+    var syms = Object.keys(topics).slice(0, 60);
+    if (!syms.length || document.hidden) return;
+    API.post('/api/live-prices', { tickers: syms }, { noCsrf: true, retries: 0 }).then(onPrices).catch(function () {});
+  }
+  function startPoll() { if (!pollTimer) { pollOnce(); pollTimer = setInterval(pollOnce, 10000); } }
+  function stopPoll() { clearInterval(pollTimer); pollTimer = null; }
+
+  /* ---------- lifecycle ---------- */
+  function start() {
+    if (!D.backend.online) return;                 // offline: pages keep what they have
+    defaultTopics().forEach(function (s) { topics[s] = true; });
+    closing = false;
+    connect();
+    // if the socket is slow to come up, fall back to polling meanwhile
+    setTimeout(function () { if (!open) startPoll(); }, 4000);
+  }
+  function stop() {
+    closing = true;
+    clearTimeout(retryTimer); clearInterval(pingTimer); stopPoll();
+    try { if (ws) ws.close(1000); } catch (e) {}
+    ws = null; open = false;
+  }
+  global.addEventListener('pagehide', stop);
+  global.addEventListener('beforeunload', stop);
+  global.addEventListener('pageshow', function (ev) { if (ev.persisted) { start(); } });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !ws && !closing && D.backend.online) { retry = 0; connect(); }
+  });
+
+  /* market status follows the backend (knows holidays) */
+  var baseStatus = D.getMarketStatus;
+  D.getMarketStatus = function () {
+    var s = baseStatus();
+    if (marketStatus) s.open = marketStatus === 'open';
+    else if (D.backend.marketOpen != null) s.open = !!D.backend.marketOpen;
+    return s;
+  };
+  D.feed = { isOpen: function () { return open; }, lastTickAt: function () { return lastTickAt; }, topics: function () { return Object.keys(topics); } };
+
+  D.ready.then(start);
+})(window);

@@ -11,7 +11,10 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
 - Phase 3 DONE (real 5.8k instruments cached in IndexedDB, real indices, 172-stock working set, search, tape, logos via /logos/<SYM>.svg).
   Notes: pages boot through `LEVERAGE_DATA.run(fn)`; mock random-walk is off in live mode; fundamentals (P/E, ROE, AI score, rating, target) are null -> shown as dashes (Phase 11);
   market-cap tags only exist for tickers in movers lists; SECTORS / sector dropdown / charts / watchlist / positions still mock (Phases 5-8).
-  Static files are cached by the browser: add cache-busting (?v=<build>) at cutover (Phase 12).
+- Phase 4 DONE (js/live-feed.js: /ws/dashboard ticks into INDICES/STOCKS/extras, reconnect + REST fallback, backend market status).
+- Phase 5 PARTIAL: overview.html and the dashboard NIFTY minichart use real candles via LEVERAGE_DATA.getSeries (1D/1W/1M/1Y/All), real 52W range, real ticker news.
+  Still simulated: chart.html (full chart + drawings), index sector/option panels. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
+  Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 
 ## Ground facts (from the exploration)
 - Backend = FastAPI (`StockMarket/StockMarket/backend`), serves a static folder at `/` + all `/api/*` + WS.

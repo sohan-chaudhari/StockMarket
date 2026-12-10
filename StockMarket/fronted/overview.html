@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css" />
-  <link rel="stylesheet" href="css/typeset.css" />
-  <link rel="stylesheet" href="css/ui-components.css" />
-  <link rel="stylesheet" href="css/layout.css" />
-  <script src="js/lightweight-charts.js"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261210a" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261210a" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210a" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210a" />
+  <script src="js/lightweight-charts.js?v=20261210a"></script>
 </head>
 <body class="rail-md has-side-rail" data-rail-watchlist>
   <div id="app-shell-top"></div>
@@ -176,15 +176,16 @@
     </div>
   </div>
 
-  <script src="js/icons.js"></script>
-  <script src="js/config.js"></script>
-  <script src="js/api.js"></script>
-  <script src="js/mock-data.js"></script>
-  <script src="js/data-service.js"></script>
-  <script src="js/ui-components.js"></script>
-  <script src="js/tool-panels.js"></script>
-  <script src="js/side-panel.js"></script>
-  <script src="js/chart-helpers.js"></script>
+  <script src="js/icons.js?v=20261210a"></script>
+  <script src="js/config.js?v=20261210a"></script>
+  <script src="js/api.js?v=20261210a"></script>
+  <script src="js/mock-data.js?v=20261210a"></script>
+  <script src="js/data-service.js?v=20261210a"></script>
+  <script src="js/live-feed.js?v=20261210a"></script>
+  <script src="js/ui-components.js?v=20261210a"></script>
+  <script src="js/tool-panels.js?v=20261210a"></script>
+  <script src="js/side-panel.js?v=20261210a"></script>
+  <script src="js/chart-helpers.js?v=20261210a"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
@@ -202,6 +203,15 @@
       var sheetCtrl = UI.initRightSheet({
         onPanelChange: function (panel) { renderSheet(panel); }
       });
+
+      if (!D.isKnown(ticker)) {                                   // live mode: never show another stock under a wrong symbol
+        var safe = ticker.replace(/[^A-Z0-9&_.\-]/g, '');
+        document.querySelector('main.page-shell').innerHTML =
+          '<div class="ui-empty" style="padding:80px 16px;text-align:center;"><h2 style="margin:0 0 8px;">No instrument called “' + safe + '”</h2>' +
+          '<p>It may have been renamed or delisted. Use the search bar above to find the right symbol.</p>' +
+          '<a href="stocks.html" class="ui-btn ui-btn--outline ui-btn--sm">Browse stocks</a></div>';
+        return;
+      }
 
       function renderHeader() {
         var pct = D.pctChange(inst), pos = pct >= 0;
@@ -232,27 +242,49 @@
         document.getElementById('ovOpenChartBtn').href = 'chart.html?ticker=' + encodeURIComponent(inst.symbol);
       }
 
+      var chartToken = 0;
       function renderChart() {
-        var r = range === 'ALL' ? '1Y' : range;
-        var pts = D.generateSeries(inst.symbol, r);
-        var vals = pts.map(function (p) { return p.close; });
-        var pk = Math.max.apply(null, vals), lw = Math.min.apply(null, vals);
-        var av = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
-        document.getElementById('ovPeak').textContent = UI.fmtNum(pk);
-        document.getElementById('ovLow').textContent = UI.fmtNum(lw);
-        document.getElementById('ovAvg').textContent = UI.fmtNum(av);
-        if (chartRef && chartRef.destroy) chartRef.destroy();
-        chartRef = C.renderLineAreaChart(document.getElementById('ovChart'), pts, { isPositive: D.pctChange(inst) >= 0, mode: 'area', history: D.generateHistory(inst.symbol, r, pts) });
+        var token = ++chartToken;
+        var box = document.getElementById('ovChart');
+        var r = range === 'ALL' && D.mode !== 'live' ? '1Y' : range;
+        if (D.mode === 'live') box.innerHTML = '<div class="ui-empty" style="padding:60px 0;"><p>Loading chart\u2026</p></div>';
+        D.getSeries(inst.symbol, r).then(function (res) {
+          if (token !== chartToken) return;                       // a newer range was picked meanwhile
+          var pts = res.points;
+          if (chartRef && chartRef.destroy) { chartRef.destroy(); chartRef = null; }
+          if (!pts.length) {
+            box.innerHTML = '<div class="ui-empty" style="padding:60px 0;"><p>' + (res.error ? 'Could not load chart data.' : 'No chart data for this range yet.') + '</p></div>';
+            ['ovPeak', 'ovLow', 'ovAvg'].forEach(function (id) { document.getElementById(id).textContent = '\u2014'; });
+            return;
+          }
+          var vals = pts.map(function (p) { return p.close; });
+          var pk = Math.max.apply(null, vals), lw = Math.min.apply(null, vals);
+          var av = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+          document.getElementById('ovPeak').textContent = UI.fmtNum(pk);
+          document.getElementById('ovLow').textContent = UI.fmtNum(lw);
+          document.getElementById('ovAvg').textContent = UI.fmtNum(av);
+          var up = pts[pts.length - 1].close >= pts[0].open;
+          chartRef = C.renderLineAreaChart(box, pts, { isPositive: D.mode === 'live' ? up : D.pctChange(inst) >= 0, mode: 'area', history: res.history });
+          lastBar = pts[pts.length - 1].time;
+        });
       }
 
+      var lastBar = null;
       function renderRecommendationAndNews() {
+        var noAnalysis = D.mode === 'live' && inst.aiScore == null;
         var score = inst.aiScore || 80;
         var rating = inst.rating || 'BUY';
         var tgt = inst.target || Number((inst.price * 1.09).toFixed(0));
         var sl = inst.sl || Number((inst.price * 0.96).toFixed(0));
         var rTone = rating.indexOf('BUY') >= 0 ? 'up' : rating.indexOf('SELL') >= 0 ? 'down' : 'watch';
 
-        document.getElementById('ovRecBox').innerHTML =
+        document.getElementById('ovWhyBtn').hidden = noAnalysis;
+        if (noAnalysis) {
+          var msg = '<div class="ui-empty" style="padding:14px 4px;"><p>Our AI recommendation isn\'t available for ' + inst.symbol + ' yet.</p></div>';
+          document.getElementById('ovRecBox').innerHTML = msg;
+          document.getElementById('ovAnalysisBody').innerHTML = msg;
+        }
+        if (!noAnalysis) document.getElementById('ovRecBox').innerHTML =
           '<div class="ov-rec-top">' +
             '<span class="ui-signal" data-tone="' + rTone + '">' + rating + '</span>' +
             '<span class="ui-mono ov-rec-conf">Confidence ' + score + '%</span>' +
@@ -273,7 +305,7 @@
             '<li><strong>Sector Flow:</strong> Belongs to <strong>' + (inst.sector || inst.kind || 'its sector') + '</strong> with active institutional volume participation.</li>' +
           '</ul>';
         document.getElementById('whyModalBody').innerHTML = thesisHtml;
-        document.getElementById('ovAnalysisBody').innerHTML = thesisHtml;
+        if (!noAnalysis) document.getElementById('ovAnalysisBody').innerHTML = thesisHtml;
 
         var items = [
           { k: 'P/E Ratio', v: inst.pe || '--' },
@@ -285,12 +317,13 @@
           { k: '52W High', v: inst.w52H ? '₹' + UI.fmtNum(inst.w52H, 0) : '--' },
           { k: '52W Low', v: inst.w52L ? '₹' + UI.fmtNum(inst.w52L, 0) : '--' }
         ];
-        document.getElementById('ovFundamentalsGrid').innerHTML = items.map(function (it) {
+        if (D.mode === 'live') items = items.filter(function (it) { return it.v !== '--' && it.v !== 'Index'; });
+        document.getElementById('ovFundamentalsGrid').innerHTML = !items.length ? '<div class="ui-empty"><p>Fundamentals are not available for this stock yet.</p></div>' : items.map(function (it) {
           return '<div><span>' + it.k + '</span><strong class="ui-mono">' + it.v + '</strong></div>';
         }).join('');
 
         // Strictly ticker-only news
-        var tickerNews = D.NEWS_ITEMS.filter(function (n) { return n.ticker === inst.symbol; });
+        var newsItems = [];
         document.getElementById('ovNewsHeading').textContent = 'News · ' + inst.symbol;
         var renderNewsHtml = function (list) {
           if (!list.length) {
@@ -301,22 +334,29 @@
             return '<div class="news-item ov-news-item" data-ov-nid="' + n.id + '"><div class="ov-news-meta"><span class="ui-signal" data-tone="' + tone + '">' + n.sentiment + '</span><span>' + n.time + '</span></div><div class="ov-news-title">' + n.title + '</div></div>';
           }).join('');
         };
-        document.getElementById('ovTickerNews').innerHTML = renderNewsHtml(tickerNews);
-        document.getElementById('ovTabNewsList').innerHTML = renderNewsHtml(tickerNews);
-
-        document.querySelectorAll('[data-ov-nid]').forEach(function (el) {
-          el.addEventListener('click', function () {
-            var item = D.NEWS_ITEMS.find(function (x) { return x.id === el.getAttribute('data-ov-nid'); });
-            if (!item) return;
-            var tone = item.sentiment === 'Bullish' ? 'up' : item.sentiment === 'Bearish' ? 'down' : 'watch';
-            var s = document.getElementById('ovNmSent');
-            s.textContent = item.sentiment; s.className = 'ui-signal'; s.setAttribute('data-tone', tone);
-            document.getElementById('ovNmTitle').textContent = item.title;
-            document.getElementById('ovNmMeta').textContent = item.ticker + ' • ' + item.time;
-            document.getElementById('ovNmBody').innerHTML = item.body;
-            UI.openDialog('ovNewsBackdrop');
+        var paintNews = function () {
+          document.getElementById('ovTickerNews').innerHTML = renderNewsHtml(newsItems);
+          document.getElementById('ovTabNewsList').innerHTML = renderNewsHtml(newsItems);
+          document.querySelectorAll('[data-ov-nid]').forEach(function (el) {
+            el.addEventListener('click', function () {
+              var item = newsItems.find(function (x) { return x.id === el.getAttribute('data-ov-nid'); });
+              if (!item) return;
+              var tone = item.sentiment === 'Bullish' ? 'up' : item.sentiment === 'Bearish' ? 'down' : 'watch';
+              var s = document.getElementById('ovNmSent');
+              s.textContent = item.sentiment; s.className = 'ui-signal'; s.setAttribute('data-tone', tone);
+              document.getElementById('ovNmTitle').innerHTML = item.title;
+              document.getElementById('ovNmMeta').textContent = item.ticker + ' • ' + item.time;
+              document.getElementById('ovNmBody').innerHTML = item.body;
+              UI.openDialog('ovNewsBackdrop');
+            });
           });
-        });
+        };
+        if (D.mode === 'live') {
+          var loadingHtml = '<div class="ui-empty" style="padding:18px;"><p>Loading news…</p></div>';
+          document.getElementById('ovTickerNews').innerHTML = loadingHtml;
+          document.getElementById('ovTabNewsList').innerHTML = loadingHtml;
+        }
+        D.getTickerNews(inst.symbol).then(function (list) { newsItems = list; paintNews(); });
       }
 
       function renderSheet(panel) {
@@ -369,7 +409,11 @@
       renderHeader();
       renderChart();
       renderRecommendationAndNews();
-      D.onTick(renderHeader);
+      D.loadStats(inst.symbol).then(function () { renderHeader(); renderRecommendationAndNews(); });   // live: 52W range from real daily bars
+      D.onTick(function () {
+        renderHeader();
+        if (D.mode === 'live' && chartRef && chartRef.series && lastBar) chartRef.series.update({ time: lastBar, value: inst.price });
+      });
     });
   </script>
 </body>

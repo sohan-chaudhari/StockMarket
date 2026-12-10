@@ -64,27 +64,41 @@
     chgEl.className = 'ui-mono minichart-chg ' + (pos ? 'ui-text-green' : 'ui-text-red');
     document.getElementById('minichartOpenLink').href = 'overview.html?ticker=' + encodeURIComponent(currentIndex);
 
-    var series = D.generateSeries(currentIndex, currentRange);
-    lastBarTime = series.length ? series[series.length - 1].time : null;
-    var vals = series.map(function (p) { return p.close; });
-    var peak = Math.max.apply(null, vals);
-    var low = Math.min.apply(null, vals);
-    var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+    var token = ++miniToken, wantIndex = currentIndex, wantRange = currentRange;
+    var box = document.getElementById('minichartContainer');
+    D.getSeries(wantIndex, wantRange).then(function (res) {
+      if (token !== miniToken) return;                          // a newer index / range was picked meanwhile
+      var series = res.points;
+      if (activeChartInstance && activeChartInstance.destroy) { activeChartInstance.destroy(); activeChartInstance = null; }
+      lastBarTime = series.length ? series[series.length - 1].time : null;
+      if (!series.length) {
+        box.innerHTML = '<div class="ui-empty" style="padding:50px 0;"><p>' + (res.error ? 'Could not load chart data.' : 'No chart data for this range yet.') + '</p></div>';
+        ['mcPeak', 'mcLow', 'mcAvg'].forEach(function (id) { document.getElementById(id).textContent = '—'; });
+        return;
+      }
+      var vals = series.map(function (p) { return p.close; });
+      var peak = Math.max.apply(null, vals);
+      var low = Math.min.apply(null, vals);
+      var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
 
-    document.getElementById('mcPeak').textContent = UI.fmtNum(peak);
-    document.getElementById('mcLow').textContent = UI.fmtNum(low);
-    document.getElementById('mcAvg').textContent = UI.fmtNum(avg);
+      document.getElementById('mcPeak').textContent = UI.fmtNum(peak);
+      document.getElementById('mcLow').textContent = UI.fmtNum(low);
+      document.getElementById('mcAvg').textContent = UI.fmtNum(avg);
 
-    if (activeChartInstance && activeChartInstance.destroy) activeChartInstance.destroy();
-    activeChartInstance = C.renderLineAreaChart(
-      document.getElementById('minichartContainer'),
-      series,
-      { isPositive: pos, compact: false, mode: 'area', history: D.generateHistory(currentIndex, currentRange, series) }
-    );
+      activeChartInstance = C.renderLineAreaChart(
+        box, series,
+        { isPositive: pos, compact: false, mode: 'area', history: res.history }
+      );
+    });
   }
+  var miniToken = 0;
 
   function renderRecommendations() {
     var hasScores = D.STOCKS.some(function (s) { return s.aiScore != null; });
+    var recTitle = document.getElementById('stockRecTitle');
+    if (recTitle) recTitle.textContent = hasScores ? 'Stock Recommendations' : 'Top Gainers Today';   // no AI scores from the backend yet
+    var midOpt = document.querySelector('#minichartIndexSelect option[value="MIDCAP"]');
+    if (midOpt && D.mode === 'live') midOpt.textContent = 'MIDCAP';
     var topRecs = D.STOCKS.slice().sort(hasScores
       ? function (a, b) { return (b.aiScore || 0) - (a.aiScore || 0); }
       : function (a, b) { return D.pctChange(b) - D.pctChange(a); }).slice(0, 3);

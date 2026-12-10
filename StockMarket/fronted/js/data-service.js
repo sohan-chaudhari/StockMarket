@@ -34,6 +34,12 @@
   }
 
   /* ---------- logos (both modes) ---------- */
+  /* true when the symbol is an index, a working-set stock or any listed instrument */
+  D.isKnown = function (sym) {
+    sym = String(sym || '').toUpperCase();
+    if (D.mode !== 'live') return true;
+    return !!(D.INSTRUMENTS[sym] || D.INDICES.some(function (x) { return x.symbol === sym; }) || D.STOCKS.some(function (x) { return x.symbol === sym; }));
+  };
   D.logoUrl = function (sym) {
     return (CFG.apiBase || '') + '/logos/' + encodeURIComponent(String(sym || '').toUpperCase()) + '.svg';
   };
@@ -136,6 +142,21 @@
     }).catch(function (e) { log('ensureInstruments failed', e); });
   };
 
+  /* one live quote (WebSocket / REST) folded into whichever object represents the symbol */
+  D._applyQuote = function (sym, q) {
+    sym = String(sym || '').toUpperCase();
+    var inst = D.INDICES.find(function (x) { return x.symbol === sym; }) ||
+               D.STOCKS.find(function (x) { return x.symbol === sym; }) || extras[sym];
+    var before = inst ? inst.price : null;
+    if (inst) applyLivePrice(inst, q);
+    var meta = D.INSTRUMENTS[sym];
+    if (meta && q) {
+      var p = num(q.current_price != null ? q.current_price : q.current), pc = num(q.prev_close);
+      if (p > 0) { meta.price = p; if (pc > 0) { meta.prevClose = pc; meta.pct = ((p - pc) / pc) * 100; } }
+    }
+    return !!inst && inst.price !== before;
+  };
+
   /* ---------- hydrators ---------- */
   function hydrateInstruments() {
     return Promise.all([
@@ -212,6 +233,126 @@
     var sym = decodeURIComponent(m[1]).toUpperCase();
     return D.ensureInstruments([sym]);
   }
+
+
+  /* ---------- real chart series (live) ----------
+     D.getSeries(symbol, range) -> Promise<{ points, history }>   (both modes)
+       range 1D : 5m bars of the last session (previous session too if it just opened)
+       range 1W : 15m bars of the last 5 sessions
+       range 1M : last 22 daily bars      1Y : last 250      ALL : everything (500 cap)
+     Times follow the demo convention ("IST-as-UTC": real UTC epoch + 19800 s) so the
+     axis reads in IST. `history` holds the bars before the window, so the chart can
+     be scrolled back. Raw bars are cached for 60 s per symbol. */
+  var IST_S = 19800;
+  var barsCache = {};
+  function istDay(t) { return new Date(t * 1000).toISOString().slice(0, 10); }   // t already IST-as-UTC
+
+  function fetchBars(sym, kind) {
+    var key = sym + '|' + kind, hit = barsCache[key];
+    if (hit && Date.now() - hit.at < 60000) return hit.p;
+    var req = kind === 'D'
+      ? API.get('/api/stock-data/range', { ticker: sym, range: '5Y' }, { timeout: 30000 })
+      : API.get('/api/stock-data/intraday', { ticker: sym, interval: kind }, { timeout: 30000 });
+    var p = req.then(function (rows) {
+      var out = [];
+      (rows || []).forEach(function (r) {
+        var o = num(r.open), h = num(r.high), l = num(r.low), c = num(r.close);
+        if (!(c > 0) || !(o > 0) || !(h > 0) || !(l > 0)) return;
+        var t;
+        if (typeof r.time === 'number') t = r.time + IST_S;
+        else {
+          var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.time));
+          if (!m) return;
+          t = Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000 + 15 * 3600 + 30 * 60;   // daily bar sits at the 15:30 close
+        }
+        out.push({ time: t, open: o, high: h, low: l, close: c, value: c, volume: num(r.volume) || 0 });
+      });
+      out.sort(function (a, b) { return a.time - b.time; });
+      var ded = [];
+      out.forEach(function (b) { if (ded.length && ded[ded.length - 1].time === b.time) ded[ded.length - 1] = b; else ded.push(b); });
+      return ded;
+    });
+    barsCache[key] = { at: Date.now(), p: p };
+    p.catch(function () { delete barsCache[key]; });
+    return p;
+  }
+
+  function liveSeries(sym, range) {
+    if (range === '1D' || range === '1W') {
+      return fetchBars(sym, range === '1D' ? '5m' : '15m').then(function (bars) {
+        if (!bars.length) return { points: [], history: [] };
+        var days = [];
+        bars.forEach(function (b) { var d = istDay(b.time); if (days[days.length - 1] !== d) days.push(d); });
+        var take = range === '1W' ? 5 : 1;
+        if (range === '1D' && bars.filter(function (b) { return istDay(b.time) === days[days.length - 1]; }).length < 12 && days.length > 1) take = 2;
+        var keep = days.slice(-take);
+        var start = bars.findIndex(function (b) { return keep.indexOf(istDay(b.time)) >= 0; });
+        return { points: bars.slice(start), history: bars.slice(0, start) };
+      });
+    }
+    return fetchBars(sym, 'D').then(function (bars) {
+      var n = range === '1M' ? 22 : range === '1Y' ? 250 : bars.length;
+      var start = Math.max(0, bars.length - n);
+      return { points: bars.slice(start), history: bars.slice(0, start) };
+    });
+  }
+
+  D.getSeries = function (sym, range) {
+    sym = String(sym || '').toUpperCase();
+    if (D.mode !== 'live') {
+      var pts = D.generateSeries(sym, range);
+      return Promise.resolve({ points: pts, history: D.generateHistory(sym, range, pts) });
+    }
+    return liveSeries(sym, range === 'ALL' ? 'ALL' : range).catch(function (e) {
+      log('series failed', sym, range, e);
+      return { points: [], history: [], error: true };
+    });
+  };
+
+  /* 52-week range + latest volume from real daily bars (fills the overview "52W" box) */
+  D.loadStats = function (sym) {
+    sym = String(sym || '').toUpperCase();
+    if (D.mode !== 'live') return Promise.resolve();
+    return fetchBars(sym, 'D').then(function (bars) {
+      var inst = D.INDICES.find(function (x) { return x.symbol === sym; }) ||
+                 D.STOCKS.find(function (x) { return x.symbol === sym; }) || makeExtra(sym);
+      if (!inst || !bars.length) return;
+      var yr = bars.slice(-250);
+      inst.w52H = Math.max.apply(null, yr.map(function (b) { return b.high; }));
+      inst.w52L = Math.min.apply(null, yr.map(function (b) { return b.low; }));
+      var last = bars[bars.length - 1];
+      if (!(inst.volume > 0) && last.volume > 0) inst.volume = last.volume;
+    }).catch(function (e) { log('stats failed', e); });
+  };
+
+  /* ticker news (real: /api/news/search/<SYM>) mapped to the NEWS_ITEMS shape */
+  function ago(iso) {
+    var t = Date.parse(iso);
+    if (!isFinite(t)) return '';
+    var m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 60) return m + 'm ago';
+    if (m < 1440) return Math.round(m / 60) + 'h ago';
+    return Math.round(m / 1440) + 'd ago';
+  }
+  D.getTickerNews = function (sym) {
+    sym = String(sym || '').toUpperCase();
+    if (D.mode !== 'live') return Promise.resolve(D.NEWS_ITEMS.filter(function (n) { return n.ticker === sym; }));
+    var nk = 'news|' + sym, nh = barsCache[nk];
+    if (nh && Date.now() - nh.at < 120000) return nh.p;
+    var np = API.get('/api/news/search/' + encodeURIComponent(sym), null, { timeout: 25000 }).then(function (list) {
+      return (Array.isArray(list) ? list : []).slice(0, 12).map(function (a, i) {
+        var lab = a.sentiment && a.sentiment.label ? a.sentiment.label : 'Neutral';
+        var safeUrl = /^https?:\/\//.test(a.url || '') ? a.url : '';
+        var body = '<p>' + String(a.excerpt || a.title || '').replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }) + '</p>' +
+          (safeUrl ? '<p><a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer">Read full story</a></p>' : '');
+        var esc = function (x) { return String(x || '').replace(/[<>&"]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]; }); };
+        return { id: 'live-' + sym + '-' + i, title: esc(a.title), ticker: sym, category: 'News',
+                 sentiment: lab.charAt(0).toUpperCase() + lab.slice(1).toLowerCase(), time: ago(a.published_at), body: body };
+      });
+    }).catch(function (e) { log('news failed', e); delete barsCache[nk]; return []; });
+    barsCache[nk] = { at: Date.now(), p: np };
+    return np;
+  };
 
   /* ---------- search / tape / lookup (live overrides) ---------- */
   function liveOverrides() {
