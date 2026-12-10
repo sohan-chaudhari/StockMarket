@@ -18,7 +18,7 @@
   var topics = {};                                  // symbol -> true
   var sent = {};                                    // symbols the server already has
   var marketStatus = null;                          // 'open' | 'closed' | ... from the backend
-  var lastTickAt = 0, lastMoversAt = 0;
+  var lastTickAt = 0, lastMoversAt = 0, stats = { msgs: 0, bytes: 0, types: {}, since: Date.now() };
 
   function log() { if (CFG.debug && global.console) console.log.apply(console, ['[LEVERAGE ws]'].concat([].slice.call(arguments))); }
 
@@ -80,6 +80,7 @@
     };
     ws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      stats.msgs++; stats.bytes += e.data.length; stats.types[m.type] = (stats.types[m.type] || 0) + 1;
       if (m.type === 'price_update') onPrices(m.data);
       else if (m.type === 'market_movers') { lastMoversAt = Date.now(); D._setMovers('all', m.data); }
       else if (m.type === 'market_status') {
@@ -173,7 +174,7 @@
     else if (D.backend.marketOpen != null) s.open = !!D.backend.marketOpen;
     return s;
   };
-  D.feed = { isOpen: function () { return open; }, lastTickAt: function () { return lastTickAt; }, lastMoversAt: function () { return lastMoversAt; }, topics: function () { return Object.keys(topics); } };
+  D.feed = { isOpen: function () { return open; }, lastTickAt: function () { return lastTickAt; }, lastMoversAt: function () { return lastMoversAt; }, stats: function () { return stats; }, topics: function () { return Object.keys(topics); } };
 
   D.ready.then(start);
 })(window);

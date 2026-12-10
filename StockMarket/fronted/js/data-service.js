@@ -1143,7 +1143,7 @@
       D.backend.error = (e && (e.detail || e.message)) || 'hydrate failed';
       log('hydration failed — falling back to mock data', e);
       return D;
-    });
+    }).then(function (d) { D.timing = { readyAt: Math.round(performance.now()) }; return d; });   // ms since navigation start: when the page could first render
     // release the gate once BOTH the DOM is parsed and the data is ready
     var domReady = new Promise(function (res) {
       if (document.readyState !== 'loading') res();
