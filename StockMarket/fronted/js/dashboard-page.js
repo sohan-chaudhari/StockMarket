@@ -263,7 +263,11 @@
 
   /* === Top News === */
   function renderNewsSection() {
-    document.getElementById('dashboardNewsList').innerHTML = D.NEWS_ITEMS.map(function (n) {
+    if (D.use) D.use('news');
+    var topNews = D.NEWS_ITEMS.slice(0, 6);
+    document.getElementById('dashboardNewsList').innerHTML = !topNews.length
+      ? '<div class="ui-empty" style="padding:16px;"><p>No headlines right now.</p></div>'
+      : topNews.map(function (n) {
       var tone = biasTone(n.sentiment);
       var score = n.score !== undefined ? n.score : (tone === 'up' ? 82 : tone === 'down' ? 35 : 55);
       var scoreCls = tone === 'up' ? 'ui-text-green' : tone === 'down' ? 'ui-text-red' : 'ui-text-secondary';
@@ -287,16 +291,16 @@
 
     document.querySelectorAll('#dashboardNewsList [data-news-id]').forEach(function (el) {
       el.addEventListener('click', function () {
-        var item = D.NEWS_ITEMS.find(function (x) { return x.id === el.getAttribute('data-news-id'); });
+        var item = D.newsById(el.getAttribute('data-news-id'));
         if (!item) return;
         var sEl = document.getElementById('newsModalSentiment');
         sEl.textContent = titleCase(item.sentiment);
         sEl.className = 'ui-signal';
         sEl.setAttribute('data-tone', biasTone(item.sentiment));
-        document.getElementById('newsModalTitle').textContent = item.title;
+        document.getElementById('newsModalTitle').innerHTML = item.title;
         document.getElementById('newsModalMeta').textContent = item.ticker + ' · ' + item.category + ' · ' + item.time;
         document.getElementById('newsModalBody').innerHTML = item.body;
-        document.getElementById('newsModalTickerLink').href = 'overview.html?ticker=' + encodeURIComponent(item.ticker);
+        document.getElementById('newsModalTickerLink').href = 'overview.html?ticker=' + encodeURIComponent(item.ticker === 'MARKET' ? 'NIFTY' : item.ticker);
         UI.openDialog('newsReaderBackdrop');
       });
       el.addEventListener('keydown', function (e) {
@@ -304,6 +308,8 @@
       });
     });
   }
+
+  window.addEventListener('leverage:news', function () { try { renderNewsSection(); } catch (e) {} });
 
   /* === Boot === */
   document.addEventListener('DOMContentLoaded', function () {

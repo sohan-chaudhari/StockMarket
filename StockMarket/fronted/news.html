@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210p" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261210p" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210p" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210p" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210q" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261210q" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210q" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210q" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -55,13 +55,13 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261210p"></script>
-  <script src="js/config.js?v=20261210p"></script>
-  <script src="js/api.js?v=20261210p"></script>
-  <script src="js/mock-data.js?v=20261210p"></script>
-  <script src="js/data-service.js?v=20261210p"></script>
-  <script src="js/live-feed.js?v=20261210p"></script>
-  <script src="js/ui-components.js?v=20261210p"></script>
+  <script src="js/icons.js?v=20261210q"></script>
+  <script src="js/config.js?v=20261210q"></script>
+  <script src="js/api.js?v=20261210q"></script>
+  <script src="js/mock-data.js?v=20261210q"></script>
+  <script src="js/data-service.js?v=20261210q"></script>
+  <script src="js/live-feed.js?v=20261210q"></script>
+  <script src="js/ui-components.js?v=20261210q"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
@@ -73,15 +73,24 @@
         breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'News & Sentiment' }]
       });
 
+      var live = D.mode === 'live';
+      var current = D.NEWS_ITEMS;                                       // live: whatever the last search returned
+      var loading = false;
+      if (D.use) D.use('news');
+
       function render() {
         var q = document.getElementById('newsSearch').value.trim().toLowerCase();
-        var list = D.NEWS_ITEMS.filter(function (n) {
+        var list = current.filter(function (n) {
           if (activeFilter !== 'ALL' && n.sentiment !== activeFilter && n.category !== activeFilter) return false;
-          if (q && !n.title.toLowerCase().includes(q) && !n.ticker.toLowerCase().includes(q) && !n.summary.toLowerCase().includes(q)) return false;
+          if (!live && q && !n.title.toLowerCase().includes(q) && !n.ticker.toLowerCase().includes(q) && !n.summary.toLowerCase().includes(q)) return false;
           return true;
         });
 
         var grid = document.getElementById('newsGrid');
+        if (loading) {
+          grid.innerHTML = '<div class="ui-card" style="grid-column:1/-1;"><div class="ui-empty"><p>Searching headlines\u2026</p></div></div>';
+          return;
+        }
         if (!list.length) {
           grid.innerHTML = '<div class="ui-card" style="grid-column:1/-1;"><div class="ui-empty"><p>No matching news headlines found.</p></div></div>';
           return;
@@ -97,15 +106,15 @@
 
         grid.querySelectorAll('[data-nid]').forEach(function (card) {
           card.addEventListener('click', function () {
-            var item = D.NEWS_ITEMS.find(function (x) { return x.id === card.getAttribute('data-nid'); });
+            var item = current.find(function (x) { return x.id === card.getAttribute('data-nid'); });
             if (!item) return;
             var cls = item.sentiment === 'Bullish' ? 'ui-badge--green' : item.sentiment === 'Bearish' ? 'ui-badge--red' : 'ui-badge--secondary';
             var sEl = document.getElementById('nrSent');
             sEl.textContent = item.sentiment; sEl.className = 'ui-badge ' + cls;
-            document.getElementById('nrTitle').textContent = item.title;
+            document.getElementById('nrTitle').innerHTML = item.title;
             document.getElementById('nrMeta').textContent = item.ticker + ' • ' + item.category + ' • ' + item.time;
             document.getElementById('nrBody').innerHTML = item.body;
-            document.getElementById('nrLink').href = 'overview.html?ticker=' + encodeURIComponent(item.ticker);
+            document.getElementById('nrLink').href = 'overview.html?ticker=' + encodeURIComponent(item.ticker === 'MARKET' ? 'NIFTY' : item.ticker);
             UI.openDialog('nrBackdrop');
           });
         });
@@ -118,7 +127,25 @@
           render();
         });
       });
-      document.getElementById('newsSearch').addEventListener('input', render);
+      var searchTimer = null, searchSeq = 0;
+      document.getElementById('newsSearch').addEventListener('input', function () {
+        if (!live) { render(); return; }
+        clearTimeout(searchTimer);                                      // live: ask the server (any ticker or keyword), after a short pause in typing
+        searchTimer = setTimeout(function () {
+          var seq = ++searchSeq, q = document.getElementById('newsSearch').value.trim();
+          loading = true; render();
+          D.searchNews(q).then(function (list) { if (seq !== searchSeq) return; current = list; loading = false; render(); },
+                               function () { if (seq !== searchSeq) return; current = []; loading = false; render(); });
+        }, 400);
+      });
+      if (live) D.marketMood().then(function (m) {
+        if (!m || !m.label) return;
+        var el = document.querySelector('.page-shell p.ui-text-secondary');
+        if (el) el.textContent = 'Curated financial headlines with sentiment classification \u00b7 Market mood: ' + String(m.label).charAt(0).toUpperCase() + String(m.label).slice(1) + (m.score != null ? ' (' + m.score + ')' : '');
+      });
+      window.addEventListener('leverage:news', function () {            // the 2-minute refresh landed: update the list unless a search is showing
+        if (!document.getElementById('newsSearch').value.trim() && !loading) { current = D.NEWS_ITEMS; render(); }
+      });
       document.getElementById('nrClose').addEventListener('click', function () { UI.closeDialog('nrBackdrop'); });
       document.getElementById('nrBackdrop').addEventListener('click', function (e) { if (e.target.id === 'nrBackdrop') UI.closeDialog('nrBackdrop'); });
       render();

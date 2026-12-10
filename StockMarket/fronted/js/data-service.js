@@ -422,6 +422,7 @@
   }
   D.getTickerNews = function (sym) {
     sym = String(sym || '').toUpperCase();
+    if (D.mode === 'live') return D.searchNews(sym).then(function (l) { return l.slice(0, 12); }).catch(function () { return []; });
     if (D.mode !== 'live') return Promise.resolve(D.NEWS_ITEMS.filter(function (n) { return n.ticker === sym; }));
     var nk = 'news|' + sym, nh = barsCache[nk];
     if (nh && Date.now() - nh.at < 120000) return nh.p;
@@ -656,7 +657,7 @@
 
   /* what each page needs loaded before it first paints (everything else loads lazily) */
   var NEEDS = {
-    'index.html': ['movers', 'sectors'], '': ['movers', 'sectors'], 'market.html': ['movers', 'sectors'],
+    'index.html': ['movers', 'sectors', 'news'], '': ['movers', 'sectors', 'news'], 'market.html': ['movers', 'sectors'], 'news.html': ['news'],
     'overview.html': ['movers'], 'chart.html': ['movers']
   };
   D.use = function (what) {                                          // pages / widgets can ask for more
@@ -668,6 +669,8 @@
       }, { open: 30000, closed: 0 });
     } else if (what === 'sectors') {
       D.poll('sectors', D.refreshSectors, { open: 30000, closed: 0 });
+    } else if (what === 'news') {
+      D.poll('news', D.loadMarketNews, { open: 120000, closed: 600000 });   // headlines keep coming after the bell, so a slow refresh instead of none
     }
   };
   hydrators.push(function () {
@@ -676,6 +679,7 @@
     var jobs = [];
     if (needs.indexOf('sectors') >= 0) jobs.push(D.refreshSectors());
     if (needs.indexOf('movers') >= 0) jobs.push(D.loadMovers('all'));
+    if (needs.indexOf('news') >= 0) jobs.push(D.loadMarketNews());
     return Promise.all(jobs.map(function (j) { return j.catch(function () {}); })).then(function () {
       needs.forEach(function (n) { D.use(n); });
     });
@@ -965,6 +969,74 @@
       }
     };
   }
+
+
+  /* ==========================================================
+     PHASE 9 — news (ScanX headlines via /api/news/search/<query>)
+       D.searchNews(q)      Promise<items>   q = 'market' | a ticker | any keyword (2-min cache, shared by every page)
+       D.loadMarketNews()   refreshes D.NEWS_ITEMS in place (dashboard "Top News" + the News page read that array)
+       D.marketMood()       Promise<{label, score, summary}>  from /api/scanx/news/market-sentiment
+       D.newsById(id)       any item seen so far
+     Items keep the demo shape { id, title, ticker, category, sentiment, score, time, summary, body } so the pages need no new markup.
+     title / body are HTML-escaped here: headlines come from the open web.
+     ========================================================== */
+  var newsIndex = {};
+  function escHtml(x) { return String(x == null ? '' : x).replace(/[<>&"']/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function hashId(s) { var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  function newsCategory(a, ticker) {
+    if (/earnings|results|profit|net loss|quarter|\bq[1-4]\b|revenue|dividend|ebitda|margin/i.test(a.title || '')) return 'Earnings';
+    return !ticker || ticker === 'MARKET' ? 'Markets' : 'News';
+  }
+  function mapNews(a, fallbackTicker) {
+    var ticker = upSym(a.ticker || fallbackTicker || 'MARKET');
+    var raw = a.sentiment && a.sentiment.label ? String(a.sentiment.label) : 'Neutral';
+    var label = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+    var sc = a.sentiment && Number(a.sentiment.sentiment_score);
+    var url = /^https?:\/\//.test(a.url || '') ? a.url : '';
+    var when = Date.parse(a.published_at);
+    var item = {
+      id: 'n-' + hashId(String(a.url || '') + String(a.title || '')),
+      title: escHtml(a.title), ticker: ticker, category: newsCategory(a, ticker), sentiment: label,
+      score: isFinite(sc) ? Math.max(0, Math.min(100, Math.round(50 + 50 * sc))) : 50,
+      time: ago(a.published_at) || '', ts: isFinite(when) ? when : 0,
+      summary: a.source ? 'via ' + escHtml(a.source) : '',
+      body: '<p>' + escHtml(a.excerpt || a.title).replace(/\s*scanx\.trade\s*$/i, '') + '</p>' +
+            (url ? '<p><a href="' + escHtml(url) + '" target="_blank" rel="noopener noreferrer">Read the full story \u2197</a></p>' : ''),
+      url: url, source: a.source || ''
+    };
+    newsIndex[item.id] = item;
+    return item;
+  }
+  D.newsById = function (id) { return newsIndex[id] || D.NEWS_ITEMS.find(function (x) { return x.id === id; }); };
+  D.searchNews = function (q) {
+    q = String(q || '').trim();
+    if (D.mode !== 'live') {
+      var lq = q.toLowerCase();
+      return Promise.resolve(!lq ? D.NEWS_ITEMS.slice() : D.NEWS_ITEMS.filter(function (n) {
+        return n.title.toLowerCase().indexOf(lq) >= 0 || n.ticker.toLowerCase().indexOf(lq) >= 0 || n.summary.toLowerCase().indexOf(lq) >= 0;
+      }));
+    }
+    var key = q || 'market';
+    return D.swr('news:' + key.toLowerCase(), 120000, function () {
+      return API.get('/api/news/search/' + encodeURIComponent(key), null, { timeout: 25000 });
+    }).then(function (list) {
+      var fb = /^[A-Za-z0-9&_.\-]{1,20}$/.test(key) && key.toLowerCase() !== 'market' ? key : 'MARKET';
+      return (Array.isArray(list) ? list : []).map(function (a) { return mapNews(a, fb); })
+        .sort(function (a, b) { return b.ts - a.ts; });
+    });
+  };
+  D.loadMarketNews = function () {
+    if (D.mode !== 'live') return Promise.resolve(D.NEWS_ITEMS);
+    return D.searchNews('market').then(function (list) {
+      if (list.length) { D.NEWS_ITEMS.length = 0; list.forEach(function (n) { D.NEWS_ITEMS.push(n); }); }
+      try { global.dispatchEvent(new CustomEvent('leverage:news')); } catch (e) {}
+      return D.NEWS_ITEMS;
+    });
+  };
+  D.marketMood = function () {
+    if (D.mode !== 'live') return Promise.resolve(null);
+    return D.swr('mood', 120000, function () { return API.get('/api/scanx/news/market-sentiment', null, { timeout: 15000 }); }).catch(function () { return null; });
+  };
 
   /* ---------- search / tape / lookup (live overrides) ---------- */
   function liveOverrides() {

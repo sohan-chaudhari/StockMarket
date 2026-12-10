@@ -23,6 +23,8 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
 - Phase 8 DONE (tested live with the test account on 2026-12-10): watchlist on /api/watchlist (guests: default list kept in the browser), portfolio + positions + P&L bar on /api/portfolio/*,
   paper orders via LEVERAGE_DATA.orders.place/close/setLevels (server price, full cost, NSE hours only, idempotent client_order_id, 3 SL/TP edits), TP/SL fills pushed over /ws/user,
   portfolio.html redirects guests to login. Limit orders and the Auto-Execute switch are not supported by the server (limit hidden, switch locked on).
+- Phase 9 DONE: news on /api/news/search/<ticker|keyword|market> + market mood (/api/scanx/news/market-sentiment); News page (server-side search, filters), dashboard Top News (refresh 2 min, 10 min after the bell),
+  overview ticker news share the same mapper/cache; headlines are HTML-escaped; unknown/empty results show an empty state.
   Still simulated: option panels, price alerts, calendar, mutual funds. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
   Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 
