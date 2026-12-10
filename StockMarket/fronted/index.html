@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261211f" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261211f" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261211f" />
-  <link rel="stylesheet" href="css/layout.css?v=20261211f" />
-  <script defer src="js/lightweight-charts.js?v=20261211f"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261211h" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261211h" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261211h" />
+  <link rel="stylesheet" href="css/layout.css?v=20261211h" />
+  <script defer src="js/lightweight-charts.js?v=20261211h"></script>
 </head>
 <body class="rail-md has-side-rail">
   <div id="app-shell-top"></div>
@@ -100,7 +100,11 @@
         <div class="ui-card">
           <div class="panel-head">
             <h3 class="panel-title">Sector Heatmap</h3>
-            <a class="panel-link" href="market.html">View all <svg data-icon="chevron-right" data-size="14"></svg></a>
+            <div class="breadth" title="Stocks up vs down today" style="display:flex;align-items:center;gap:8px;font-size:12px;">
+              <span class="ui-mono ui-text-green" id="advCount">0 Advances</span>
+              <div class="ui-progress" style="width:84px;"><div class="ui-progress-bar ui-progress-bar--green" id="advBar" style="width:0%;"></div></div>
+              <span class="ui-mono ui-text-red" id="decCount">0 Declines</span>
+            </div>
           </div>
           <div class="heatmap-split">
             <div class="sector-heatmap-grid" id="dashboardHeatmap"></div>
@@ -177,16 +181,16 @@
   </div>
 
 
-  <script src="js/icons.js?v=20261211f"></script>
-  <script src="js/config.js?v=20261211f"></script>
-  <script src="js/api.js?v=20261211f"></script>
-  <script src="js/mock-data.js?v=20261211f"></script>
-  <script src="js/data-service.js?v=20261211f"></script>
-  <script src="js/live-feed.js?v=20261211f"></script>
-  <script src="js/ui-components.js?v=20261211f"></script>
-  <script src="js/tool-panels.js?v=20261211f"></script>
-  <script src="js/side-panel.js?v=20261211f"></script>
-  <script src="js/chart-helpers.js?v=20261211f"></script>
-  <script src="js/dashboard-page.js?v=20261211f"></script>
+  <script src="js/icons.js?v=20261211h"></script>
+  <script src="js/config.js?v=20261211h"></script>
+  <script src="js/api.js?v=20261211h"></script>
+  <script src="js/mock-data.js?v=20261211h"></script>
+  <script src="js/data-service.js?v=20261211h"></script>
+  <script src="js/live-feed.js?v=20261211h"></script>
+  <script src="js/ui-components.js?v=20261211h"></script>
+  <script src="js/tool-panels.js?v=20261211h"></script>
+  <script src="js/side-panel.js?v=20261211h"></script>
+  <script src="js/chart-helpers.js?v=20261211h"></script>
+  <script src="js/dashboard-page.js?v=20261211h"></script>
 </body>
 </html>

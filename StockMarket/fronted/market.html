@@ -3,112 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LEVERAGE — Market Heatmap &amp; Movers</title>
-  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261211f" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261211f" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261211f" />
-  <link rel="stylesheet" href="css/layout.css?v=20261211f" />
+  <title>LEVERAGE — Market</title>
+  <meta http-equiv="refresh" content="0; url=index.html" />
+  <link rel="canonical" href="index.html" />
+  <script>window.location.replace('index.html');</script>
 </head>
-<body>
-  <div id="app-shell-top"></div>
-
-  <main class="page-shell">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
-      <div>
-        <h1 style="font-size:22px;font-weight:700;">Market Pulse &amp; Sector Heatmap</h1>
-        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Sector rotation, breadth, and top intraday movers</p>
-      </div>
-      <div class="ui-card" style="padding:8px 14px;flex-direction:row;align-items:center;gap:12px;">
-        <span style="font-size:12px;color:var(--text-secondary);">Advance / Decline</span>
-        <span class="ui-mono ui-text-green" id="advCount">16 Advances</span>
-        <div class="ui-progress" style="width:110px;"><div class="ui-progress-bar ui-progress-bar--green" id="advBar" style="width:66%;"></div></div>
-        <span class="ui-mono ui-text-red" id="decCount">8 Declines</span>
-      </div>
-    </div>
-
-    <div class="heatmap-split" style="margin-bottom:14px;">
-      <section class="ui-card">
-        <div class="ui-card-header"><div><h3 class="ui-card-title">Sector Gradient Heatmap</h3><p class="ui-card-desc">Select any sector block to filter movers</p></div></div>
-        <div class="ui-card-content"><div class="sector-heatmap-grid" id="mkHeatmap"></div></div>
-      </section>
-      <section class="ui-card">
-        <div class="ui-card-header">
-          <div><h3 class="ui-card-title" id="mkSectorTitle">Banking Constituents</h3><p class="ui-card-desc">Click any stock to open Overview</p></div>
-          <span class="ui-badge ui-badge--green ui-mono" id="mkSectorBadge">+1.68%</span>
-        </div>
-        <div class="ui-card-content ui-scroll" id="mkSectorStocks" style="max-height:310px;"></div>
-      </section>
-    </div>
-
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;">
-      <section class="ui-card"><div class="ui-card-header"><h3 class="ui-card-title">Top Gainers</h3><span class="ui-badge ui-badge--green">Bullish</span></div><div class="ui-card-content" id="mkGainers"></div></section>
-      <section class="ui-card"><div class="ui-card-header"><h3 class="ui-card-title">Top Losers</h3><span class="ui-badge ui-badge--red">Weak</span></div><div class="ui-card-content" id="mkLosers"></div></section>
-      <section class="ui-card"><div class="ui-card-header"><h3 class="ui-card-title">Volume Shockers</h3><span class="ui-badge ui-badge--default">Active</span></div><div class="ui-card-content" id="mkVolume"></div></section>
-    </div>
-  </main>
-
-  <div id="app-shell-footer"></div>
-
-  <script src="js/icons.js?v=20261211f"></script>
-  <script src="js/config.js?v=20261211f"></script>
-  <script src="js/api.js?v=20261211f"></script>
-  <script src="js/mock-data.js?v=20261211f"></script>
-  <script src="js/data-service.js?v=20261211f"></script>
-  <script src="js/live-feed.js?v=20261211f"></script>
-  <script src="js/ui-components.js?v=20261211f"></script>
-  <script src="js/chart-helpers.js?v=20261211f"></script>
-  <script>
-    window.LEVERAGE_DATA.run(function () {
-      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
-      var selected = 'Banking';
-
-      UI.initShell({
-        activeNav: 'market',
-        showBack: true,
-        breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Market & Heatmap' }]
-      });
-
-      function rowHtml(s, volMode) {
-        var pct = D.pctChange(s), pos = pct >= 0;
-        return '<a class="market-row" href="overview.html?ticker=' + s.symbol + '"><div><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + (volMode ? 'Vol ' + (s.volumeDisplay || (s.volume / 1e6).toFixed(2) + 'M') : s.name) + '</div></div><div class="market-row-right"><div class="ui-mono">₹' + UI.fmtNum(s.price) + '</div><div class="ui-mono ' + (pos ? 'ui-text-green' : 'ui-text-red') + '" style="font-size:11px;">' + (pos ? '+' : '') + pct.toFixed(2) + '%</div></div></a>';
-      }
-
-      if (D.use) { D.use('movers'); D.use('sectors'); }
-
-      function render() {
-        var br = D.breadth(), adv = br.adv, dec = br.dec;
-        document.getElementById('advCount').textContent = adv + ' Advances';
-        document.getElementById('decCount').textContent = dec + ' Declines';
-        document.getElementById('advBar').style.width = (br.total ? (adv / br.total) * 100 : 0).toFixed(0) + '%';
-
-        C.renderSectorHeatmap(document.getElementById('mkHeatmap'), D.SECTORS, selected, function (id) {
-          selected = id;
-          render();
-        });
-        var secObj = D.SECTORS.find(function (s) { return s.id === selected; }) || D.SECTORS[0];
-        document.getElementById('mkSectorTitle').textContent = secObj.name + ' Constituents';
-        var b = document.getElementById('mkSectorBadge');
-        b.textContent = (secObj.pct >= 0 ? '+' : '') + secObj.pct.toFixed(2) + '%';
-        b.className = 'ui-badge ui-mono ' + (secObj.pct >= 0 ? 'ui-badge--green' : 'ui-badge--red');
-        var cons = D.sectorStocks(selected);
-        document.getElementById('mkSectorStocks').innerHTML = cons.length
-          ? cons.map(function (s) { return rowHtml(s, false); }).join('')
-          : '<div class="ui-empty" style="padding:16px;"><p>No per-stock breakdown for this index yet.</p></div>';
-
-        var empty = '<div class="ui-empty" style="padding:12px;"><p>No data right now.</p></div>';
-        var g = D.moversList('gainers', 'ALL').slice(0, 5), l = D.moversList('losers', 'ALL').slice(0, 5), v = D.moversList('shockers', 'ALL').slice(0, 5);
-        document.getElementById('mkGainers').innerHTML = g.length ? g.map(function (s) { return rowHtml(s, false); }).join('') : empty;
-        document.getElementById('mkLosers').innerHTML = l.length ? l.map(function (s) { return rowHtml(s, false); }).join('') : empty;
-        document.getElementById('mkVolume').innerHTML = v.length ? v.map(function (s) { return rowHtml(s, true); }).join('') : empty;
-      }
-
-      render();
-      D.onTick(render);
-    });
-  </script>
+<body style="background:#000;color:#9aa0a6;font-family:system-ui,sans-serif;padding:24px;">
+  The Market page moved to the Dashboard. <a href="index.html" style="color:#6ea8fe;">Go to the Dashboard</a>.
 </body>
 </html>

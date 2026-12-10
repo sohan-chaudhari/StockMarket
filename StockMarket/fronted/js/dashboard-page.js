@@ -232,7 +232,14 @@
   }
 
   /* === Lower Heatmap + Sector Movers === */
+  function renderBreadth() {                                      // advance / decline count (was on the Market page)
+    var br = D.breadth(), adv = br.adv, dec = br.dec;
+    document.getElementById('advCount').textContent = adv + ' Advances';
+    document.getElementById('decCount').textContent = dec + ' Declines';
+    document.getElementById('advBar').style.width = (br.total ? (adv / br.total) * 100 : 0).toFixed(0) + '%';
+  }
   function renderHeatmapSection() {
+    renderBreadth();
     C.renderSectorHeatmap(document.getElementById('dashboardHeatmap'), D.SECTORS, selectedSector, function (secId) {
       selectedSector = secId;
       renderHeatmapSection();

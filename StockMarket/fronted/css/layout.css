@@ -1753,3 +1753,11 @@ body.is-resizing-v * { cursor: col-resize !important; }
 body.no-pnl-bar { --pnl-bar-h: 0px; }
 body.no-pnl-bar .pnl-bar { display: none; }
 
+
+/* === Watchlist folder tabs in the side panel === */
+.bento-watchlist .wl-tabs { display: flex; gap: 6px; padding: 0 12px 8px; overflow-x: auto; scrollbar-width: none; }
+.bento-watchlist .wl-tabs::-webkit-scrollbar { display: none; }
+.bento-watchlist .wl-tabs[hidden] { display: none; }
+.wl-tab { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--text-secondary); font-family: var(--font-heading); font-size: 12px; font-weight: 600; cursor: pointer; }
+.wl-tab:hover { color: var(--text-primary); background: var(--bg-elevated); }
+.wl-tab.is-active { color: var(--brand-highlight); background: var(--brand-soft); border-color: var(--brand-border); }

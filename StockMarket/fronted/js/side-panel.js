@@ -26,6 +26,8 @@
   var syncSplit = null;
   var clampSplit = null;  // set by initResize: keeps the split valid when the list changes
   var onSelect = null;   // pages that stay put (chart) handle row clicks themselves
+  var wlTab = (function () { try { return global.localStorage.getItem('lv_wl_tab') || 'all'; } catch (e) { return 'all'; } })();
+  function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   function capItem(val, label, on) {
     return '<button type="button" class="ui-dropdown-item' + (on ? ' is-active' : '') + '" role="menuitemradio" aria-checked="' + (on ? 'true' : 'false') + '" data-cap-opt="' + val + '">' +
@@ -36,7 +38,9 @@
     '<section class="ui-card bento-watchlist wl-split-section">' +
       '<div class="panel-head wl-panel-head">' +
         '<h3 class="panel-title">Watchlist <span class="panel-count" id="watchlistCount">0</span></h3>' +
+        '<a class="panel-link" href="watchlist.html" title="Make folders and manage your watchlist">Manage</a>' +
       '</div>' +
+      '<div class="wl-tabs" id="wlTabs" role="tablist" aria-label="Watchlist folders" hidden></div>' +
       '<div class="wl-half-scroll ui-scroll" id="panelWatchlist"></div>' +
       /* shadcn/ui "Resizable" handle (horizontal): drag, or focus + arrow keys */
       '<div class="resize-handle" id="sideResizeHandle" role="separator" aria-orientation="horizontal" ' +
@@ -110,14 +114,28 @@
   }
 
   function refresh() {
-    var wlSymbols = D.getWatchlist();
+    /* folder tabs: only shown once the user has made a folder (Watchlist page) */
+    var folders = (D.getFolders && D.getFolders()) || [];
+    if (wlTab !== 'all' && !folders.some(function (f) { return String(f.id) === String(wlTab); })) wlTab = 'all';
+    var tabsEl = document.getElementById('wlTabs');
+    if (tabsEl) {
+      tabsEl.hidden = !folders.length;
+      tabsEl.innerHTML = folders.length
+        ? [{ id: 'all', name: 'All' }].concat(folders).map(function (f) {
+            var on = String(f.id) === String(wlTab);
+            return '<button type="button" class="wl-tab' + (on ? ' is-active' : '') + '" role="tab" aria-selected="' + on + '" data-wl-tab="' + escHtml(f.id) + '">' + escHtml(f.name) + '</button>';
+          }).join('')
+        : '';
+    }
+    var tabFolder = wlTab === 'all' ? null : folders.find(function (f) { return String(f.id) === String(wlTab); });
+    var wlSymbols = tabFolder ? tabFolder.tickers : D.getWatchlist();
     var count = document.getElementById('watchlistCount');
     if (count) count.textContent = wlSymbols.length;
 
     var wlItems = wlSymbols.map(function (sym) { return D.findInstrument(sym); });
     document.getElementById('panelWatchlist').innerHTML = wlItems.length
       ? buildRows(wlItems, false)
-      : '<div class="ui-empty" style="padding:16px;"><p>Watchlist is empty. Star any stock below.</p></div>';
+      : '<div class="ui-empty" style="padding:16px;"><p>' + (tabFolder ? 'No stocks in this folder yet. Add some on the Watchlist page.' : 'Watchlist is empty. Star any stock below.') + '</p></div>';
 
     var pool = D.moversList(mode === 'gainers' ? 'gainers' : mode === 'losers' ? 'losers' : 'volume', cap);
 
@@ -321,6 +339,14 @@
     if (!side) return null;
     if (!side.querySelector('.bento-watchlist')) side.insertAdjacentHTML('afterbegin', PANEL_HTML);
     if (global.LEVERAGE_ICONS) global.LEVERAGE_ICONS.hydrate(side);
+    var tabsHost = document.getElementById('wlTabs');                // folder tabs (shown when the user has folders)
+    if (tabsHost) tabsHost.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-wl-tab]'); if (!b) return;
+      wlTab = b.getAttribute('data-wl-tab');
+      try { global.localStorage.setItem('lv_wl_tab', wlTab); } catch (err) {}
+      refresh();
+    });
+    global.addEventListener('leverage:watchlist', function () { refresh(); });   // folders / stars changed (Watchlist page, sign-in, another panel)
 
     // Gainers | Losers | Volume
     document.querySelectorAll('[data-movers-mode]').forEach(function (btn) {

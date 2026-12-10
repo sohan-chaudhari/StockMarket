@@ -7,11 +7,11 @@
   var NAV_ITEMS = [
     { id: 'home', label: 'HOME', href: 'index.html' },
     { id: 'stocks', label: 'STOCKS', href: 'stocks.html' },
-    { id: 'market', label: 'MARKET', href: 'market.html' },
     { id: 'options', label: 'OPTIONS', href: 'options.html' },
     { id: 'mf', label: 'MF', href: 'mf.html' },
     { id: 'portfolio', label: 'PORTFOLIO', href: 'portfolio.html' },
-    { id: 'news', label: 'NEWS', href: 'news.html' }
+    { id: 'news', label: 'NEWS', href: 'news.html' },
+    { id: 'watchlist', label: 'WATCHLIST', href: 'watchlist.html' }
   ];
 
   function icon(name, size) {
@@ -651,11 +651,11 @@
               '<nav class="ui-footer-links">' +
                 '<a href="index.html">Dashboard</a>' +
                 '<a href="stocks.html">Stocks</a>' +
-                '<a href="market.html">Heatmap</a>' +
                 '<a href="options.html">Options</a>' +
                 '<a href="mf.html">Mutual Funds</a>' +
                 '<a href="portfolio.html">Portfolio</a>' +
                 '<a href="news.html">News</a>' +
+                '<a href="watchlist.html">Watchlist</a>' +
               '</nav>' +
               '<span>Simulated Paper Data &middot; Not SEBI Registered Investment Advice</span>' +
             '</div>' +
@@ -790,7 +790,7 @@
         pinned under the header, so the strip never covers the running tape.
      2. Nav pill: once the nav tab row has scrolled out of view, a floating
         glass pill with the same links appears under the pinned header. */
-  var NAV_PILL_LABELS = { home: 'Home', stocks: 'Stocks', market: 'Market', options: 'Options', mf: 'MF', portfolio: 'Portfolio', news: 'News' };
+  var NAV_PILL_LABELS = { home: 'Home', stocks: 'Stocks', options: 'Options', mf: 'MF', portfolio: 'Portfolio', news: 'News', watchlist: 'Watchlist' };
 
   function buildNavPill(activeId) {
     var pill = document.createElement('nav');

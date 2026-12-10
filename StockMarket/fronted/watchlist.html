@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Watchlist</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261211h" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261211h" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261211h" />
+  <link rel="stylesheet" href="css/layout.css?v=20261211h" />
+  <style>
+    .wl-note[hidden], .ui-empty[hidden] { display:none !important; }
+    .wl-head { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+    .wl-layout { display:grid; grid-template-columns: 270px minmax(0,1fr); gap:14px; align-items:start; }
+    .wl-folders { padding:8px; position:sticky; top:12px; }
+    .wl-folders-title { display:flex; align-items:center; justify-content:space-between; padding:6px 8px 8px; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--text-muted); }
+    .wl-folder-row { position:relative; display:flex; align-items:center; }
+    .wl-folder { flex:1; min-width:0; display:flex; align-items:center; gap:9px; width:100%; padding:9px 10px; border:1px solid transparent; border-radius:var(--radius-md); background:transparent; color:var(--text-primary); font:inherit; font-size:13px; font-weight:500; text-align:left; cursor:pointer; }
+    .wl-folder:hover { background:var(--bg-elevated); }
+    .wl-folder.is-active { background:var(--brand-soft); border-color:var(--brand-border); color:var(--brand-highlight); }
+    .wl-folder svg { flex:none; opacity:.8; }
+    .wl-folder-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .wl-folder-count { font-family:var(--font-mono); font-size:11px; color:var(--text-muted); }
+    .wl-folder.is-active .wl-folder-count { color:inherit; }
+    .wl-folder-tools { position:absolute; right:38px; display:none; gap:2px; }
+    .wl-folder-row:hover .wl-folder-tools, .wl-folder-row:focus-within .wl-folder-tools { display:flex; }
+    @media (hover:none) { .wl-folder-tools { display:flex; } }
+    .wl-tool { width:24px; height:24px; display:grid; place-items:center; border:none; border-radius:6px; background:var(--bg-popover); color:var(--text-secondary); cursor:pointer; }
+    .wl-tool:hover { color:var(--text-primary); background:var(--bg-elevated); }
+    .wl-tool--danger:hover { color:var(--market-red); }
+    .wl-newfolder { display:flex; align-items:center; gap:8px; width:100%; margin-top:6px; padding:9px 10px; border:1px dashed var(--border-strong); border-radius:var(--radius-md); background:transparent; color:var(--text-secondary); font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+    .wl-newfolder:hover { color:var(--text-primary); border-color:var(--brand-border); background:var(--bg-elevated); }
+    .wl-hint { margin:10px 8px 4px; font-size:12px; color:var(--text-muted); line-height:1.5; }
+    .wl-main-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 16px; border-bottom:1px solid var(--border-default); }
+    .wl-main-head h2 { font-size:16px; font-weight:700; margin:0; }
+    .wl-main-head .wl-sub { font-size:12px; color:var(--text-muted); margin-top:2px; }
+    .wl-add { position:relative; width:min(360px,100%); }
+    .wl-add .ui-input { width:100%; padding-left:34px; }
+    .wl-add > svg { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--text-muted); pointer-events:none; }
+    .wl-results { position:absolute; z-index:30; top:calc(100% + 6px); left:0; right:0; max-height:320px; overflow:auto; background:var(--bg-popover); border:1px solid var(--border-strong); border-radius:var(--radius-md); box-shadow:var(--shadow-lg); padding:4px; display:none; }
+    .wl-results[data-open="true"] { display:block; }
+    .wl-res { display:flex; align-items:center; gap:10px; width:100%; padding:8px 9px; border:none; border-radius:6px; background:transparent; color:var(--text-primary); font:inherit; text-align:left; cursor:pointer; }
+    .wl-res:hover, .wl-res:focus-visible { background:var(--bg-elevated); outline:none; }
+    .wl-res[disabled] { opacity:.55; cursor:default; }
+    .wl-res strong { font-size:13px; }
+    .wl-res em { display:block; font-style:normal; font-size:11px; color:var(--text-muted); max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .wl-res .wl-res-end { margin-left:auto; font-size:11px; color:var(--text-muted); white-space:nowrap; }
+    .wl-sym { display:flex; align-items:center; gap:10px; color:inherit; text-decoration:none; }
+    .wl-sym strong { font-size:13px; }
+    .wl-sym em { display:block; font-style:normal; font-size:11px; color:var(--text-muted); max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ui-table th[data-sort] { cursor:pointer; user-select:none; }
+    .ui-table th[data-sort]:hover { color:var(--text-primary); }
+    .ui-table th .wl-arrow { opacity:.9; margin-left:4px; font-size:10px; }
+    .wl-range { position:relative; width:96px; height:4px; border-radius:2px; background:var(--border-strong); margin-left:auto; }
+    .wl-range i { position:absolute; top:-3px; width:2px; height:10px; border-radius:1px; background:var(--text-primary); transform:translateX(-1px); }
+    .wl-range-lbl { display:block; margin-top:5px; font-size:10px; color:var(--text-muted); text-align:right; font-family:var(--font-mono); }
+    .wl-actions { text-align:right; white-space:nowrap; }
+    .wl-actions .ui-btn { margin-left:4px; }
+    .wl-note { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:11px 14px; margin-bottom:14px; font-size:13px; color:var(--text-secondary); }
+    .wl-pop { position:fixed; z-index:200; width:240px; max-height:340px; overflow:auto; background:var(--bg-popover); border:1px solid var(--border-strong); border-radius:var(--radius-md); box-shadow:var(--shadow-lg); padding:6px; display:none; }
+    .wl-pop[data-open="true"] { display:block; }
+    .wl-pop-title { padding:6px 8px 8px; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); }
+    .wl-pop-item { display:flex; align-items:center; gap:10px; width:100%; padding:8px; border:none; border-radius:6px; background:transparent; color:var(--text-primary); font:inherit; font-size:13px; text-align:left; cursor:pointer; }
+    .wl-pop-item:hover { background:var(--bg-elevated); }
+    .wl-check { width:16px; height:16px; flex:none; border:1.5px solid var(--border-strong); border-radius:4px; display:grid; place-items:center; color:#fff; }
+    .wl-pop-item[aria-checked="true"] .wl-check { background:var(--brand-primary); border-color:var(--brand-primary); }
+    .wl-pop-item .wl-check svg { opacity:0; }
+    .wl-pop-item[aria-checked="true"] .wl-check svg { opacity:1; }
+    .wl-pop-sep { height:1px; background:var(--border-default); margin:6px 2px; }
+    .wl-err { min-height:18px; margin-top:6px; font-size:12px; color:var(--market-red); }
+    @media (max-width: 860px) {
+      .wl-layout { grid-template-columns: minmax(0,1fr); }
+      .wl-folders { position:static; display:flex; flex-wrap:wrap; gap:6px; padding:8px; align-items:center; }
+      .wl-folders-title, .wl-hint { display:none; }
+      .wl-folder-row { width:auto; }
+      .wl-folder { width:auto; padding:7px 12px; border:1px solid var(--border-default); border-radius:999px; }
+      .wl-folder-tools { right:4px; }
+      .wl-newfolder { width:auto; margin:0; padding:7px 12px; border-radius:999px; }
+      .wl-col-range, .wl-col-vol { display:none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div class="wl-head">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;">Watchlist</h1>
+        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Group the stocks you follow into your own folders. The Dashboard shows the same folders.</p>
+      </div>
+      <button type="button" class="ui-btn ui-btn--primary" id="wlNewTop"><svg data-icon="plus" data-size="16"></svg>New folder</button>
+    </div>
+
+    <div class="ui-card wl-note" id="wlGuestNote" hidden>
+      <span>You are not signed in. Your folders are kept in this browser only; sign in to keep them on every device.</span>
+      <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="wlSignIn">Sign in</button>
+    </div>
+
+    <div class="wl-layout">
+      <aside class="ui-card wl-folders" aria-label="Watchlist folders">
+        <div class="wl-folders-title"><span>Folders</span></div>
+        <div id="wlFolderList"></div>
+        <button type="button" class="wl-newfolder" id="wlNewSide"><svg data-icon="plus" data-size="15"></svg>New folder</button>
+        <p class="wl-hint" id="wlHint"></p>
+      </aside>
+
+      <section class="ui-card">
+        <div class="wl-main-head">
+          <div>
+            <h2 id="wlTitle">All stocks</h2>
+            <div class="wl-sub" id="wlSub"></div>
+          </div>
+          <div class="wl-add">
+            <svg data-icon="search" data-size="15"></svg>
+            <input class="ui-input" id="wlAdd" type="search" autocomplete="off" placeholder="Add a stock — search by name or symbol" aria-label="Add a stock" />
+            <div class="wl-results" id="wlResults" role="listbox"></div>
+          </div>
+        </div>
+        <div class="ui-card-content" style="padding:0;">
+          <div class="ui-table-wrap ui-scroll" style="max-height:640px;border:none;">
+            <table class="ui-table">
+              <thead>
+                <tr>
+                  <th data-sort="symbol">Symbol<span class="wl-arrow"></span></th>
+                  <th class="is-num" data-sort="price">LTP (₹)<span class="wl-arrow"></span></th>
+                  <th class="is-num" data-sort="chg">Change<span class="wl-arrow"></span></th>
+                  <th class="is-num" data-sort="pct">Change %<span class="wl-arrow"></span></th>
+                  <th class="is-num wl-col-range">Day range</th>
+                  <th class="is-num wl-col-vol" data-sort="vol">Volume<span class="wl-arrow"></span></th>
+                  <th style="text-align:right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="wlBody"></tbody>
+            </table>
+          </div>
+          <div class="ui-empty" id="wlEmpty" hidden style="padding:48px 16px;"><p id="wlEmptyMsg"></p></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="wl-pop" id="wlPop" role="menu"></div>
+
+  <div class="ui-dialog-backdrop" id="wlNameBackdrop" data-open="false">
+    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="wlNameTitle" style="max-width:400px;">
+      <div class="ui-dialog-header"><h3 class="ui-dialog-title" id="wlNameTitle">New folder</h3></div>
+      <div class="ui-field" style="margin-top:12px;">
+        <label class="ui-label" for="wlNameInput">Folder name</label>
+        <input class="ui-input" id="wlNameInput" maxlength="30" placeholder="e.g. Banking, Long term, Intraday" autocomplete="off" />
+        <div class="wl-err" id="wlNameErr" role="alert"></div>
+      </div>
+      <div class="ui-dialog-footer">
+        <button type="button" class="ui-btn ui-btn--ghost" id="wlNameCancel">Cancel</button>
+        <button type="button" class="ui-btn ui-btn--primary" id="wlNameSave">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ui-dialog-backdrop" id="wlDelBackdrop" data-open="false">
+    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="wlDelTitle" style="max-width:400px;">
+      <div class="ui-dialog-header"><h3 class="ui-dialog-title" id="wlDelTitle">Delete folder?</h3></div>
+      <p class="ui-text-secondary" id="wlDelMsg" style="margin:10px 0 0;font-size:13px;line-height:1.5;"></p>
+      <div class="ui-dialog-footer">
+        <button type="button" class="ui-btn ui-btn--ghost" id="wlDelCancel">Cancel</button>
+        <button type="button" class="ui-btn ui-btn--sell" id="wlDelOk">Delete folder</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-shell-footer"></div>
+  <script src="js/icons.js?v=20261211h"></script>
+  <script src="js/config.js?v=20261211h"></script>
+  <script src="js/api.js?v=20261211h"></script>
+  <script src="js/mock-data.js?v=20261211h"></script>
+  <script src="js/data-service.js?v=20261211h"></script>
+  <script src="js/live-feed.js?v=20261211h"></script>
+  <script src="js/ui-components.js?v=20261211h"></script>
+  <script>
+    window.LEVERAGE_DATA.run(function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      UI.initShell({ activeNav: 'watchlist', showBack: true, breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Watchlist' }] });
+
+      var sel = 'all';                       // 'all' or a folder id
+      var sortKey = '', sortDir = 1;
+      var rows = {};                         // symbol -> { tr, cells, last }
+      var pendingAfterCreate = null;         // a stock to put into the folder that is about to be created
+      var nameMode = null;                   // { mode: 'create' | 'rename', id }
+      var delId = null;
+
+      function $(id) { return document.getElementById(id); }
+      function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+      var ICON_FOLDER = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+      var ICON_STAR = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12h8M8 8h8M8 16h5"/></svg>';
+      var ICON_PENCIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+      var ICON_TRASH = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
+      var ICON_CHECK = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+      var ICON_CHART = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-7"/></svg>';
+      var ICON_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+      function folderById(id) { return D.getFolders().find(function (f) { return String(f.id) === String(id); }); }
+      function currentFolder() { return sel === 'all' ? null : folderById(sel); }
+      function currentSymbols() { var f = currentFolder(); return (f ? f.tickers : D.getWatchlist()).slice(); }
+      function inst(sym) { return D.findInstrument(sym); }
+
+      /* ---------- folder list ---------- */
+      function renderFolders() {
+        if (sel !== 'all' && !folderById(sel)) sel = 'all';
+        var all = D.getWatchlist().length, fs = D.getFolders();
+        var html = '<div class="wl-folder-row"><button type="button" class="wl-folder' + (sel === 'all' ? ' is-active' : '') + '" data-folder="all">' + ICON_STAR +
+                   '<span class="wl-folder-name">All stocks</span><span class="wl-folder-count">' + all + '</span></button></div>';
+        fs.forEach(function (f) {
+          html += '<div class="wl-folder-row"><button type="button" class="wl-folder' + (String(f.id) === String(sel) ? ' is-active' : '') + '" data-folder="' + esc(f.id) + '">' + ICON_FOLDER +
+                  '<span class="wl-folder-name">' + esc(f.name) + '</span><span class="wl-folder-count">' + f.tickers.length + '</span></button>' +
+                  '<span class="wl-folder-tools"><button type="button" class="wl-tool" data-rename="' + esc(f.id) + '" aria-label="Rename ' + esc(f.name) + '" title="Rename">' + ICON_PENCIL + '</button>' +
+                  '<button type="button" class="wl-tool wl-tool--danger" data-delete="' + esc(f.id) + '" aria-label="Delete ' + esc(f.name) + '" title="Delete">' + ICON_TRASH + '</button></span></div>';
+        });
+        $('wlFolderList').innerHTML = html;
+        $('wlHint').textContent = fs.length ? '' : 'Make folders to group your stocks, like Banking or Long term. A stock can be in several folders.';
+      }
+
+      /* ---------- table ---------- */
+      function fmtVol(v) { return v >= 1e7 ? (v / 1e7).toFixed(2) + ' Cr' : v >= 1e5 ? (v / 1e5).toFixed(2) + ' L' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : v > 0 ? String(v) : '—'; }
+      function makeRow(sym) {
+        var i = inst(sym);
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td><a class="wl-sym" href="overview.html?ticker=' + encodeURIComponent(sym) + '">' + (D.logoHtml ? D.logoHtml(sym, 28) : '') +
+            '<span><strong>' + esc(sym) + '</strong><em>' + esc(i && i.name || '') + '</em></span></a></td>' +
+          '<td class="is-num" data-c="price"></td><td class="is-num" data-c="chg"></td><td class="is-num" data-c="pct"></td>' +
+          '<td class="wl-col-range" data-c="range"><div class="wl-range"><i></i></div><span class="wl-range-lbl"></span></td>' +
+          '<td class="is-num wl-col-vol" data-c="vol"></td>' +
+          '<td class="wl-actions">' +
+            '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-act="folders" aria-haspopup="menu">Folders</button>' +
+            '<a class="ui-btn ui-btn--ghost ui-btn--icon-sm" href="chart.html?ticker=' + encodeURIComponent(sym) + '" aria-label="Open chart for ' + esc(sym) + '" title="Chart">' + ICON_CHART + '</a>' +
+            '<button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" data-act="remove" aria-label="Remove ' + esc(sym) + '" title="">' + ICON_X + '</button>' +
+          '</td>';
+        var q = function (c) { return tr.querySelector('[data-c="' + c + '"]'); };
+        return { tr: tr, price: q('price'), chg: q('chg'), pct: q('pct'), range: q('range'), vol: q('vol'),
+                 mark: tr.querySelector('.wl-range i'), lbl: tr.querySelector('.wl-range-lbl'), rm: tr.querySelector('[data-act="remove"]'), last: {} };
+      }
+      function setText(e, k, el, t) { if (e.last[k] !== t) { el.textContent = t; e.last[k] = t; } }
+      function patchRow(sym, e) {
+        var i = inst(sym); if (!i) return;
+        var price = i.price > 0 ? i.price : 0, prev = i.prevClose > 0 ? i.prevClose : 0;
+        var chg = price && prev ? price - prev : 0, pct = price && prev ? D.pctChange(i) : 0, pos = chg >= 0;
+        setText(e, 'p', e.price, price ? '₹' + UI.fmtNum(price) : '—');
+        setText(e, 'c', e.chg, price && prev ? (pos ? '+' : '') + UI.fmtNum(chg) : '—');
+        setText(e, 'x', e.pct, price && prev ? (pos ? '+' : '') + pct.toFixed(2) + '%' : '—');
+        var cls = 'is-num ' + (!price || !prev ? '' : pos ? 'ui-text-green' : 'ui-text-red');
+        if (e.last.cls !== cls) { e.chg.className = cls; e.pct.className = cls; e.last.cls = cls; }
+        setText(e, 'v', e.vol, fmtVol(i.volume || 0));
+        var lo = i.low > 0 ? i.low : 0, hi = i.high > 0 ? i.high : 0;
+        if (lo && hi && hi > lo && price) {
+          var at = Math.max(0, Math.min(100, ((price - lo) / (hi - lo)) * 100));
+          if (e.last.at !== at.toFixed(1)) { e.mark.style.left = at.toFixed(1) + '%'; e.last.at = at.toFixed(1); }
+          setText(e, 'l', e.lbl, UI.fmtNum(lo) + ' – ' + UI.fmtNum(hi));
+        } else { setText(e, 'l', e.lbl, '—'); if (e.last.at !== '50') { e.mark.style.left = '50%'; e.last.at = '50'; } }
+        var rmTitle = sel === 'all' ? 'Remove from watchlist' : 'Remove from this folder';
+        if (e.last.rm !== rmTitle) { e.rm.title = rmTitle; e.last.rm = rmTitle; }
+      }
+      function sortValue(sym) {
+        var i = inst(sym) || {};
+        if (sortKey === 'symbol') return sym;
+        if (sortKey === 'price') return i.price || 0;
+        if (sortKey === 'chg') return (i.price || 0) - (i.prevClose || 0);
+        if (sortKey === 'pct') return D.pctChange(i) || 0;
+        if (sortKey === 'vol') return i.volume || 0;
+        return 0;
+      }
+      function renderTable(reorder) {
+        var f = currentFolder();
+        $('wlTitle').textContent = f ? f.name : 'All stocks';
+        var syms = currentSymbols();
+        $('wlSub').textContent = syms.length + (syms.length === 1 ? ' stock' : ' stocks') + (f ? ' in this folder' : ' you follow');
+        if (sortKey) syms.sort(function (a, b) { var x = sortValue(a), y = sortValue(b); return (x < y ? -1 : x > y ? 1 : 0) * sortDir; });
+        var body = $('wlBody');
+        var keep = {}; syms.forEach(function (s) { keep[s] = 1; });
+        Object.keys(rows).forEach(function (s) { if (!keep[s]) { if (rows[s].tr.parentNode) rows[s].tr.parentNode.removeChild(rows[s].tr); delete rows[s]; } });
+        var order = syms.map(function (s) { if (!rows[s]) rows[s] = makeRow(s); patchRow(s, rows[s]); return rows[s].tr; });
+        var cur = body.children, same = cur.length === order.length;
+        for (var k = 0; same && k < order.length; k++) if (cur[k] !== order[k]) same = false;
+        if (!same) { var frag = document.createDocumentFragment(); order.forEach(function (tr) { frag.appendChild(tr); }); body.appendChild(frag); }
+        // header sort arrows
+        document.querySelectorAll('th[data-sort]').forEach(function (th) { th.querySelector('.wl-arrow').textContent = th.getAttribute('data-sort') === sortKey ? (sortDir > 0 ? '▲' : '▼') : ''; });
+        // empty state
+        var empty = !syms.length;
+        $('wlEmpty').hidden = !empty;
+        $('wlEmptyMsg').textContent = f
+          ? 'No stocks in "' + f.name + '" yet. Search above to add one, or use the Folders button on a stock in All stocks.'
+          : 'Your watchlist is empty. Search above to add a stock, or tap the star on any stock page.';
+        if (D.setWatch && !reorder) { D.setWatch('wlpage', syms.slice(0, 100)); }
+      }
+      function warm() { var s = currentSymbols().slice(0, 100); if (D.setWatch) D.setWatch('wlpage', s); if (D.quotes && s.length) D.quotes(s); }
+
+      function renderAll() {
+        renderFolders(); renderTable();
+        $('wlGuestNote').hidden = !(D.mode === 'live' && !D.getUser().loggedIn);
+        warm();
+      }
+
+      /* ---------- folder popover on a stock ---------- */
+      var popFor = null;
+      function closePop() { $('wlPop').setAttribute('data-open', 'false'); popFor = null; }
+      function openPop(sym, btn) {
+        popFor = sym;
+        var fs = D.getFolders(), pop = $('wlPop');
+        var html = '<div class="wl-pop-title">Folders for ' + esc(sym) + '</div>';
+        fs.forEach(function (f) {
+          var on = f.tickers.indexOf(sym) >= 0;
+          html += '<button type="button" class="wl-pop-item" role="menuitemcheckbox" aria-checked="' + on + '" data-pf="' + esc(f.id) + '"><span class="wl-check">' + ICON_CHECK + '</span><span>' + esc(f.name) + '</span></button>';
+        });
+        if (fs.length) html += '<div class="wl-pop-sep"></div>';
+        html += '<button type="button" class="wl-pop-item" data-pnew="1">' + '<span class="wl-check" style="border-style:dashed;color:var(--text-secondary);">+</span><span>New folder…</span></button>';
+        pop.innerHTML = html;
+        pop.setAttribute('data-open', 'true');
+        var r = btn.getBoundingClientRect(), w = 240;
+        pop.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
+        var top = r.bottom + 6; if (top + pop.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - pop.offsetHeight - 6);
+        pop.style.top = top + 'px';
+      }
+
+      /* ---------- name dialog (create / rename) ---------- */
+      function openName(mode, id, startSymbol) {
+        nameMode = { mode: mode, id: id }; pendingAfterCreate = startSymbol || null;
+        $('wlNameTitle').textContent = mode === 'rename' ? 'Rename folder' : 'New folder';
+        $('wlNameInput').value = mode === 'rename' ? (folderById(id) || {}).name || '' : '';
+        $('wlNameErr').textContent = '';
+        UI.openDialog('wlNameBackdrop');
+        setTimeout(function () { $('wlNameInput').focus(); $('wlNameInput').select(); }, 30);
+      }
+      function saveName() {
+        var name = $('wlNameInput').value, btn = $('wlNameSave');
+        btn.disabled = true;
+        var p = nameMode.mode === 'rename' ? D.renameFolder(nameMode.id, name) : D.createFolder(name);
+        p.then(function (r) {
+          btn.disabled = false;
+          if (!r.ok) { $('wlNameErr').textContent = r.error; return; }
+          UI.closeDialog('wlNameBackdrop');
+          if (nameMode.mode === 'create' && r.folder) {
+            sel = String(r.folder.id);
+            if (pendingAfterCreate) D.addToFolder(r.folder.id, pendingAfterCreate);
+            UI.toast('Folder created', '"' + r.folder.name + '" is ready. Add stocks with the search box.', 'success');
+          }
+          pendingAfterCreate = null;
+          renderAll();
+        });
+      }
+
+      /* ---------- add-a-stock search ---------- */
+      var searchTimer = null;
+      function closeResults() { $('wlResults').setAttribute('data-open', 'false'); }
+      function renderResults(q) {
+        var res = (D.searchAll(q) || []).slice(0, 8), have = currentSymbols();
+        var html = res.map(function (r) {
+          var on = have.indexOf(r.symbol) >= 0;
+          return '<button type="button" class="wl-res" data-add="' + esc(r.symbol) + '"' + (on ? ' disabled' : '') + ' role="option">' +
+                 (D.logoHtml ? D.logoHtml(r.symbol, 26) : '') + '<span><strong>' + esc(r.symbol) + '</strong><em>' + esc(r.name || '') + '</em></span>' +
+                 '<span class="wl-res-end">' + (on ? 'Added' : (r.price > 0 ? '₹' + UI.fmtNum(r.price) : '')) + '</span></button>';
+        }).join('');
+        $('wlResults').innerHTML = html || '<div class="ui-empty" style="padding:14px;"><p>No stock found for "' + esc(q) + '".</p></div>';
+        $('wlResults').setAttribute('data-open', 'true');
+      }
+      function addSymbol(sym) {
+        var f = currentFolder();
+        var p = f ? D.addToFolder(f.id, sym) : Promise.resolve(D.getWatchlist().indexOf(sym) >= 0 ? null : D.toggleWatchlist(sym));
+        Promise.resolve(p).then(function (r) {
+          if (r && r.ok === false) { UI.toast('Could not add ' + sym, r.error, 'error'); return; }
+          UI.toast('Added', sym + (f ? ' is in "' + f.name + '".' : ' is on your watchlist.'), 'success');
+          $('wlAdd').value = ''; closeResults(); renderAll();
+        });
+      }
+
+      /* ---------- events ---------- */
+      $('wlNewTop').addEventListener('click', function () { openName('create'); });
+      $('wlNewSide').addEventListener('click', function () { openName('create'); });
+      $('wlSignIn').addEventListener('click', function () { UI.openDialog('authDialogBackdrop'); });
+      $('wlFolderList').addEventListener('click', function (e) {
+        var ren = e.target.closest('[data-rename]'), del = e.target.closest('[data-delete]'), pick = e.target.closest('[data-folder]');
+        if (ren) { openName('rename', ren.getAttribute('data-rename')); return; }
+        if (del) {
+          var f = folderById(del.getAttribute('data-delete')); if (!f) return;
+          delId = f.id;
+          $('wlDelTitle').textContent = 'Delete "' + f.name + '"?';
+          $('wlDelMsg').textContent = f.tickers.length ? 'The folder goes away; its ' + f.tickers.length + (f.tickers.length === 1 ? ' stock stays' : ' stocks stay') + ' on your watchlist.' : 'This folder is empty.';
+          UI.openDialog('wlDelBackdrop'); return;
+        }
+        if (pick) { sel = pick.getAttribute('data-folder'); closePop(); rows = {}; $('wlBody').innerHTML = ''; renderAll(); }
+      });
+      $('wlNameSave').addEventListener('click', saveName);
+      $('wlNameCancel').addEventListener('click', function () { UI.closeDialog('wlNameBackdrop'); pendingAfterCreate = null; });
+      $('wlNameInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
+      $('wlNameBackdrop').addEventListener('click', function (e) { if (e.target.id === 'wlNameBackdrop') UI.closeDialog('wlNameBackdrop'); });
+      $('wlDelCancel').addEventListener('click', function () { UI.closeDialog('wlDelBackdrop'); });
+      $('wlDelBackdrop').addEventListener('click', function (e) { if (e.target.id === 'wlDelBackdrop') UI.closeDialog('wlDelBackdrop'); });
+      $('wlDelOk').addEventListener('click', function () {
+        D.deleteFolder(delId).then(function (r) {
+          UI.closeDialog('wlDelBackdrop');
+          if (!r.ok) { UI.toast('Could not delete the folder', r.error, 'error'); return; }
+          if (String(sel) === String(delId)) sel = 'all';
+          UI.toast('Folder deleted', 'Its stocks are still on your watchlist.', 'info');
+          rows = {}; $('wlBody').innerHTML = ''; renderAll();
+        });
+      });
+      $('wlBody').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act]'); if (!btn) return;
+        var tr = btn.closest('tr'), sym = Object.keys(rows).find(function (s) { return rows[s].tr === tr; }); if (!sym) return;
+        if (btn.getAttribute('data-act') === 'folders') { e.stopPropagation(); if (popFor === sym) closePop(); else openPop(sym, btn); return; }
+        if (btn.getAttribute('data-act') === 'remove') {
+          var f = currentFolder();
+          if (f) D.removeFromFolder(f.id, sym).then(function (r) { if (!r.ok) UI.toast('Could not remove ' + sym, r.error, 'error'); renderAll(); });
+          else { D.toggleWatchlist(sym); UI.toast('Removed', sym + ' is off your watchlist and out of every folder.', 'info'); renderAll(); }
+        }
+      });
+      $('wlPop').addEventListener('click', function (e) {
+        var it = e.target.closest('.wl-pop-item'); if (!it) return;
+        var sym = popFor; if (!sym) return;
+        if (it.hasAttribute('data-pnew')) { closePop(); openName('create', null, sym); return; }
+        var fid = it.getAttribute('data-pf'), f = folderById(fid); if (!f) return;
+        var on = f.tickers.indexOf(sym) >= 0;
+        (on ? D.removeFromFolder(fid, sym) : D.addToFolder(fid, sym)).then(function (r) {
+          if (!r.ok) { UI.toast('Folder not updated', r.error, 'error'); return; }
+          renderAll(); if (popFor === sym) { var b = rows[sym] && rows[sym].tr.querySelector('[data-act="folders"]'); if (b) openPop(sym, b); }
+        });
+      });
+      document.addEventListener('click', function (e) {
+        if (!e.target.closest('#wlPop') && !e.target.closest('[data-act="folders"]')) closePop();
+        if (!e.target.closest('.wl-add')) closeResults();
+      });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closePop(); closeResults(); } });
+      window.addEventListener('scroll', closePop, true);
+      window.addEventListener('resize', closePop);
+      $('wlAdd').addEventListener('input', function () {
+        clearTimeout(searchTimer); var q = this.value.trim();
+        if (!q) { closeResults(); return; }
+        searchTimer = setTimeout(function () { renderResults(q); }, 120);
+      });
+      $('wlAdd').addEventListener('focus', function () { if (this.value.trim()) renderResults(this.value.trim()); });
+      $('wlResults').addEventListener('click', function (e) { var b = e.target.closest('[data-add]'); if (b && !b.disabled) addSymbol(b.getAttribute('data-add')); });
+      document.querySelectorAll('th[data-sort]').forEach(function (th) {
+        th.addEventListener('click', function () {
+          var k = th.getAttribute('data-sort');
+          if (sortKey === k) { if (sortDir > 0) sortDir = -1; else { sortKey = ''; sortDir = 1; } } else { sortKey = k; sortDir = k === 'symbol' ? 1 : -1; }
+          renderTable();
+        });
+      });
+      window.addEventListener('leverage:watchlist', renderAll);
+      window.addEventListener('leverage:auth', function () { D.hydrateFolders().then(renderAll); });
+      D.onTick(function () { var syms = Object.keys(rows); syms.forEach(function (s) { patchRow(s, rows[s]); }); });
+
+      renderAll();
+    });
+  </script>
+</body>
+</html>

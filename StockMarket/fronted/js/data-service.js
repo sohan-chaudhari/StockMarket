@@ -835,7 +835,7 @@
 
   /* what each page needs loaded before it first paints (everything else loads lazily) */
   var NEEDS = {
-    'index.html': ['movers', 'sectors', 'news'], '': ['movers', 'sectors', 'news'], 'market.html': ['movers', 'sectors'], 'news.html': ['news'],
+    'index.html': ['movers', 'sectors', 'news'], '': ['movers', 'sectors', 'news'], 'news.html': ['news'], 'watchlist.html': [],
     'stocks.html': ['stocks'], 'overview.html': ['movers'], 'chart.html': ['movers']
   };
   D.use = function (what) {                                          // pages / widgets can ask for more
@@ -1086,7 +1086,9 @@
     };
     D.trading.hydrate = function () {
       var page = (global.location.pathname.split('/').pop() || '').toLowerCase();
-      return Promise.all([hydrateWatchlist(), D.trading.refresh(page === 'portfolio.html')]);
+      return Promise.all([hydrateWatchlist(), D.trading.refresh(page === 'portfolio.html')]).then(function () {
+        return D.wantsFolders && D.wantsFolders() ? D.hydrateFolders() : null;
+      });
     };
     D.trading.onFill = function (d) {                                 // the server closed a position (TP / SL hit): sync balance + lists
       if (d && d.new_balance != null) setBalance(d.new_balance);
@@ -1348,6 +1350,95 @@
   } else {
     D.ready = Promise.resolve(D);
   }
+
+  /* ---- watchlist folders: user-made lists ("Banking", "Long term" ...) on top of the flat watchlist ----
+     Signed in: /api/watchlist/folders (kept in the database). Guests and demo mode: kept in this browser.
+     A stock can sit in several folders; putting it in a folder stars it; un-starring it takes it out of every folder.
+     Every change fires window 'leverage:watchlist' so the Dashboard panel and the Watchlist page stay in step. */
+  (function () {
+    var KEY = 'lv_wl_folders', folders = [], MAX_FOLDERS = 20, MAX_TICKERS = 100;
+    function remote() { return D.mode === 'live' && D.getUser().loggedIn; }
+    function emit() { try { global.dispatchEvent(new CustomEvent('leverage:watchlist')); } catch (e) {} }
+    function norm(f) { return { id: f.id, name: f.name, tickers: (f.tickers || []).map(function (t) { return String(t).toUpperCase(); }) }; }
+    function loadLocal() { try { var v = JSON.parse(global.localStorage.getItem(KEY) || '[]'); return Array.isArray(v) ? v.map(norm) : []; } catch (e) { return []; } }
+    function saveLocal() { if (!remote()) { try { global.localStorage.setItem(KEY, JSON.stringify(folders)); } catch (e) {} } }
+    function find(id) { return folders.find(function (f) { return String(f.id) === String(id); }); }
+    function cleanName(n) { return String(n || '').replace(/\s+/g, ' ').trim(); }
+    function bad(msg) { return Promise.resolve({ ok: false, error: msg }); }
+    function fail(e) { return { ok: false, error: D.auth && D.auth.errorText ? D.auth.errorText(e) : (e && e.message) || 'Something went wrong' }; }
+    function nameError(name, exceptId) {
+      if (!name) return 'Give the folder a name.';
+      if (name.length > 30) return 'A folder name is at most 30 characters.';
+      if (folders.some(function (f) { return String(f.id) !== String(exceptId) && f.name.toLowerCase() === name.toLowerCase(); })) return 'You already have a folder called "' + name + '".';
+      return '';
+    }
+    function star(sym) {                                              // a ticker put in a folder is starred too
+      var list = D.getWatchlist();
+      if (list.indexOf(sym) < 0) { if (remote()) list.unshift(sym); else D.toggleWatchlist(sym); }
+    }
+    function upsert(f) {
+      var n = norm(f), cur = find(n.id);
+      if (cur) { cur.name = n.name; cur.tickers = n.tickers; } else folders.push(n);
+    }
+    D.wantsFolders = function () {
+      var page = (global.location.pathname.split('/').pop() || '').toLowerCase();
+      return page === '' || page === 'index.html' || page === 'watchlist.html' || !!(global.document.body && global.document.body.hasAttribute('data-rail-watchlist'));
+    };
+    D.getFolders = function () { return folders; };
+    D.folderLimits = { folders: MAX_FOLDERS, tickers: MAX_TICKERS };
+    D.hydrateFolders = function () {
+      if (!remote()) { folders = loadLocal(); emit(); return Promise.resolve(); }
+      return API.get('/api/watchlist/folders', null, { retries: 1 }).then(function (r) {
+        folders = ((r && r.folders) || []).map(norm); emit();
+      }).catch(function (e) { log('folders failed', e); });
+    };
+    D.createFolder = function (name) {
+      name = cleanName(name);
+      var err = nameError(name); if (err) return bad(err);
+      if (folders.length >= MAX_FOLDERS) return bad('You can have at most ' + MAX_FOLDERS + ' folders.');
+      if (!remote()) {
+        var f = { id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name, tickers: [] };
+        folders.push(f); saveLocal(); emit(); return Promise.resolve({ ok: true, folder: f });
+      }
+      return API.post('/api/watchlist/folders', { name: name }, { retries: 0 }).then(function (r) { upsert(r); emit(); return { ok: true, folder: find(r.id) }; }, fail);
+    };
+    D.renameFolder = function (id, name) {
+      var f = find(id); if (!f) return bad('Folder not found.');
+      name = cleanName(name);
+      var err = nameError(name, id); if (err) return bad(err);
+      if (!remote()) { f.name = name; saveLocal(); emit(); return Promise.resolve({ ok: true }); }
+      return API.patch('/api/watchlist/folders/' + encodeURIComponent(id), { name: name }, { retries: 0 }).then(function (r) { upsert(r); emit(); return { ok: true }; }, fail);
+    };
+    D.deleteFolder = function (id) {
+      var f = find(id); if (!f) return bad('Folder not found.');
+      var done = function () { folders.splice(folders.indexOf(f), 1); saveLocal(); emit(); return { ok: true }; };
+      if (!remote()) return Promise.resolve(done());
+      return API.del('/api/watchlist/folders/' + encodeURIComponent(id), null, { retries: 0 }).then(done, fail);
+    };
+    D.addToFolder = function (id, symbol) {
+      var f = find(id); if (!f) return bad('Folder not found.');
+      var s = String(symbol || '').toUpperCase();
+      if (f.tickers.indexOf(s) >= 0) return Promise.resolve({ ok: true });
+      if (f.tickers.length >= MAX_TICKERS) return bad('A folder holds at most ' + MAX_TICKERS + ' stocks.');
+      if (!remote()) { f.tickers.push(s); star(s); saveLocal(); emit(); return Promise.resolve({ ok: true }); }
+      return API.post('/api/watchlist/folders/' + encodeURIComponent(id) + '/add?ticker=' + encodeURIComponent(s), null, { retries: 0 }).then(function (r) { upsert(r); star(s); emit(); return { ok: true }; }, fail);
+    };
+    D.removeFromFolder = function (id, symbol) {
+      var f = find(id); if (!f) return bad('Folder not found.');
+      var s = String(symbol || '').toUpperCase(), i = f.tickers.indexOf(s);
+      if (i < 0) return Promise.resolve({ ok: true });
+      if (!remote()) { f.tickers.splice(i, 1); saveLocal(); emit(); return Promise.resolve({ ok: true }); }
+      return API.del('/api/watchlist/folders/' + encodeURIComponent(id) + '/remove?ticker=' + encodeURIComponent(s), null, { retries: 0 }).then(function (r) { upsert(r); emit(); return { ok: true }; }, fail);
+    };
+    var baseToggle = D.toggleWatchlist;                              // un-starring takes the stock out of every folder (the server does the same)
+    D.toggleWatchlist = function (symbol) {
+      var added = baseToggle(symbol), s = String(symbol || '').toUpperCase();
+      if (!added) { folders.forEach(function (f) { var i = f.tickers.indexOf(s); if (i >= 0) f.tickers.splice(i, 1); }); saveLocal(); }
+      emit();
+      return added;
+    };
+    folders = loadLocal();                                           // guests / demo mode have their folders immediately
+  })();
 
   D.onReady = function (fn) { return D.ready.then(function () { return fn(D); }); };
   /* D.run(fn): page boot code. mock -> runs immediately (unchanged behaviour);

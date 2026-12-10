@@ -135,6 +135,7 @@
     get:  function (path, params, opts) { return request('GET', path, Object.assign({ params: params }, opts)); },
     post: function (path, body, opts)   { return request('POST', path, Object.assign({ body: body }, opts)); },
     put:  function (path, body, opts)   { return request('PUT', path, Object.assign({ body: body }, opts)); },
+    patch: function (path, body, opts)  { return request('PATCH', path, Object.assign({ body: body }, opts)); },
     del:  function (path, params, opts) { return request('DELETE', path, Object.assign({ params: params }, opts)); },
     csrf: getCsrf,
     qs: qs
