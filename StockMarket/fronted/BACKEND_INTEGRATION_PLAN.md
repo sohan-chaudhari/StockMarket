@@ -17,6 +17,9 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
   older daily bars paged in on scroll-left, IST axis + crosshair labels. Time convention: intraday = real UTC epoch, daily/weekly/monthly = UTC midnight of the IST date (what chart-pro expects).
 - Phase 6 DONE (see API_AUDIT.md): shared data layer (D.swr / D.poll / D.quotes / movers from the socket push / real sector indices + sector leaders), Market page, Stocks page
   (live columns: volume, volume ratio, RSI because the backend has no P/E / AI score), dashboard heatmap + side-panel movers. Market page: ~1 request / 30 s after load (was 8 / 15 s).
+- Phase 7 DONE (code + negative-path tests; success path with a real account still to be run by the owner): LEVERAGE_DATA.auth (login / register / verify / resend / forgot / reset / logout / refresh),
+  login.html + register.html + the header sign-in dialog on real /api/auth/*, new verify-email.html + reset-password.html (the pages the backend's e-mails link to), header shows the real user + balance,
+  session marker so guests make no /api/auth/me call, 401 -> guest. Password rule = server rule (12+ chars, upper, lower, digit, symbol). Social sign-in is not available (toast).
   Still simulated: option panels, watchlist, positions, P&L bar. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
   Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 

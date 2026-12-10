@@ -681,6 +681,105 @@
     });
   });
 
+
+  /* ==========================================================
+     PHASE 7 — authentication (window.LEVERAGE_DATA.auth)
+     Same calls in both modes: live talks to /api/auth/*, mock simulates success.
+       auth.refresh()                 who am I? (GET /api/auth/me — only when this browser has signed in before)
+       auth.login(email, password)    -> user      (HttpOnly session cookie is set by the server)
+       auth.register(name, email, pw) -> {message}
+       auth.verifyEmail({otp|token})  -> {user}    (the server signs the device in)
+       auth.resend(email) / forgot(email) / reset(token, newPassword) / logout()
+       auth.passwordProblem(pw)       -> '' or the rule that is broken (same rules as the server)
+       auth.errorText(err)            -> readable message
+     The cookie is HttpOnly, so JS never sees the session; a non-secret marker in localStorage only
+     tells us whether it is worth asking /api/auth/me (guests make no request and see no 401).
+     ========================================================== */
+  var GUEST = { name: 'Guest', email: '', loggedIn: false };
+  var MARK = 'lv_session';
+  function setMark(on) { try { if (on) global.localStorage.setItem(MARK, '1'); else global.localStorage.removeItem(MARK); } catch (e) {} }
+  function hasMark() { try { return global.localStorage.getItem(MARK) === '1'; } catch (e) { return false; } }
+  function toUser(u) {
+    return { name: u.full_name || String(u.email || '').split('@')[0], email: u.email, loggedIn: true,
+             id: u.user_id, balance: Number(u.virtual_balance) || 0, verified: u.is_verified !== false };
+  }
+  function errorText(e) {
+    if (e && typeof e.detail === 'string' && e.detail) return e.detail;
+    if (e && e.status === 0) return 'Cannot reach the server. Check your connection and try again.';
+    if (e && e.status === 429) return 'Too many attempts. Please wait a while and try again.';
+    return 'Something went wrong. Please try again.';
+  }
+  function passwordProblem(pw) {
+    pw = String(pw || '');
+    if (pw.length < 12) return 'Password must be at least 12 characters long.';
+    if (!/[A-Z]/.test(pw)) return 'Password needs at least one uppercase letter.';
+    if (!/[a-z]/.test(pw)) return 'Password needs at least one lowercase letter.';
+    if (!/[0-9]/.test(pw)) return 'Password needs at least one number.';
+    if (!/[!@#$%^&*(),.?":{}|<>]/.test(pw)) return 'Password needs at least one special character (! @ # $ % ^ & * ( ) , . ? " : { } | < >).';
+    return '';
+  }
+  function changed() { try { global.dispatchEvent(new CustomEvent('leverage:auth', { detail: D.getUser() })); } catch (e) {} }
+
+  if (D.mode === 'live') {
+    var sessionUser = GUEST;
+    D.getUser = function () { return sessionUser; };
+    D.setUser = function (u) { sessionUser = u && u.loggedIn ? u : GUEST; changed(); };
+    D.getBalance = function () { return sessionUser.loggedIn ? sessionUser.balance : 0; };
+    D.auth = {
+      passwordProblem: passwordProblem, errorText: errorText,
+      refresh: function () {
+        if (!hasMark()) { sessionUser = GUEST; return Promise.resolve(GUEST); }
+        return API.get('/api/auth/me', null, { retries: 0, timeout: 8000 }).then(function (u) {
+          sessionUser = toUser(u); changed(); return sessionUser;
+        }, function (e) {
+          if (e.status === 401 || e.status === 403) { setMark(false); sessionUser = GUEST; changed(); }   // session expired / invalid
+          return sessionUser;                                                                            // network error: keep what we had
+        });
+      },
+      login: function (email, password) {
+        return API.post('/api/auth/login', { email: String(email).trim(), password: password }).then(function (r) {
+          setMark(true); sessionUser = toUser(r.user); changed(); return sessionUser;
+        });
+      },
+      register: function (name, email, password) {
+        return API.post('/api/auth/register', { email: String(email).trim(), password: password, full_name: String(name || '').trim() || null });
+      },
+      verifyEmail: function (body) {
+        return API.post('/api/auth/verify-email', body).then(function (r) {
+          if (r && r.user) { setMark(true); sessionUser = toUser(r.user); changed(); }
+          return r;
+        });
+      },
+      resend: function (email) { return API.post('/api/auth/resend-verification', { email: String(email).trim() }); },
+      forgot: function (email) { return API.post('/api/auth/forgot-password', { email: String(email).trim() }); },
+      reset: function (token, newPassword) { return API.post('/api/auth/reset-password', { token: token, new_password: newPassword }); },
+      logout: function () {
+        return API.post('/api/auth/logout', {}, { noCsrf: true, retries: 0 }).catch(function () {}).then(function () {
+          setMark(false); sessionUser = GUEST; changed();
+        });
+      }
+    };
+    // a protected call came back 401 while we thought we were signed in -> the session is gone
+    global.addEventListener('leverage:unauthorized', function (ev) {
+      var path = (ev.detail && ev.detail.path) || '';
+      if (path.indexOf('/api/auth/') === 0 || !sessionUser.loggedIn) return;
+      setMark(false); sessionUser = GUEST; changed();
+    });
+  } else {
+    var ok = function (v) { return Promise.resolve(v); };
+    D.auth = {
+      passwordProblem: function () { return ''; }, errorText: errorText,
+      refresh: function () { return ok(D.getUser()); },
+      login: function (email) { D.setUser({ name: 'Sohan Chaudhari', email: email, loggedIn: true }); return ok(D.getUser()); },
+      register: function () { return ok({ message: 'User registered. Please verify your email.' }); },
+      verifyEmail: function () { return ok({ verified: true }); },
+      resend: function () { return ok({ message: 'A new verification code has been sent to your email.' }); },
+      forgot: function () { return ok({ message: 'If that email is registered, a reset link has been sent.' }); },
+      reset: function () { return ok({ message: 'Password updated successfully.' }); },
+      logout: function () { D.setUser({ name: 'Guest', email: '', loggedIn: false }); return ok(); }
+    };
+  }
+
   /* ---------- search / tape / lookup (live overrides) ---------- */
   function liveOverrides() {
     var mockSearch = D.searchAll;
@@ -775,8 +874,10 @@
     liveOverrides();
     D.ready = probe().then(function () {
       if (!D.backend.online) return D;               // offline: mock data stays, pages still render
+      var here = (global.location.pathname.split('/').pop() || '').toLowerCase();
+      if (['login.html', 'register.html', 'verify-email.html', 'reset-password.html'].indexOf(here) >= 0) return D;   // auth pages need no market data
       return hydrateInstruments()
-        .then(function () { return Promise.all([hydrateIndices(), hydrateStocks()]); })
+        .then(function () { return Promise.all([hydrateIndices(), hydrateStocks(), D.auth.refresh()]); })
         .then(function () { return hydrateCurrentTicker(); })
         .then(function () { return Promise.all(hydrators.map(function (h) { return Promise.resolve().then(h).catch(function (e) { log('hydrator failed', e); }); })); })
         .then(function () { return D; });

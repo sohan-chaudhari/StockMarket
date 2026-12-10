@@ -10,10 +10,14 @@
 
   try {
     var m = /[?&]mock=([01])(?:&|$)/.exec(global.location.search);
-    if (m) global.localStorage.setItem(KEY, m[1]);
-    var saved = global.localStorage.getItem(KEY);
-    if (saved === '0') useMock = false;
-    else if (saved === '1') useMock = true;
+    if (m) {
+      useMock = m[1] === '1';
+      if (global === global.top) global.localStorage.setItem(KEY, m[1]);   // an embedded preview (login background) must not flip the whole app
+    } else {
+      var saved = global.localStorage.getItem(KEY);
+      if (saved === '0') useMock = false;
+      else if (saved === '1') useMock = true;
+    }
   } catch (e) { /* storage blocked: keep default */ }
 
   global.LEVERAGE_CONFIG = {

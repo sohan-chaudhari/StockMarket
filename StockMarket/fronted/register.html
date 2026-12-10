@@ -8,13 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210k" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210k" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210k" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210n" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210n" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210n" />
 </head>
 <body>
   <div class="ui-auth-stage">
-    <iframe class="ui-auth-bg-frame" src="index.html" tabindex="-1" aria-hidden="true"></iframe>
+    <iframe class="ui-auth-bg-frame" src="index.html?mock=1" tabindex="-1" aria-hidden="true"></iframe>
 
     <div class="ui-auth-foreground">
       <a href="index.html" aria-label="Back to LEVERAGE">
@@ -45,7 +45,7 @@
             <div class="ui-field">
               <label class="ui-label">Password</label>
               <input class="ui-input" type="password" id="pRegPass" minlength="8" required />
-              <span style="font-size:11px;color:var(--text-muted);">Must be at least 8 characters long.</span>
+              <span style="font-size:11px;color:var(--text-muted);">At least 12 characters, with upper and lower case, a number and a symbol.</span>
             </div>
             <div class="ui-field">
               <label class="ui-label">Confirm Password</label>
@@ -74,45 +74,74 @@
             </div>
           </div>
           <button type="button" class="ui-btn ui-btn--white" id="pRegVerifyBtn" style="width:100%;">Verify &amp; Launch Dashboard</button>
+          <button type="button" class="ui-btn ui-btn--outline" id="pRegResendBtn" style="width:100%;margin-top:6px;">Resend code</button>
           <button type="button" class="ui-btn ui-btn--ghost" id="pRegBackBtn" style="width:100%;margin-top:6px;">Edit Details</button>
         </div>
       </section>
     </div>
   </div>
 
-  <script src="js/icons.js?v=20261210k"></script>
-  <script src="js/config.js?v=20261210k"></script>
-  <script src="js/api.js?v=20261210k"></script>
-  <script src="js/mock-data.js?v=20261210k"></script>
-  <script src="js/data-service.js?v=20261210k"></script>
-  <script src="js/live-feed.js?v=20261210k"></script>
-  <script src="js/ui-components.js?v=20261210k"></script>
+  <script src="js/icons.js?v=20261210n"></script>
+  <script src="js/config.js?v=20261210n"></script>
+  <script src="js/api.js?v=20261210n"></script>
+  <script src="js/mock-data.js?v=20261210n"></script>
+  <script src="js/data-service.js?v=20261210n"></script>
+  <script src="js/live-feed.js?v=20261210n"></script>
+  <script src="js/ui-components.js?v=20261210n"></script>
   <script>
     (function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
       if (window.LEVERAGE_ICONS) window.LEVERAGE_ICONS.hydrate(document);
       UI.initOTP(document);
+      var live = D.mode === 'live';
+
+      function busy(btn, on, label) {
+        if (!btn) return;
+        if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || 'Please wait…'; btn.disabled = true; }
+        else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
+      }
 
       var pending = { name: 'Trader', email: 'trader@leveragx.tech' };
       document.getElementById('googleSignupBtn').addEventListener('click', function () {
+        if (live) { UI.toast('Not available yet', 'Social sign-up is not set up. Please use your email and password.', 'info'); return; }
         D.setUser({ name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech', loggedIn: true });
         window.location.href = 'index.html';
       });
+
       document.getElementById('pageSignupForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        if (document.getElementById('pRegPass').value !== document.getElementById('pRegConfirm').value) {
+        var pw = document.getElementById('pRegPass').value;
+        if (pw !== document.getElementById('pRegConfirm').value) {
           UI.toast('Password Mismatch', 'Confirm password must match.', 'error');
           return;
         }
+        var problem = D.auth.passwordProblem(pw);
+        if (problem) { UI.toast('Weak password', problem, 'error'); return; }
         pending = { name: document.getElementById('pRegName').value, email: document.getElementById('pRegEmail').value };
-        document.getElementById('pRegOtpDesc').textContent = 'Enter 6-digit verification code sent to ' + pending.email;
-        document.getElementById('signupCardStep').hidden = true;
-        document.getElementById('signupOtpStep').hidden = false;
+        var btn = e.target.querySelector('button[type="submit"]');
+        busy(btn, true, 'Creating account…');
+        D.auth.register(pending.name, pending.email, pw).then(function () {
+          busy(btn, false);
+          document.getElementById('pRegOtpDesc').textContent = 'Enter 6-digit verification code sent to ' + pending.email;
+          document.getElementById('signupCardStep').hidden = true;
+          document.getElementById('signupOtpStep').hidden = false;
+        }, function (err) {
+          busy(btn, false);
+          UI.toast('Could not create the account', D.auth.errorText(err), 'error');
+        });
       });
+
       document.getElementById('pRegBackBtn').addEventListener('click', function () {
         document.getElementById('signupOtpStep').hidden = true;
         document.getElementById('signupCardStep').hidden = false;
       });
+
+      document.getElementById('pRegResendBtn').addEventListener('click', function () {
+        D.auth.resend(pending.email).then(function () {
+          UI.toast('Code sent', 'A new verification code is on its way to ' + pending.email + '.', 'success');
+        }, function (err) { UI.toast('Could not resend', D.auth.errorText(err), 'error'); });
+      });
+
       document.getElementById('pRegVerifyBtn').addEventListener('click', function () {
         var otp = document.getElementById('pageRegOtp');
         var code = otp.getOtpValue ? otp.getOtpValue() : '';
@@ -121,8 +150,16 @@
           UI.toast('Invalid OTP', 'Enter all 6 digits.', 'error');
           return;
         }
-        D.setUser({ name: pending.name, email: pending.email, loggedIn: true });
-        window.location.href = 'index.html';
+        var btn = document.getElementById('pRegVerifyBtn');
+        busy(btn, true, 'Verifying…');
+        D.auth.verifyEmail({ otp: code }).then(function () {
+          if (!live) D.setUser({ name: pending.name, email: pending.email, loggedIn: true });
+          window.location.href = 'index.html';
+        }, function (err) {
+          busy(btn, false);
+          if (otp.setOtpInvalid) otp.setOtpInvalid(true);
+          UI.toast('Verification failed', D.auth.errorText(err), 'error');
+        });
       });
     })();
   </script>

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Verify Email</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210n" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210n" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210n" />
+</head>
+<body>
+  <div class="ui-auth-stage">
+    <iframe class="ui-auth-bg-frame" src="index.html?mock=1" tabindex="-1" aria-hidden="true"></iframe>
+
+    <div class="ui-auth-foreground">
+      <a href="index.html" aria-label="Back to LEVERAGE">
+        <img src="assets/Leverage_Horizontal_White.svg" alt="LEVERAGE" style="height:28px;width:auto;" />
+      </a>
+
+      <section class="ui-card" style="width:100%;padding:24px;border-color:var(--border-strong);box-shadow:var(--shadow-lg);">
+        <div style="display:flex;justify-content:flex-end;margin:-8px -8px 0 0;">
+          <a href="index.html" class="ui-btn ui-btn--ghost ui-btn--icon-sm" aria-label="Close"><svg data-icon="x" data-size="16"></svg></a>
+        </div>
+
+        <div id="vState" style="text-align:center;">
+          <div style="margin-bottom:16px;">
+            <h1 style="font-size:20px;font-weight:700;" id="vTitle">Verify your email</h1>
+            <p class="ui-card-desc" style="margin-top:4px;" id="vDesc">Enter the 6-digit code we sent to your email.</p>
+          </div>
+          <div id="vOtpBlock">
+            <div class="ui-field" id="vEmailField" hidden style="text-align:left;margin-bottom:12px;">
+              <label class="ui-label">Email</label>
+              <input class="ui-input" type="email" id="vEmail" placeholder="m@example.com" autocomplete="email" />
+            </div>
+            <div style="display:flex;justify-content:center;margin:16px 0;">
+              <div class="ui-otp" id="vOtp">
+                <div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /></div>
+                <span class="ui-otp-sep">-</span>
+                <div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /></div>
+              </div>
+            </div>
+            <button type="button" class="ui-btn ui-btn--white" id="vVerifyBtn" style="width:100%;">Verify &amp; Sign In</button>
+            <button type="button" class="ui-btn ui-btn--outline" id="vResendBtn" style="width:100%;margin-top:6px;">Resend code</button>
+          </div>
+          <a href="login.html" class="ui-btn ui-btn--ghost" id="vLoginLink" hidden style="width:100%;margin-top:6px;">Go to Sign In</a>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="js/icons.js?v=20261210n"></script>
+  <script src="js/config.js?v=20261210n"></script>
+  <script src="js/api.js?v=20261210n"></script>
+  <script src="js/mock-data.js?v=20261210n"></script>
+  <script src="js/data-service.js?v=20261210n"></script>
+  <script src="js/live-feed.js?v=20261210n"></script>
+  <script src="js/ui-components.js?v=20261210n"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      if (window.LEVERAGE_ICONS) window.LEVERAGE_ICONS.hydrate(document);
+      UI.initOTP(document);
+      var q = new URLSearchParams(location.search);
+      var email = (q.get('email') || '').trim(), token = (q.get('token') || '').trim();
+      var $ = function (id) { return document.getElementById(id); };
+
+      function done(title, desc, ok) {
+        $('vTitle').textContent = title; $('vDesc').textContent = desc;
+        $('vOtpBlock').hidden = true;
+        $('vLoginLink').hidden = false;
+        $('vLoginLink').textContent = ok ? 'Continue to LEVERAGE' : 'Go to Sign In';
+        $('vLoginLink').href = ok ? 'index.html' : 'login.html';
+        if (ok) setTimeout(function () { window.location.href = 'index.html'; }, 3000);
+      }
+      function failed(err) {
+        $('vTitle').textContent = 'Verification failed';
+        $('vDesc').textContent = D.auth.errorText(err) + ' You can enter the 6-digit code from the email instead.';
+        $('vOtpBlock').hidden = false;
+      }
+      if (!email) $('vEmailField').hidden = false; else $('vEmail').value = email;
+
+      if (token) {                                              // the link in the email: verify straight away
+        $('vTitle').textContent = 'Verifying your email\u2026';
+        $('vDesc').textContent = 'One moment.';
+        $('vOtpBlock').hidden = true;
+        D.auth.verifyEmail({ token: token }).then(function () {
+          done('Email verified', 'You are signed in. Taking you to your dashboard\u2026', true);
+        }, function (err) { failed(err); });
+      }
+
+      $('vVerifyBtn').addEventListener('click', function () {
+        var otp = $('vOtp'), code = otp.getOtpValue ? otp.getOtpValue() : '';
+        if (code.length < 6) { if (otp.setOtpInvalid) otp.setOtpInvalid(true); UI.toast('Invalid code', 'Enter all 6 digits.', 'error'); return; }
+        var btn = $('vVerifyBtn'); btn.disabled = true;
+        D.auth.verifyEmail({ otp: code }).then(function () {
+          done('Email verified', 'You are signed in. Taking you to your dashboard\u2026', true);
+        }, function (err) {
+          btn.disabled = false;
+          if (otp.setOtpInvalid) otp.setOtpInvalid(true);
+          UI.toast('Verification failed', D.auth.errorText(err), 'error');
+        });
+      });
+      $('vResendBtn').addEventListener('click', function () {
+        var em = ($('vEmail').value || email).trim();
+        if (!em) { UI.toast('Enter your email', 'We need your email to send a new code.', 'error'); $('vEmail').focus(); return; }
+        D.auth.resend(em).then(function () {
+          UI.toast('Code sent', 'A new verification code is on its way to ' + em + '.', 'success');
+        }, function (err) { UI.toast('Could not resend', D.auth.errorText(err), 'error'); });
+      });
+    })();
+  </script>
+</body>
+</html>

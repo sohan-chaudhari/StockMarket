@@ -202,7 +202,7 @@
             '<form id="signupForm" style="display:flex;flex-direction:column;gap:11px;">' +
               '<div class="ui-field"><label class="ui-label">Full Name</label><input class="ui-input" type="text" id="signupName" placeholder="John Doe" required /></div>' +
               '<div class="ui-field"><label class="ui-label">Email</label><input class="ui-input" type="email" id="signupEmail" placeholder="m@example.com" required /><span style="font-size:11px;color:var(--text-muted);">We\'ll use this to contact you. We will not share your email.</span></div>' +
-              '<div class="ui-field"><label class="ui-label">Password</label><input class="ui-input" type="password" id="signupPass" minlength="8" required /><span style="font-size:11px;color:var(--text-muted);">Must be at least 8 characters long.</span></div>' +
+              '<div class="ui-field"><label class="ui-label">Password</label><input class="ui-input" type="password" id="signupPass" minlength="8" required /><span style="font-size:11px;color:var(--text-muted);">At least 12 characters, with upper and lower case, a number and a symbol.</span></div>' +
               '<div class="ui-field"><label class="ui-label">Confirm Password</label><input class="ui-input" type="password" id="signupConfirm" minlength="8" required /><span style="font-size:11px;color:var(--text-muted);">Please confirm your password.</span></div>' +
               '<button type="submit" class="ui-btn ui-btn--white" style="width:100%;margin-top:2px;">Create Account</button>' +
               '<button type="button" class="ui-btn ui-btn--outline social-auth-btn" style="width:100%;">Sign up with Google</button>' +
@@ -212,7 +212,7 @@
           '<div id="authViewOtp" hidden>' +
             '<div style="text-align:center;margin-bottom:16px;">' +
               '<h3 class="ui-dialog-title">Verify your email</h3>' +
-              '<p class="ui-dialog-desc" id="otpTargetDesc">Enter the 6-digit OTP code sent to your email (Demo: any 6 digits)</p>' +
+              '<p class="ui-dialog-desc" id="otpTargetDesc">Enter the 6-digit code sent to your email</p>' +
             '</div>' +
             '<div style="display:flex;justify-content:center;margin:14px 0;">' +
               '<div class="ui-otp" id="modalOtpInput">' +
@@ -222,6 +222,7 @@
               '</div>' +
             '</div>' +
             '<button type="button" class="ui-btn ui-btn--white" id="verifyModalOtpBtn" style="width:100%;margin-top:8px;">Verify &amp; Continue</button>' +
+            '<button type="button" class="ui-btn ui-btn--outline" id="resendModalOtpBtn" style="width:100%;margin-top:6px;">Resend code</button>' +
             '<button type="button" class="ui-btn ui-btn--ghost" id="backFromOtpBtn" style="width:100%;margin-top:6px;">Back to Sign In</button>' +
           '</div>' +
         '</div>' +
@@ -244,6 +245,15 @@
     document.getElementById('switchToLoginBtn').addEventListener('click', function () { showAuthView('login'); });
     document.getElementById('backFromOtpBtn').addEventListener('click', function () { showAuthView('login'); });
     document.getElementById('authForgotBtn').addEventListener('click', function () {
+      var DD = global.LEVERAGE_DATA;
+      if (DD && DD.mode === 'live') {                                   // real: the server e-mails a reset link
+        var em = document.getElementById('loginEmail').value.trim();
+        if (!em) { toast('Enter your email', 'Type your email above, then press "Forgot password".', 'error'); return; }
+        DD.auth.forgot(em).then(function () {
+          toast('Check your email', 'If that email is registered, a password reset link has been sent.', 'success');
+        }, function (e) { toast('Could not send the link', DD.auth.errorText(e), 'error'); });
+        return;
+      }
       document.getElementById('otpTargetDesc').textContent = 'Enter 6-digit recovery OTP sent to ' + (document.getElementById('loginEmail').value || 'your email');
       showAuthView('otp');
     });
@@ -257,6 +267,7 @@
     });
     document.querySelectorAll('#authDialogBackdrop .social-auth-btn').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (global.LEVERAGE_DATA && global.LEVERAGE_DATA.mode === 'live') { toast('Not available yet', 'Social sign-in is not set up. Please use your email and password.', 'info'); return; }
         if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech', loggedIn: true });
         closeDialog('authDialogBackdrop');
         updateAuthHeaderUI();
@@ -265,26 +276,41 @@
     });
     document.getElementById('loginForm').addEventListener('submit', function (e) {
       e.preventDefault();
+      var DD = global.LEVERAGE_DATA;
       var email = document.getElementById('loginEmail').value || 'sohan@leveragx.tech';
-      if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: 'Sohan Chaudhari', email: email, loggedIn: true });
-      closeDialog('authDialogBackdrop');
-      updateAuthHeaderUI();
-      toast('Signed in', 'Welcome back to LEVERAGE Paper Intelligence.', 'success');
+      DD.auth.login(email, document.getElementById('loginPass').value).then(function () {
+        closeDialog('authDialogBackdrop');
+        updateAuthHeaderUI();
+        toast('Signed in', 'Welcome back to LEVERAGE Paper Intelligence.', 'success');
+      }, function (err) {
+        if (err && err.status === 403 && /verify/i.test(String(err.detail))) {     // account exists but the email is not verified yet
+          pendingAuthUser = { name: '', email: email };
+          document.getElementById('otpTargetDesc').textContent = 'Your email is not verified yet. Enter the 6-digit code we sent to ' + email;
+          showAuthView('otp');
+          return;
+        }
+        toast('Could not sign in', DD.auth.errorText(err), 'error');
+      });
     });
     document.getElementById('signupForm').addEventListener('submit', function (e) {
       e.preventDefault();
       var p1 = document.getElementById('signupPass').value;
       var p2 = document.getElementById('signupConfirm').value;
+      var DD = global.LEVERAGE_DATA;
       if (p1 !== p2) {
         toast('Password Mismatch', 'Confirm password must match password.', 'error');
         return;
       }
+      var problem = DD.auth.passwordProblem(p1);
+      if (problem) { toast('Weak password', problem, 'error'); return; }
       pendingAuthUser = {
         name: document.getElementById('signupName').value || 'Trader',
         email: document.getElementById('signupEmail').value || 'trader@leveragx.tech'
       };
-      document.getElementById('otpTargetDesc').textContent = 'Enter the 6-digit verification code sent to ' + pendingAuthUser.email;
-      showAuthView('otp');
+      DD.auth.register(pendingAuthUser.name, pendingAuthUser.email, p1).then(function () {
+        document.getElementById('otpTargetDesc').textContent = 'Enter the 6-digit verification code sent to ' + pendingAuthUser.email;
+        showAuthView('otp');
+      }, function (err) { toast('Could not create the account', DD.auth.errorText(err), 'error'); });
     });
     document.getElementById('verifyModalOtpBtn').addEventListener('click', function () {
       var otpEl = document.getElementById('modalOtpInput');
@@ -294,11 +320,24 @@
         toast('Invalid OTP', 'Please enter all 6 digits.', 'error');
         return;
       }
-      if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: pendingAuthUser.name, email: pendingAuthUser.email, loggedIn: true });
-      closeDialog('authDialogBackdrop');
-      showAuthView('login');
-      updateAuthHeaderUI();
-      toast('Verified & Signed In', '₹10,00,000 paper workspace active.', 'success');
+      var DD = global.LEVERAGE_DATA;
+      DD.auth.verifyEmail({ otp: code }).then(function () {
+        if (DD.mode !== 'live') DD.setUser({ name: pendingAuthUser.name, email: pendingAuthUser.email, loggedIn: true });
+        closeDialog('authDialogBackdrop');
+        showAuthView('login');
+        updateAuthHeaderUI();
+        toast('Verified & Signed In', 'Your paper trading workspace is ready.', 'success');
+      }, function (err) {
+        if (otpEl.setOtpInvalid) otpEl.setOtpInvalid(true);
+        toast('Verification failed', DD.auth.errorText(err), 'error');
+      });
+    });
+    document.getElementById('resendModalOtpBtn').addEventListener('click', function () {
+      var DD = global.LEVERAGE_DATA;
+      if (!pendingAuthUser.email) { toast('Enter your email', 'Go back and enter your email first.', 'error'); return; }
+      DD.auth.resend(pendingAuthUser.email).then(function () {
+        toast('Code sent', 'A new verification code is on its way to ' + pendingAuthUser.email + '.', 'success');
+      }, function (err) { toast('Could not resend', DD.auth.errorText(err), 'error'); });
     });
   }
 
@@ -318,6 +357,8 @@
     // Pages call this after any order/close, so keep the fixed P&L bar in step too.
     renderPnlBar();
   }
+
+  global.addEventListener('leverage:auth', function () { try { updateAuthHeaderUI(); } catch (e) {} });
 
   /* === Global Command Search === */
   function initGlobalSearch() {
@@ -684,10 +725,11 @@
     var logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
       logoutBtn.addEventListener('click', function () {
-        if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: 'Guest', email: '', loggedIn: false });
         if (userPop) userPop.setAttribute('data-open', 'false');
-        updateAuthHeaderUI();
-        toast('Signed out', 'Click Sign In anytime to unlock your workspace.', 'info');
+        global.LEVERAGE_DATA.auth.logout().then(function () {
+          updateAuthHeaderUI();
+          toast('Signed out', 'Click Sign In anytime to unlock your workspace.', 'info');
+        });
       });
     }
 

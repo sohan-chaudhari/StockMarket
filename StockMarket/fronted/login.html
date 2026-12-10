@@ -8,13 +8,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210k" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210k" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210k" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210n" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210n" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210n" />
 </head>
 <body>
   <div class="ui-auth-stage">
-    <iframe class="ui-auth-bg-frame" src="index.html" tabindex="-1" aria-hidden="true"></iframe>
+    <iframe class="ui-auth-bg-frame" src="index.html?mock=1" tabindex="-1" aria-hidden="true"></iframe>
 
     <div class="ui-auth-foreground">
       <a href="index.html" aria-label="Back to LEVERAGE">
@@ -70,42 +70,91 @@
             </div>
           </div>
           <button type="button" class="ui-btn ui-btn--white" id="pVerifyOtpBtn" style="width:100%;">Verify &amp; Sign In</button>
+          <button type="button" class="ui-btn ui-btn--outline" id="pResendBtn" hidden style="width:100%;margin-top:6px;">Resend code</button>
           <button type="button" class="ui-btn ui-btn--ghost" id="pBackLoginBtn" style="width:100%;margin-top:6px;">Back to Login</button>
         </div>
       </section>
     </div>
   </div>
 
-  <script src="js/icons.js?v=20261210k"></script>
-  <script src="js/config.js?v=20261210k"></script>
-  <script src="js/api.js?v=20261210k"></script>
-  <script src="js/mock-data.js?v=20261210k"></script>
-  <script src="js/data-service.js?v=20261210k"></script>
-  <script src="js/live-feed.js?v=20261210k"></script>
-  <script src="js/ui-components.js?v=20261210k"></script>
+  <script src="js/icons.js?v=20261210n"></script>
+  <script src="js/config.js?v=20261210n"></script>
+  <script src="js/api.js?v=20261210n"></script>
+  <script src="js/mock-data.js?v=20261210n"></script>
+  <script src="js/data-service.js?v=20261210n"></script>
+  <script src="js/live-feed.js?v=20261210n"></script>
+  <script src="js/ui-components.js?v=20261210n"></script>
   <script>
     (function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
       if (window.LEVERAGE_ICONS) window.LEVERAGE_ICONS.hydrate(document);
       UI.initOTP(document);
 
+      /* where to go after signing in: ?redirect=portfolio.html (same-site page names only) */
+      function nextUrl() {
+        var m = /[?&]redirect=([^&]+)/.exec(location.search);
+        var r = m ? decodeURIComponent(m[1]) : '';
+        return /^[a-z0-9\-]+\.html(\?[a-zA-Z0-9=&_.\-%]*)?$/i.test(r) ? r : 'index.html';
+      }
+      var live = D.mode === 'live';
+      var emailEl = document.getElementById('pLoginEmail');
+      var otpMode = 'recover';            // 'recover' (demo) or 'verify' (real: the account's email is not verified yet)
+
+      function busy(btn, on, label) {
+        if (!btn) return;
+        if (on) { btn.dataset.label = btn.textContent; btn.textContent = label || 'Please wait…'; btn.disabled = true; }
+        else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
+      }
+      function showOtp(desc, mode) {
+        otpMode = mode;
+        document.getElementById('loginCardStep').hidden = true;
+        document.getElementById('loginOtpStep').hidden = false;
+        document.getElementById('pLoginOtpDesc').textContent = desc;
+        document.getElementById('pResendBtn').hidden = mode !== 'verify';
+        document.querySelector('#loginOtpStep h2').textContent = mode === 'verify' ? 'Verify your email' : 'Verify Login OTP';
+        document.getElementById('pVerifyOtpBtn').textContent = mode === 'verify' ? 'Verify & Sign In' : 'Verify & Sign In';
+      }
+
       document.querySelectorAll('.social-login-btn').forEach(function (b) {
         b.addEventListener('click', function () {
+          if (live) { UI.toast('Not available yet', 'Social sign-in is not set up. Please use your email and password.', 'info'); return; }
           D.setUser({ name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech', loggedIn: true });
-          window.location.href = 'index.html';
+          window.location.href = nextUrl();
         });
       });
 
       document.getElementById('pageLoginForm').addEventListener('submit', function (e) {
         e.preventDefault();
-        D.setUser({ name: 'Sohan Chaudhari', email: document.getElementById('pLoginEmail').value, loggedIn: true });
-        window.location.href = 'index.html';
+        var btn = e.target.querySelector('button[type="submit"]');
+        busy(btn, true, 'Signing in…');
+        D.auth.login(emailEl.value, document.getElementById('pLoginPass').value).then(function () {
+          window.location.href = nextUrl();
+        }, function (err) {
+          busy(btn, false);
+          if (err && err.status === 403 && /verify/i.test(String(err.detail))) {
+            showOtp('Your email is not verified yet. Enter the 6-digit code we sent to ' + emailEl.value, 'verify');
+            return;
+          }
+          UI.toast('Could not sign in', D.auth.errorText(err), 'error');
+        });
       });
 
       document.getElementById('pForgotBtn').addEventListener('click', function () {
-        document.getElementById('loginCardStep').hidden = true;
-        document.getElementById('loginOtpStep').hidden = false;
-        document.getElementById('pLoginOtpDesc').textContent = 'Enter 6-digit recovery code sent to ' + (document.getElementById('pLoginEmail').value || 'your email');
+        if (live) {                                           // real: the server e-mails a reset link
+          var em = emailEl.value.trim();
+          if (!em) { UI.toast('Enter your email', 'Type your email above, then press "Forgot your password?".', 'error'); emailEl.focus(); return; }
+          D.auth.forgot(em).then(function () {
+            UI.toast('Check your email', 'If that email is registered, a password reset link has been sent.', 'success');
+          }, function (err) { UI.toast('Could not send the link', D.auth.errorText(err), 'error'); });
+          return;
+        }
+        showOtp('Enter 6-digit recovery code sent to ' + (emailEl.value || 'your email'), 'recover');
+      });
+
+      document.getElementById('pResendBtn').addEventListener('click', function () {
+        D.auth.resend(emailEl.value).then(function () {
+          UI.toast('Code sent', 'A new verification code is on its way to ' + emailEl.value + '.', 'success');
+        }, function (err) { UI.toast('Could not resend', D.auth.errorText(err), 'error'); });
       });
 
       document.getElementById('pBackLoginBtn').addEventListener('click', function () {
@@ -121,8 +170,20 @@
           UI.toast('Invalid OTP', 'Enter all 6 digits.', 'error');
           return;
         }
-        D.setUser({ name: 'Sohan Chaudhari', email: document.getElementById('pLoginEmail').value, loggedIn: true });
-        window.location.href = 'index.html';
+        if (!live) {
+          D.setUser({ name: 'Sohan Chaudhari', email: emailEl.value, loggedIn: true });
+          window.location.href = nextUrl();
+          return;
+        }
+        var btn = document.getElementById('pVerifyOtpBtn');
+        busy(btn, true, 'Verifying…');
+        D.auth.verifyEmail({ otp: code }).then(function () {
+          window.location.href = nextUrl();                   // the server signed this device in
+        }, function (err) {
+          busy(btn, false);
+          if (otp.setOtpInvalid) otp.setOtpInvalid(true);
+          UI.toast('Verification failed', D.auth.errorText(err), 'error');
+        });
       });
     })();
   </script>
