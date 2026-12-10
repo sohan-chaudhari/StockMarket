@@ -1300,7 +1300,19 @@
   }
   function dropVeil() { if (D._veil && D._veil.parentNode) D._veil.remove(); }
 
+  /* The demo seed list (about 30 large caps) carries invented fundamentals: P/E, ROE, market cap, AI score, rating, target, stop loss.
+     In live mode they would look real next to real prices (HDFCBANK "target 1,940" at 854), so they are blanked here and only
+     show real values once a backend source exists (the pages already render null as a dash / "not available"). */
+  function scrubDemoData() {
+    var blank = { pe: null, pb: null, roe: null, mcapCr: null, divYield: null, w52H: null, w52L: null,
+                  aiScore: null, rating: '', target: null, sl: null, avgVol: 0, surge: 0, volumeDisplay: '' };
+    D.STOCKS.concat(D.INDICES).forEach(function (x) {
+      Object.keys(blank).forEach(function (k) { if (k in x) x[k] = blank[k]; });
+    });
+  }
+
   if (D.mode === 'live') {
+    scrubDemoData();
     installBootGate();
     liveOverrides();
     D.ready = (function () {
