@@ -47,7 +47,11 @@
     var s = String(sym || '');
     var letter = s.charAt(0).toUpperCase();
     if (D.mode !== 'live') return '<span class="ticker-avatar" aria-hidden="true">' + letter + '</span>';
-    var st = size ? ' style="width:' + size + 'px;height:' + size + 'px;"' : '';
+    // many logo files are white artwork meant for a dark tile, so every logo sits on a per-ticker colour (same palette the backend uses for initials)
+    var pal = ['#4f46e5', '#089981', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#059669', '#d97706', '#475569'];
+    var h = 0, up = s.toUpperCase();
+    for (var i = 0; i < up.length; i++) h += up.charCodeAt(i);
+    var st = ' style="' + (size ? 'width:' + size + 'px;height:' + size + 'px;' : '') + 'background:' + pal[h % pal.length] + ';"';
     return '<span class="ticker-avatar has-logo" aria-hidden="true"' + st + '>' +
       '<img src="' + D.logoUrl(s) + '" alt="" loading="lazy" decoding="async" ' +
       'onerror="this.remove()" /></span>';
@@ -142,11 +146,12 @@
     }).catch(function (e) { log('ensureInstruments failed', e); });
   };
 
+  var sectorInst = {};                                               // sector indices (filled by initSectors)
   /* one live quote (WebSocket / REST) folded into whichever object represents the symbol */
   D._applyQuote = function (sym, q) {
     sym = String(sym || '').toUpperCase();
     var inst = D.INDICES.find(function (x) { return x.symbol === sym; }) ||
-               D.STOCKS.find(function (x) { return x.symbol === sym; }) || extras[sym];
+               D.STOCKS.find(function (x) { return x.symbol === sym; }) || extras[sym] || sectorInst[sym];
     var before = inst ? inst.price : null;
     if (inst) applyLivePrice(inst, q);
     var meta = D.INSTRUMENTS[sym];
@@ -183,9 +188,14 @@
     });
   }
 
+  function pageNeeds() { return NEEDS[(global.location.pathname.split('/').pop() || '').toLowerCase()] || []; }
   function hydrateIndices() {
-    return API.post('/api/live-prices', { tickers: INDEX_SYMS }, { noCsrf: true }).then(function (data) {
-      D.INDICES.forEach(function (ix) { applyLivePrice(ix, data && data[ix.symbol]); });
+    var list = INDEX_SYMS.slice();
+    if (pageNeeds().indexOf('sectors') >= 0) {                       // same request also carries the sector indices
+      initSectors();
+      SECTOR_DEFS.forEach(function (d) { if (list.indexOf(d.ticker) < 0) list.push(d.ticker); });
+    }
+    return D.quotes(list).then(function () {
       var mid = D.INDICES.find(function (x) { return x.symbol === 'MIDCAP'; });
       if (mid) mid.name = 'NIFTY MIDCAP';
     });
@@ -195,7 +205,7 @@
   function hydrateStocks() {
     return Promise.all([
       API.get('/api/screener', { page_size: 500 }, { timeout: 30000 }),
-      API.get('/api/market-movers').catch(function () { return null; })
+      D.swr('movers:all', 20000, function () { return API.get('/api/market-movers'); }).catch(function () { return null; })
     ]).then(function (r) {
       var rows = (r[0] && r[0].data) || [];
       movers = r[1];
@@ -214,7 +224,7 @@
           symbol: sym, name: x.name || (meta && meta.name) || sym, sector: x.sector || '', cap: capOf[sym] || '',
           exchange: (meta && meta.exchange) || 'NSE',
           price: price, prevClose: price - chg > 0 ? price - chg : price,
-          volume: num(x.volume) || 0, avgVol: num(x.avg_volume) || 0,
+          volume: num(x.volume) || 0, avgVol: num(x.avg_volume) || 0, rsi: num(x.rsi), volRatio: num(x.vol_ratio),
           pe: null, pb: null, roe: null, mcapCr: null, divYield: null, w52H: null, w52L: null,
           aiScore: null, rating: '', target: null, sl: null, _live: true
         });
@@ -429,6 +439,247 @@
     barsCache[nk] = { at: Date.now(), p: np };
     return np;
   };
+
+
+  /* ==========================================================
+     PHASE 6 — shared market data layer (see API_AUDIT.md)
+       D.swr(key, ttl, fn)        stale-while-revalidate, in-flight dedupe, back-off
+       D.poll(name, fn, opts)     one scheduler: pauses when the tab is hidden, stops when the market is closed
+       D.quotes(symbols)          ONE POST /api/live-prices for everything asked in the same tick (<=100 each)
+       D.loadMovers / moversList  market movers (WebSocket push first, REST only when the socket is silent)
+       D.SECTORS / sectorStocks   real sector indices + backend sector leaders
+       D.breadth()                advance / decline counts
+     ========================================================== */
+  var swrMem = {};
+  D.swr = function (key, ttl, fn) {
+    var e = swrMem[key] || (swrMem[key] = {});
+    if (e.data !== undefined && Date.now() - e.at < ttl) return Promise.resolve(e.data);
+    if (e.p) return e.p;
+    e.p = Promise.resolve().then(fn).then(function (d) {
+      e.data = d; e.at = Date.now(); e.p = null; e.fails = 0; return d;
+    }, function (err) {
+      e.p = null; e.fails = (e.fails || 0) + 1;
+      if (e.data !== undefined) { e.at = Date.now() - ttl + Math.min(60000, 2000 * Math.pow(2, e.fails)); return e.data; }   // serve stale, retry later
+      throw err;
+    });
+    return e.p;
+  };
+
+  var pollers = {};
+  D.stopPoll = function (name) {
+    var p = pollers[name]; if (!p) return;
+    p.stopped = true; clearTimeout(p.t);
+    document.removeEventListener('visibilitychange', p.vis);
+    delete pollers[name];
+  };
+  D.poll = function (name, fn, o) {
+    if (pollers[name]) return function () { D.stopPoll(name); };
+    o = Object.assign({ open: 30000, closed: 0 }, o || {});
+    var p = pollers[name] = { t: null, last: 0, stopped: false };
+    function interval() { return D.getMarketStatus().open ? o.open : o.closed; }
+    function schedule() {
+      clearTimeout(p.t);
+      if (p.stopped) return;
+      var iv = interval();
+      if (!iv) { p.t = setTimeout(schedule, 60000); return; }       // market closed: no requests, just re-check the clock
+      p.t = setTimeout(run, iv * (0.9 + Math.random() * 0.2));
+    }
+    function run() {
+      if (p.stopped) return;
+      if (document.hidden) { schedule(); return; }                   // hidden tab: no requests
+      p.last = Date.now();
+      Promise.resolve().then(fn).catch(function () {});
+      schedule();
+    }
+    p.vis = function () {
+      if (document.hidden || p.stopped) return;
+      var iv = interval();
+      if (iv && Date.now() - p.last > Math.min(iv, 15000)) run(); else schedule();
+    };
+    document.addEventListener('visibilitychange', p.vis);
+    run();                                                           // first run now (one fetch even when the market is closed)
+    return function () { D.stopPoll(name); };
+  };
+
+  var qPending = {}, qTimer = null, qWaiters = [], qSeen = {};
+  D.quotes = function (syms) {
+    if (D.mode !== 'live') return Promise.resolve({});
+    var now = Date.now();
+    (syms || []).forEach(function (s) {
+      s = String(s || '').toUpperCase();
+      if (s && (!qSeen[s] || now - qSeen[s] > 3000)) qPending[s] = true;
+    });
+    return new Promise(function (res) {
+      qWaiters.push(res);
+      if (!qTimer) qTimer = setTimeout(flushQuotes, 30);
+    });
+  };
+  function flushQuotes() {
+    qTimer = null;
+    var list = Object.keys(qPending), waiters = qWaiters;
+    qPending = {}; qWaiters = [];
+    if (!list.length) { waiters.forEach(function (r) { r({}); }); return; }
+    var chunks = [];
+    for (var i = 0; i < list.length; i += 100) chunks.push(list.slice(i, i + 100));
+    Promise.all(chunks.map(function (ch) {
+      return API.post('/api/live-prices', { tickers: ch }, { noCsrf: true, retries: 0 }).catch(function () { return {}; });
+    })).then(function (parts) {
+      var all = {};
+      parts.forEach(function (p) { Object.assign(all, p); });
+      Object.keys(all).forEach(function (k) {
+        if (k.charAt(0) === '_' || !all[k] || typeof all[k] !== 'object') return;
+        D._applyQuote(k, all[k]); qSeen[k] = Date.now();
+      });
+      waiters.forEach(function (r) { r(all); });
+    });
+  }
+
+  /* ---- sectors ---- */
+  var SECTOR_DEFS = [
+    { id: 'Banking', name: 'Banking', ticker: 'BANKNIFTY', indexName: 'BANK NIFTY', weight: 'xl' },
+    { id: 'IT', name: 'IT', ticker: 'NIFTY_IT', indexName: 'NIFTY IT', weight: 'tall' },
+    { id: 'Auto', name: 'Auto', ticker: 'NIFTY_AUTO', indexName: 'NIFTY AUTO', weight: 'md' },
+    { id: 'Pharma', name: 'Pharma', ticker: 'NIFTY_PHARMA', indexName: 'NIFTY PHARMA', weight: 'md' },
+    { id: 'FMCG', name: 'FMCG', ticker: 'NIFTY_FMCG', indexName: 'NIFTY FMCG', weight: 'md' },
+    { id: 'Metal', name: 'Metal', ticker: 'NIFTY_METAL', indexName: 'NIFTY METAL', weight: 'md' },
+    { id: 'Energy', name: 'Energy', ticker: 'NIFTY_ENERGY', indexName: 'NIFTY ENERGY', weight: 'md' },
+    { id: 'Media', name: 'Media', ticker: 'NIFTY_MEDIA', indexName: 'NIFTY MEDIA', weight: 'md' },
+    { id: 'PSU Banks', name: 'PSU Banks', ticker: 'NIFTY_PSU_BANK', indexName: 'NIFTY PSU BANK', weight: 'md' },
+    { id: 'Realty', name: 'Realty', ticker: 'NIFTY_REALTY', indexName: 'NIFTY REALTY', weight: 'md' },
+    { id: 'Fin. Services', name: 'Fin. Services', ticker: 'FINNIFTY', indexName: 'FIN NIFTY', weight: 'md' }
+  ];
+  var leaders = null, sectorsSeeded = false, seededConstituents = {};
+
+  function initSectors() {
+    D.SECTORS.length = 0;                                            // keep the array identity pages already hold
+    SECTOR_DEFS.forEach(function (d) {
+      var inst = D.INDICES.find(function (x) { return x.symbol === d.ticker; }) ||            // BANKNIFTY / FINNIFTY are already main indices
+        (sectorInst[d.ticker] = { symbol: d.ticker, name: d.indexName, price: 0, prevClose: 0, kind: 'Index' });
+      var s = { id: d.id, name: d.name, indexName: d.indexName, weight: d.weight, ticker: d.ticker };
+      Object.defineProperty(s, 'pct', { enumerable: true, get: function () { return inst.prevClose > 0 ? ((inst.price - inst.prevClose) / inst.prevClose) * 100 : 0; } });
+      D.SECTORS.push(s);
+    });
+  }
+  D.refreshSectors = function () {
+    var tickers = SECTOR_DEFS.map(function (d) { return d.ticker; });
+    if (D.watch) D.watch(tickers);
+    var socketUp = sectorsSeeded && D.feed && D.feed.isOpen() && D.feed.lastTickAt() && Date.now() - D.feed.lastTickAt() < 20000;
+    sectorsSeeded = true;
+    return Promise.all([
+      socketUp ? Promise.resolve() : D.quotes(tickers),            // the socket already streams the sector indices
+      D.swr('sector-leaders', 30000, function () { return API.get('/api/sector-leaders'); }).then(function (l) { leaders = Array.isArray(l) ? l : []; })
+    ]);
+  };
+  function stockOf(sym, name) {
+    sym = String(sym || '').toUpperCase();
+    var inst = D.STOCKS.find(function (x) { return x.symbol === sym; }) || extras[sym] || makeExtra(sym);
+    if (!inst) {
+      inst = extras[sym] = { symbol: sym, name: name || sym, sector: '', cap: '', exchange: 'NSE', price: 0, prevClose: 0, volume: 0, avgVol: 0,
+        pe: null, pb: null, roe: null, mcapCr: null, divYield: null, w52H: null, w52L: null, aiScore: null, rating: '', target: null, sl: null, _extra: true };
+    }
+    return inst;
+  }
+  /* constituents of a sector: the backend's own top stocks for it */
+  D.sectorStocks = function (id) {
+    if (D.mode !== 'live') return D.STOCKS.filter(function (s) { return s.sector === id; });
+    var entry = (leaders || []).find(function (l) { return String(l.sector).toLowerCase() === String(id).toLowerCase(); });
+    if (!entry || !entry.top5) return [];
+    var syms = entry.top5.map(function (t) { return t.symbol; });
+    if (D.watch) D.watch(syms);
+    if (!seededConstituents[id] || !(D.feed && D.feed.isOpen())) {   // quote once; after that the socket delivers the ticks
+      seededConstituents[id] = true;
+      D.swr('sq:' + id, 30000, function () { return D.quotes(syms); }).catch(function () {});
+    }
+    return entry.top5.map(function (t) {
+      var inst = stockOf(t.symbol);
+      if (!(inst.price > 0) && D.INSTRUMENTS[t.symbol]) { inst.price = D.INSTRUMENTS[t.symbol].price; }
+      if (!(inst.prevClose > 0) && inst.price > 0) inst.prevClose = inst.price / (1 + (t.change || 0) / 100);
+      return inst;
+    });
+  };
+
+  /* ---- movers ---- */
+  var MOVERS = D.MOVERS = {};
+  function parseMovers(raw) {
+    function m(list) {
+      return (list || []).map(function (x) {
+        var inst = stockOf(x.ticker, x.name);
+        applyLivePrice(inst, { current_price: x.current_price != null ? x.current_price : x.current, prev_close: x.prev_close, open: x.open, volume: x.volume });
+        if (x.cap) inst.cap = x.cap.charAt(0).toUpperCase() + x.cap.slice(1);
+        if (x.sector) inst.sector = x.sector;
+        inst.volumeDisplay = x.volume_display || ''; inst.surge = x.vol_surge || 0;
+        return inst;
+      });
+    }
+    return { gainers: m(raw.gainers), losers: m(raw.losers), active: m(raw.most_active), shockers: m(raw.volume_shockers),
+             adv: raw.advance_count || 0, dec: raw.decline_count || 0, at: Date.now() };
+  }
+  D._setMovers = function (cap, raw) {
+    if (!raw || typeof raw !== 'object') return;
+    cap = String(cap || 'all').toLowerCase();
+    var mv = MOVERS[cap] = parseMovers(raw);
+    if (D.watch) D.watch([].concat(mv.gainers, mv.losers, mv.active, mv.shockers).map(function (s) { return s.symbol; }));
+    return mv;
+  };
+  D.loadMovers = function (cap) {
+    cap = String(cap || 'all').toLowerCase();
+    return D.swr('movers:' + cap, 20000, function () {
+      return API.get('/api/market-movers', cap === 'all' ? null : { cap: cap });
+    }).then(function (raw) { if (!MOVERS[cap] || Date.now() - MOVERS[cap].at > 20000) D._setMovers(cap, raw); return MOVERS[cap]; });
+  };
+  D.moversList = function (kind, cap) {
+    cap = cap == null ? 'ALL' : cap;
+    if (D.mode !== 'live') {
+      var pool = D.STOCKS.filter(function (s) { return cap === 'ALL' || s.cap === cap; });
+      if (kind === 'gainers') return pool.slice().sort(function (a, b) { return D.pctChange(b) - D.pctChange(a); });
+      if (kind === 'losers') return pool.slice().sort(function (a, b) { return D.pctChange(a) - D.pctChange(b); });
+      return pool.slice().sort(function (a, b) { return b.volume - a.volume; });
+    }
+    var key = String(cap).toLowerCase(), mv = MOVERS[key];
+    var open = D.getMarketStatus().open;
+    if (!mv || (open && Date.now() - mv.at > 45000)) D.loadMovers(key).catch(function () {});   // WS push keeps 'all' fresh; REST for other caps
+    if (!mv) return [];
+    var by = function (f, dir) { return function (a, b) { return dir * (f(a) - f(b)); }; };
+    if (kind === 'gainers') return mv.gainers.filter(function (s) { return D.pctChange(s) > 0; }).sort(by(D.pctChange, -1));
+    if (kind === 'losers') return mv.losers.filter(function (s) { return D.pctChange(s) < 0; }).sort(by(D.pctChange, 1));
+    if (kind === 'shockers') return (mv.shockers.length ? mv.shockers : mv.active).slice().sort(by(function (s) { return s.volume || 0; }, -1));
+    return mv.active.slice().sort(by(function (s) { return s.volume || 0; }, -1));
+  };
+  D.breadth = function () {
+    if (D.mode !== 'live') {
+      var adv = D.STOCKS.filter(function (s) { return D.pctChange(s) >= 0; }).length;
+      return { adv: adv, dec: D.STOCKS.length - adv, total: D.STOCKS.length };
+    }
+    var mv = MOVERS.all;
+    return mv ? { adv: mv.adv, dec: mv.dec, total: mv.adv + mv.dec } : { adv: 0, dec: 0, total: 0 };
+  };
+
+  /* what each page needs loaded before it first paints (everything else loads lazily) */
+  var NEEDS = {
+    'index.html': ['movers', 'sectors'], '': ['movers', 'sectors'], 'market.html': ['movers', 'sectors'],
+    'overview.html': ['movers'], 'chart.html': ['movers']
+  };
+  D.use = function (what) {                                          // pages / widgets can ask for more
+    if (D.mode !== 'live') return;
+    if (what === 'movers') {
+      D.poll('movers', function () {
+        var f = D.feed; if (f && f.isOpen() && f.lastMoversAt() && Date.now() - f.lastMoversAt() < 45000) return;   // socket delivers them
+        return D.loadMovers('all');
+      }, { open: 30000, closed: 0 });
+    } else if (what === 'sectors') {
+      D.poll('sectors', D.refreshSectors, { open: 30000, closed: 0 });
+    }
+  };
+  hydrators.push(function () {
+    var page = (global.location.pathname.split('/').pop() || '').toLowerCase();
+    var needs = NEEDS[page] || [];
+    var jobs = [];
+    if (needs.indexOf('sectors') >= 0) jobs.push(D.refreshSectors());
+    if (needs.indexOf('movers') >= 0) jobs.push(D.loadMovers('all'));
+    return Promise.all(jobs.map(function (j) { return j.catch(function () {}); })).then(function () {
+      needs.forEach(function (n) { D.use(n); });
+    });
+  });
 
   /* ---------- search / tape / lookup (live overrides) ---------- */
   function liveOverrides() {

@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210d" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261210d" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210d" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210d" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210k" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261210k" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210k" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210k" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -85,13 +85,13 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261210d"></script>
-  <script src="js/config.js?v=20261210d"></script>
-  <script src="js/api.js?v=20261210d"></script>
-  <script src="js/mock-data.js?v=20261210d"></script>
-  <script src="js/data-service.js?v=20261210d"></script>
-  <script src="js/live-feed.js?v=20261210d"></script>
-  <script src="js/ui-components.js?v=20261210d"></script>
+  <script src="js/icons.js?v=20261210k"></script>
+  <script src="js/config.js?v=20261210k"></script>
+  <script src="js/api.js?v=20261210k"></script>
+  <script src="js/mock-data.js?v=20261210k"></script>
+  <script src="js/data-service.js?v=20261210k"></script>
+  <script src="js/live-feed.js?v=20261210k"></script>
+  <script src="js/ui-components.js?v=20261210k"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
@@ -101,12 +101,34 @@
         breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Stocks & Screener' }]
       });
 
+      var live = D.mode === 'live';
       var secSel = document.getElementById('fSector');
-      D.SECTORS.forEach(function (s) {
+      var sectorNames = live
+        ? D.STOCKS.map(function (s) { return s.sector; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }).sort()
+        : D.SECTORS.map(function (s) { return s.id; });
+      sectorNames.forEach(function (name) {
         var opt = document.createElement('option');
-        opt.value = s.id; opt.textContent = s.name;
+        opt.value = name; opt.textContent = live ? name : (D.SECTORS.find(function (s) { return s.id === name; }) || {}).name;
         secSel.appendChild(opt);
       });
+
+      /* live mode: the backend has no P/E, ROE, AI score or rating, so this page screens on what it does have
+         (price move, volume, volume ratio, RSI). Same layout, same controls, real columns. */
+      if (live) {
+        document.querySelector('.page-shell p.ui-text-secondary').textContent = 'Filter live NSE stocks by sector, price move, volume surge and RSI';
+        document.getElementById('fRating').closest('.ui-field').style.display = 'none';
+        var peLbl = document.getElementById('fPeVal').parentNode;
+        peLbl.innerHTML = 'Max RSI: <span class="ui-mono" id="fPeVal">100</span>';
+        var pe = document.getElementById('fPe'); pe.min = 20; pe.max = 100; pe.value = 100;
+        var scLbl = document.getElementById('fScoreVal').parentNode;
+        scLbl.innerHTML = 'Min volume ratio: <span class="ui-mono" id="fScoreVal">0</span>\u00d7';
+        var sc = document.getElementById('fScore'); sc.min = 0; sc.max = 5; sc.step = 0.1; sc.value = 0;
+        document.querySelector('#screenerBody').closest('table').querySelector('thead tr').innerHTML =
+          '<th>Symbol</th><th>Sector</th><th class="is-num">LTP (\u20b9)</th><th class="is-num">Change %</th>' +
+          '<th class="is-num">Volume</th><th class="is-num">Vol \u00d7</th><th class="is-num">RSI</th><th style="text-align:right;">Action</th>';
+      }
+      var dash = '<span class="ui-text-muted">\u2014</span>';
+      function fmtVol(v) { return v >= 1e7 ? (v / 1e7).toFixed(2) + ' Cr' : v >= 1e5 ? (v / 1e5).toFixed(2) + ' L' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(v || 0); }
 
       function render() {
         var q = document.getElementById('fQuery').value.trim().toLowerCase();
@@ -115,27 +137,50 @@
         var maxPe = Number(document.getElementById('fPe').value);
         var minSc = Number(document.getElementById('fScore').value);
         document.getElementById('fPeVal').textContent = maxPe;
-        document.getElementById('fScoreVal').textContent = minSc;
+        document.getElementById('fScoreVal').textContent = live ? minSc.toFixed(1) : minSc;
 
         var rows = D.STOCKS.filter(function (s) {
           if (q && !s.symbol.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q)) return false;
           if (sec !== 'ALL' && s.sector !== sec) return false;
+          if (live) {
+            if (maxPe < 100 && (s.rsi == null || s.rsi > maxPe)) return false;
+            if (minSc > 0 && (s.volRatio == null || s.volRatio < minSc)) return false;
+            return true;
+          }
           if (rat !== 'ALL' && s.rating !== rat) return false;
           if (s.pe != null && s.pe > maxPe) return false;
           if (minSc > 0 && (s.aiScore == null || s.aiScore < minSc)) return false;
           return true;
         });
+        if (live) {
+          rows.sort(function (a, b) { return D.pctChange(b) - D.pctChange(a); });
+          if (D.watch) D.watch(rows.slice(0, 100).map(function (s) { return s.symbol; }));       // visible rows tick over the socket
+        }
 
         document.getElementById('screenerMatchBadge').textContent = rows.length + ' Stocks';
         var tbody = document.getElementById('screenerBody');
         if (!rows.length) {
-          tbody.innerHTML = '<tr><td colspan="10"><div class="ui-empty"><p>No stocks match your filter criteria.</p></div></td></tr>';
+          tbody.innerHTML = '<tr><td colspan="' + (live ? 8 : 10) + '"><div class="ui-empty"><p>No stocks match your filter criteria.</p></div></td></tr>';
           return;
         }
-        tbody.innerHTML = rows.map(function (s) {
+        tbody.innerHTML = rows.slice(0, live ? 150 : rows.length).map(function (s) {
           var pct = D.pctChange(s), pos = pct >= 0;
           var rCls = (s.rating || '').indexOf('BUY') >= 0 ? 'ui-badge--green' : 'ui-badge--secondary';
-          var dash = '<span class="ui-text-muted">—</span>';
+          if (live) {
+            return (
+              '<tr>' +
+                '<td><a href="overview.html?ticker=' + encodeURIComponent(s.symbol) + '" style="display:flex;align-items:center;gap:10px;">' + (D.logoHtml ? D.logoHtml(s.symbol, 28) : '') +
+                  '<span><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + s.name + '</div></span></a></td>' +
+                '<td><span class="ui-badge ui-badge--outline">' + (s.sector || '\u2014') + '</span></td>' +
+                '<td class="is-num">\u20b9' + UI.fmtNum(s.price) + '</td>' +
+                '<td class="is-num ' + (pos ? 'ui-text-green' : 'ui-text-red') + '">' + (pos ? '+' : '') + pct.toFixed(2) + '%</td>' +
+                '<td class="is-num">' + fmtVol(s.volume) + '</td>' +
+                '<td class="is-num">' + (s.volRatio != null ? s.volRatio.toFixed(2) + '\u00d7' : dash) + '</td>' +
+                '<td class="is-num">' + (s.rsi != null ? s.rsi.toFixed(1) : dash) + '</td>' +
+                '<td style="text-align:right;"><a href="overview.html?ticker=' + encodeURIComponent(s.symbol) + '" class="ui-btn ui-btn--primary ui-btn--sm">Inspect</a></td>' +
+              '</tr>'
+            );
+          }
           return (
             '<tr>' +
               '<td><a href="overview.html?ticker=' + s.symbol + '"><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + s.name + '</div></a></td>' +
@@ -161,7 +206,7 @@
         document.getElementById('fQuery').value = '';
         secSel.value = 'ALL';
         document.getElementById('fRating').value = 'ALL';
-        document.getElementById('fPe').value = 70;
+        document.getElementById('fPe').value = live ? 100 : 70;
         document.getElementById('fScore').value = 0;
         render();
       });

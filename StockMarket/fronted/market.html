@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210d" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261210d" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210d" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210d" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261210k" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261210k" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261210k" />
+  <link rel="stylesheet" href="css/layout.css?v=20261210k" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -53,14 +53,14 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261210d"></script>
-  <script src="js/config.js?v=20261210d"></script>
-  <script src="js/api.js?v=20261210d"></script>
-  <script src="js/mock-data.js?v=20261210d"></script>
-  <script src="js/data-service.js?v=20261210d"></script>
-  <script src="js/live-feed.js?v=20261210d"></script>
-  <script src="js/ui-components.js?v=20261210d"></script>
-  <script src="js/chart-helpers.js?v=20261210d"></script>
+  <script src="js/icons.js?v=20261210k"></script>
+  <script src="js/config.js?v=20261210k"></script>
+  <script src="js/api.js?v=20261210k"></script>
+  <script src="js/mock-data.js?v=20261210k"></script>
+  <script src="js/data-service.js?v=20261210k"></script>
+  <script src="js/live-feed.js?v=20261210k"></script>
+  <script src="js/ui-components.js?v=20261210k"></script>
+  <script src="js/chart-helpers.js?v=20261210k"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
@@ -74,15 +74,16 @@
 
       function rowHtml(s, volMode) {
         var pct = D.pctChange(s), pos = pct >= 0;
-        return '<a class="market-row" href="overview.html?ticker=' + s.symbol + '"><div><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + (volMode ? 'Vol ' + (s.volume / 1e6).toFixed(2) + 'M' : s.name) + '</div></div><div class="market-row-right"><div class="ui-mono">₹' + UI.fmtNum(s.price) + '</div><div class="ui-mono ' + (pos ? 'ui-text-green' : 'ui-text-red') + '" style="font-size:11px;">' + (pos ? '+' : '') + pct.toFixed(2) + '%</div></div></a>';
+        return '<a class="market-row" href="overview.html?ticker=' + s.symbol + '"><div><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + (volMode ? 'Vol ' + (s.volumeDisplay || (s.volume / 1e6).toFixed(2) + 'M') : s.name) + '</div></div><div class="market-row-right"><div class="ui-mono">₹' + UI.fmtNum(s.price) + '</div><div class="ui-mono ' + (pos ? 'ui-text-green' : 'ui-text-red') + '" style="font-size:11px;">' + (pos ? '+' : '') + pct.toFixed(2) + '%</div></div></a>';
       }
 
+      if (D.use) { D.use('movers'); D.use('sectors'); }
+
       function render() {
-        var adv = D.STOCKS.filter(function (s) { return D.pctChange(s) >= 0; }).length;
-        var dec = D.STOCKS.length - adv;
+        var br = D.breadth(), adv = br.adv, dec = br.dec;
         document.getElementById('advCount').textContent = adv + ' Advances';
         document.getElementById('decCount').textContent = dec + ' Declines';
-        document.getElementById('advBar').style.width = ((adv / D.STOCKS.length) * 100).toFixed(0) + '%';
+        document.getElementById('advBar').style.width = (br.total ? (adv / br.total) * 100 : 0).toFixed(0) + '%';
 
         C.renderSectorHeatmap(document.getElementById('mkHeatmap'), D.SECTORS, selected, function (id) {
           selected = id;
@@ -93,11 +94,16 @@
         var b = document.getElementById('mkSectorBadge');
         b.textContent = (secObj.pct >= 0 ? '+' : '') + secObj.pct.toFixed(2) + '%';
         b.className = 'ui-badge ui-mono ' + (secObj.pct >= 0 ? 'ui-badge--green' : 'ui-badge--red');
-        document.getElementById('mkSectorStocks').innerHTML = D.STOCKS.filter(function (s) { return s.sector === selected; }).map(function (s) { return rowHtml(s, false); }).join('');
+        var cons = D.sectorStocks(selected);
+        document.getElementById('mkSectorStocks').innerHTML = cons.length
+          ? cons.map(function (s) { return rowHtml(s, false); }).join('')
+          : '<div class="ui-empty" style="padding:16px;"><p>No per-stock breakdown for this index yet.</p></div>';
 
-        document.getElementById('mkGainers').innerHTML = D.STOCKS.slice().sort(function (a, b) { return D.pctChange(b) - D.pctChange(a); }).slice(0, 5).map(function (s) { return rowHtml(s, false); }).join('');
-        document.getElementById('mkLosers').innerHTML = D.STOCKS.slice().sort(function (a, b) { return D.pctChange(a) - D.pctChange(b); }).slice(0, 5).map(function (s) { return rowHtml(s, false); }).join('');
-        document.getElementById('mkVolume').innerHTML = D.STOCKS.slice().sort(function (a, b) { return b.volume - a.volume; }).slice(0, 5).map(function (s) { return rowHtml(s, true); }).join('');
+        var empty = '<div class="ui-empty" style="padding:12px;"><p>No data right now.</p></div>';
+        var g = D.moversList('gainers', 'ALL').slice(0, 5), l = D.moversList('losers', 'ALL').slice(0, 5), v = D.moversList('shockers', 'ALL').slice(0, 5);
+        document.getElementById('mkGainers').innerHTML = g.length ? g.map(function (s) { return rowHtml(s, false); }).join('') : empty;
+        document.getElementById('mkLosers').innerHTML = l.length ? l.map(function (s) { return rowHtml(s, false); }).join('') : empty;
+        document.getElementById('mkVolume').innerHTML = v.length ? v.map(function (s) { return rowHtml(s, true); }).join('') : empty;
       }
 
       render();

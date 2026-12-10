@@ -15,7 +15,9 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
 - Phase 5 PARTIAL: overview.html and the dashboard NIFTY minichart use real candles via LEVERAGE_DATA.getSeries (1D/1W/1M/1Y/All), real 52W range, real ticker news.
 - Phase 5 DONE for chart.html: real candles for 5m/15m/30m/1h/1D/1W/1M/3M/6M/1Y/ALL (30m/1h built from 5m on NSE session boundaries), forming candle from the live feed,
   older daily bars paged in on scroll-left, IST axis + crosshair labels. Time convention: intraday = real UTC epoch, daily/weekly/monthly = UTC midnight of the IST date (what chart-pro expects).
-  Still simulated: index sector/option panels. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
+- Phase 6 DONE (see API_AUDIT.md): shared data layer (D.swr / D.poll / D.quotes / movers from the socket push / real sector indices + sector leaders), Market page, Stocks page
+  (live columns: volume, volume ratio, RSI because the backend has no P/E / AI score), dashboard heatmap + side-panel movers. Market page: ~1 request / 30 s after load (was 8 / 15 s).
+  Still simulated: option panels, watchlist, positions, P&L bar. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
   Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 
 ## Ground facts (from the exploration)

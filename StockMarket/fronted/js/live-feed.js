@@ -13,12 +13,12 @@
   var D = global.LEVERAGE_DATA, CFG = global.LEVERAGE_CONFIG || {}, API = global.LEVERAGE_API;
   if (!D || D.mode !== 'live' || !API) return;
 
-  var MAX_TOPICS = 70;
+  var MAX_TOPICS = 200;
   var ws = null, open = false, closing = false, retry = 0, retryTimer = null, pingTimer = null, pollTimer = null;
   var topics = {};                                  // symbol -> true
   var sent = {};                                    // symbols the server already has
   var marketStatus = null;                          // 'open' | 'closed' | ... from the backend
-  var lastTickAt = 0;
+  var lastTickAt = 0, lastMoversAt = 0;
 
   function log() { if (CFG.debug && global.console) console.log.apply(console, ['[LEVERAGE ws]'].concat([].slice.call(arguments))); }
 
@@ -81,6 +81,7 @@
     ws.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (m.type === 'price_update') onPrices(m.data);
+      else if (m.type === 'market_movers') { lastMoversAt = Date.now(); D._setMovers('all', m.data); }
       else if (m.type === 'market_status') {
         marketStatus = m.status;
         D.backend.marketOpen = m.status === 'open';
@@ -138,7 +139,7 @@
     else if (D.backend.marketOpen != null) s.open = !!D.backend.marketOpen;
     return s;
   };
-  D.feed = { isOpen: function () { return open; }, lastTickAt: function () { return lastTickAt; }, topics: function () { return Object.keys(topics); } };
+  D.feed = { isOpen: function () { return open; }, lastTickAt: function () { return lastTickAt; }, lastMoversAt: function () { return lastMoversAt; }, topics: function () { return Object.keys(topics); } };
 
   D.ready.then(start);
 })(window);

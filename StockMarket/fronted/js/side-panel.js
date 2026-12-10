@@ -119,10 +119,7 @@
       ? buildRows(wlItems, false)
       : '<div class="ui-empty" style="padding:16px;"><p>Watchlist is empty. Star any stock below.</p></div>';
 
-    var pool = D.STOCKS.filter(function (s) { return cap === 'ALL' || s.cap === cap; });
-    if (mode === 'gainers') pool = pool.slice().sort(function (a, b) { return D.pctChange(b) - D.pctChange(a); });
-    else if (mode === 'losers') pool = pool.slice().sort(function (a, b) { return D.pctChange(a) - D.pctChange(b); });
-    else pool = pool.slice().sort(function (a, b) { return b.volume - a.volume; });
+    var pool = D.moversList(mode === 'gainers' ? 'gainers' : mode === 'losers' ? 'losers' : 'volume', cap);
 
     document.getElementById('capFilterLabel').textContent = cap === 'ALL' ? 'All Cap' : cap + ' Cap';
     document.querySelectorAll('#capFilterPopover [data-cap-opt]').forEach(function (opt) {
@@ -318,6 +315,7 @@
     activeSymbol = opts.activeSymbol || null;
     onWatchlistChange = opts.onWatchlistChange || null;
     onSelect = opts.onSelect || null;
+    if (D.use) D.use('movers');                                      // live mode: movers come from the socket push (REST only as fallback)
 
     var side = document.querySelector('.dash-side');
     if (!side) return null;

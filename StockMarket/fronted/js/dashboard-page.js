@@ -95,11 +95,12 @@
 
   function renderRecommendations() {
     var hasScores = D.STOCKS.some(function (s) { return s.aiScore != null; });
+    var recPool = hasScores || D.mode !== 'live' ? D.STOCKS : D.moversList('gainers', 'ALL');   // live: today's real gainers (large caps)
     var recTitle = document.getElementById('stockRecTitle');
     if (recTitle) recTitle.textContent = hasScores ? 'Stock Recommendations' : 'Top Gainers Today';   // no AI scores from the backend yet
     var midOpt = document.querySelector('#minichartIndexSelect option[value="MIDCAP"]');
     if (midOpt && D.mode === 'live') midOpt.textContent = 'MIDCAP';
-    var topRecs = D.STOCKS.slice().sort(hasScores
+    var topRecs = recPool.slice().sort(hasScores
       ? function (a, b) { return (b.aiScore || 0) - (a.aiScore || 0); }
       : function (a, b) { return D.pctChange(b) - D.pctChange(a); }).slice(0, 3);
     document.getElementById('stockRecList').innerHTML = topRecs.map(function (s) {
@@ -242,8 +243,10 @@
     badge.textContent = (secObj.pct >= 0 ? '+' : '') + secObj.pct.toFixed(2) + '%';
     badge.className = 'ui-mono ' + (secObj.pct >= 0 ? 'ui-text-green' : 'ui-text-red');
 
-    var stocks = D.STOCKS.filter(function (s) { return s.sector === selectedSector; });
-    document.getElementById('sectorMoversList').innerHTML = stocks.map(function (s) {
+    var stocks = D.sectorStocks(selectedSector);
+    document.getElementById('sectorMoversList').innerHTML = !stocks.length
+      ? '<div class="ui-empty" style="padding:16px;"><p>No per-stock breakdown for this index yet.</p></div>'
+      : stocks.map(function (s) {
       var pct = D.pctChange(s);
       var pos = pct >= 0;
       return (
