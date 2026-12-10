@@ -322,7 +322,7 @@
     return req.then(function (r) { return { bars: mapRows(kind, r && r.data), hasMore: !!(r && r.has_more) }; });
   }
   function fetchOlder(sym, kind, firstTime, count) {
-    var req = kind === '5m' || kind === '15m' ? API.get('/api/stock-data/intraday/paginated', { ticker: sym, interval: kind, before: firstTime, limit: count }, { timeout: 30000 })
+    var req = kind === '5m' || kind === '15m' || kind === '30m' || kind === '1h' ? API.get('/api/stock-data/intraday/paginated', { ticker: sym, interval: kind, before: firstTime, limit: count }, { timeout: 30000 })
       : kind === 'D' ? API.get('/api/stock-data/range/paginated', { ticker: sym, before: dateOf(firstTime), limit: count }, { timeout: 30000 })
       : API.get('/api/stock-data/history-before', { ticker: sym, timeframe: kind === 'W' ? '1W' : '1M', before: firstTime - IST_S, limit: count }, { timeout: 30000 });
     return req.then(function (r) { return { bars: mapRows(kind, r && r.data), hasMore: !!(r && r.has_more) }; });
@@ -429,20 +429,21 @@
     var off = (kind === 'D' || kind === 'W' || kind === 'M') ? 55800 : IST_S;
     return bars.map(function (b) { return Object.assign({}, b, { time: b.time + off }); });
   }
-  /* Each range reads the series that is complete in the candles table:
-       1D   latest session of 5m bars
-       1W   last 5 sessions of 5m bars, grouped to 15 min   (the stored 15m series is stale / has holes, so it is not used)
-       1M   daily bars, last 30 calendar days   1Y  daily bars, last 365 calendar days
-       ALL  weekly bars, the table's whole history (falls back to daily for very new listings)
-     `history` = earlier bars of the same series, one scroll away (never mixed with another series or across a gap). */
-  function sessionDays(bars) {
-    var days = [];
-    bars.forEach(function (b) { var d = istDay(b.time); if (days[days.length - 1] !== d) days.push(d); });
-    return days;
-  }
-  function split(bars, from) {                                       // bars at index >= from are the chart, the rest is scroll-back history
-    return { points: bars.slice(from), history: bars.slice(0, from) };
-  }
+  /* Overview / mini chart ranges are CANDLE SIZES, as in the old chart (date-only x axis, no clock times):
+       1D  daily candles    - opens on the last ~6 months
+       1W  weekly candles   - opens on the last 2 years
+       1M  monthly candles  - opens on the last 5 years
+       1Y  daily candles    - opens on the last 365 days
+       ALL weekly candles   - everything stored
+     Every series is scrollable back to the first bar we store: the newest page is loaded first, older pages are fetched
+     as the chart is scrolled left (D.getOlderSeries). The data comes from the candles table through the stock-data API. */
+  var SERIES_SPEC = {
+    '1D':  { kind: 'D', count: 600,  view: 130 },
+    '1W':  { kind: 'W', count: 400,  view: 104 },
+    '1M':  { kind: 'M', count: 200,  view: 60 },
+    '1Y':  { kind: 'D', count: 600,  view: 'year' },
+    'ALL': { kind: 'W', count: 2000, view: 0 }
+  };
   /* The stored weekly history (1996 onwards, from Yahoo) has a few single-week bad prints, e.g. HDFCBANK 2003-03-17 closes at
      38.95 between weeks at 9.7. A listed share cannot jump 1.8x and fall back the next week (NSE price bands are far tighter), so a
      bar far outside BOTH neighbours is skipped for the line only; the table itself is not touched. */
@@ -453,48 +454,23 @@
       return !(b.close > 1.8 * Math.max(p, n) || b.close < 0.55 * Math.min(p, n));
     });
   }
-  function dailyRange(sym, spanDays) {
-    return need(sym, 'D', 520).then(function (st) {
-      var bars = toOverview('D', st.bars);
-      if (!bars.length) return { points: [], history: [] };
-      if (!spanDays) return { points: bars, history: [] };
-      var cut = bars[bars.length - 1].time - spanDays * 86400;
-      var start = bars.findIndex(function (b) { return b.time >= cut; });
-      return split(bars, start < 0 ? 0 : start);
-    });
+  function seriesResult(spec, st) {
+    var bars = toOverview(spec.kind, st.bars);
+    if (spec.kind === 'W') bars = dropBadPrints(bars);
+    var n = spec.view === 'year'
+      ? bars.filter(function (b) { return b.time >= bars[bars.length - 1].time - 365 * 86400; }).length
+      : (spec.view || bars.length);
+    return { points: bars, history: [], hasMore: !!st.hasMore, bar: spec.kind, visibleBars: Math.min(n, bars.length) };
   }
   function liveSeries(sym, range) {
-    if (range === '1D') {
-      return need(sym, '5m', 160).then(function (st) {
-        var bars = toOverview('5m', st.bars);
-        if (!bars.length) return { points: [], history: [] };
-        var days = sessionDays(bars), take = 1;
-        if (bars.filter(function (b) { return istDay(b.time) === days[days.length - 1]; }).length < 12 && days.length > 1) take = 2;   // just after the open
-        var keep = days.slice(-take);
-        return split(bars, bars.findIndex(function (b) { return keep.indexOf(istDay(b.time)) >= 0; }));
-      });
-    }
-    if (range === '1W') {
-      return need(sym, '5m', 420).then(function (st) {
-        var bars = toOverview('5m', st.bars);
-        if (!bars.length) return { points: [], history: [] };
-        var days = sessionDays(bars), keep = days.slice(-5);
-        var r = split(bars, bars.findIndex(function (b) { return keep.indexOf(istDay(b.time)) >= 0; }));
-        var hist = r.history;
-        if (days.length > keep.length && hist.length) {              // the 420-bar window may have cut the oldest session: leave it out
-          hist = hist.filter(function (b) { return istDay(b.time) !== days[0]; });
-        }
-        return { points: aggregate(r.points, 15), history: aggregate(hist, 15) };
-      });
-    }
-    if (range === 'ALL') {
-      return need(sym, 'W', 2000).then(function (st) {
-        var bars = dropBadPrints(toOverview('W', st.bars));
-        if (bars.length >= 8) return { points: bars, history: [] };
-        return dailyRange(sym, 0);
-      });
-    }
-    return dailyRange(sym, range === '1M' ? 30 : 365);
+    var spec = SERIES_SPEC[range] || SERIES_SPEC['1Y'];
+    return need(sym, spec.kind, spec.count).then(function (st) {
+      if (range === 'ALL' && st.bars.length < 8) {                    // a listing younger than 8 weeks: daily candles instead
+        spec = SERIES_SPEC['1Y'];
+        return need(sym, 'D', spec.count).then(function (d) { return seriesResult({ kind: 'D', view: 0 }, d); });
+      }
+      return seriesResult(spec, st);
+    });
   }
   D.getSeries = function (sym, range) {
     sym = String(sym || '').toUpperCase();
@@ -502,10 +478,18 @@
       var pts = D.generateSeries(sym, range);
       return Promise.resolve({ points: pts, history: D.generateHistory(sym, range, pts) });
     }
-    return liveSeries(sym, range === 'ALL' ? 'ALL' : range).catch(function (e) {
+    return liveSeries(sym, range).catch(function (e) {
       log('series failed', sym, range, e);
       return { points: [], history: [], error: true };
     });
+  };
+  /* one more page of older bars for the same range (the whole merged series comes back) */
+  D.getOlderSeries = function (sym, range) {
+    sym = String(sym || '').toUpperCase();
+    if (D.mode !== 'live') return Promise.resolve(null);
+    var spec = SERIES_SPEC[range] || SERIES_SPEC['1Y'];
+    return older(sym, spec.kind).then(function (st) { return st ? seriesResult(spec, st) : null; })
+      .catch(function (e) { log('older series failed', sym, range, e); return null; });
   };
   /* 52-week range + latest volume from the same daily series (fills the overview "52W" box) */
   D.loadStats = function (sym) {
@@ -545,38 +529,60 @@
   }
   function tfSpec(tf) {                                              // chart timeframe -> store kind, initial count, derived step
     if (tf === '5m') return { kind: '5m', count: 600 };
-    if (tf === '15m') return { kind: '5m', count: 1200, step: 15 };
-    if (tf === '30m') return { kind: '5m', count: 900, step: 30 };
-    if (tf === '1h') return { kind: '5m', count: 900, step: 60 };
+    if (tf === '15m') return { kind: '5m', count: 1200, step: 15, deep: '15m' };
+    if (tf === '30m') return { kind: '5m', count: 900, step: 30, deep: '30m' };
+    if (tf === '1h') return { kind: '5m', count: 900, step: 60, deep: '1h' };
     if (tf === '1W') return { kind: 'W', count: 400 };
     if (tf === '1M') return { kind: 'M', count: 200 };
     return { kind: 'D', count: 600 };                                // 1D, 3M, 6M, 1Y, ALL
   }
-  function chartView(spec, st) {
-    var bars = st.bars;
+  /* 15m / 30m / 1h follow the backend's retention pyramid (5m for the newest ~60 sessions, then stored 15m, 30m, 1h):
+     the recent part is resampled from the 5m bars here, and once 5m runs out the older bands are paged in from the
+     stored tiers (intraday/paginated?interval=<tf>&before=). `DEEP` holds those older bars. */
+  var DEEP = {};
+  function chartView(spec, st, sym) {
+    var bars = st.bars, more = st.hasMore;
     if (spec.step) {
       var shifted = bars.map(function (b) { return Object.assign({}, b, { time: b.time + IST_S }); });
       bars = aggregate(shifted, spec.step).map(function (b) { b.time -= IST_S; return b; });
     } else bars = copy(bars);
-    return { candles: bars, hasMore: st.hasMore };
+    var dp = spec.deep && DEEP[candKey(sym, spec.deep)];
+    if (dp && dp.bars.length) {
+      var first = bars.length ? bars[0].time : Infinity;
+      bars = dp.bars.filter(function (b) { return b.time < first; }).concat(bars);
+    }
+    if (spec.deep && !st.hasMore) more = !dp || dp.hasMore !== false;     // 5m exhausted: more only if the stored tiers may hold older bars
+    return { candles: bars, hasMore: more };
+  }
+  function olderDeep(sym, spec, st) {                                // one more page from the stored 15m / 30m / 1h tier
+    var key = candKey(sym, spec.deep), dp = DEEP[key] || (DEEP[key] = { bars: [], hasMore: true });
+    var cur = chartView(spec, st, sym).candles;
+    if (!dp.hasMore || !cur.length) return Promise.resolve();
+    return fetchOlder(sym, spec.deep, cur[0].time, 400).then(function (r) {
+      dp.bars = mergeBars(r.bars, dp.bars);
+      if (!r.bars.length || !r.hasMore) dp.hasMore = false;
+    }, function () { dp.hasMore = false; });
   }
   D.getChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();
     var spec = tfSpec(tf);
-    return need(sym, spec.kind, spec.count).then(function (st) { return chartView(spec, st); });
+    return need(sym, spec.kind, spec.count).then(function (st) { return chartView(spec, st, sym); });
   };
   D.getOlderChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();
     var spec = tfSpec(tf);
-    return older(sym, spec.kind).then(function (st) { return chartView(spec, st); });
+    return older(sym, spec.kind).then(function (st) {
+      if (spec.deep && st && !st.hasMore) return olderDeep(sym, spec, st).then(function () { return chartView(spec, st, sym); });
+      return chartView(spec, st, sym);
+    });
   };
   /* start the page's own chart request together with the rest of the boot (see startLive) */
   function prefetchCharts(here) {
     var m = /[?&](?:ticker|symbol)=([^&]+)/i.exec(global.location.search), sym = m ? decodeURIComponent(m[1]).toUpperCase() : '';
     var jobs = [];
-    if (here === 'overview.html' && sym) { jobs.push(need(sym, '5m', 160), need(sym, 'D', 520)); }
+    if (here === 'overview.html' && sym) { jobs.push(need(sym, 'D', 600)); }
     else if (here === 'chart.html') { jobs.push(need(sym || 'SBIN', 'D', 600)); }
-    else if (here === '' || here === 'index.html') { jobs.push(need('NIFTY', '5m', 160)); }
+    else if (here === '' || here === 'index.html') { jobs.push(need('NIFTY', 'D', 600)); }
     jobs.forEach(function (p) { p.catch(function () {}); });
   }
 

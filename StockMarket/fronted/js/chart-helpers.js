@@ -3,6 +3,82 @@
    Line/Area Chart (Image 7 style) + Gradient Heatmap (Image 8)
    ========================================================== */
 (function (global) {
+  /* ---- x-axis labels per Overview / mini-chart range ----
+     Point times are "IST wall clock as UTC seconds", so the UTC getters below ARE the IST date and time.
+       1D   one session, clock times                    09:15  10:30 ...
+       1W   five sessions, DATES only, no clock times    Mon 7  Tue 8 ...
+       1M   daily bars: dates, the month name at a month change     10 Nov  17 Nov  Dec  8 Dec
+       1Y   daily bars: month names, the year at January              Jan 2026  Feb  Mar ...
+       ALL  weekly bars: years (month names when zoomed in)           2003  2010  2020
+     A label depends only on the mark itself (never on the zoom): the library caches each label by its mark. */
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function p2(n) { return n < 10 ? '0' + n : '' + n; }
+  function axisFor(range, firstOfDay) {
+    var TM = (global.LightweightCharts && global.LightweightCharts.TickMarkType) || { Year: 0, Month: 1, DayOfMonth: 2, Time: 3, TimeWithSeconds: 4 };
+    function parts(t) {
+      var sec = typeof t === 'number' ? t : (t && t.year ? Date.UTC(t.year, t.month - 1, t.day) / 1000 : NaN);
+      if (!isFinite(sec)) return null;
+      var d = new Date(sec * 1000);
+      return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), w: d.getUTCDay(), hh: d.getUTCHours(), mm: d.getUTCMinutes() };
+    }
+    function tick(time, type) {
+      var p = parts(time);
+      if (!p) return '';
+      if (range === '1D') {
+        if (type === TM.Time || type === TM.TimeWithSeconds) return p2(p.hh) + ':' + p2(p.mm);
+        return p.d + ' ' + MON[p.m];                                           // first mark of the session
+      }
+      if (range === '1W') {
+        if (type === TM.Time || type === TM.TimeWithSeconds) return '';
+        if (firstOfDay && !firstOfDay[time]) return '';                         // one date per session, on its first point
+        return DOW[p.w] + ' ' + p.d + (p.d === 1 || type === TM.Month || type === TM.Year ? ' ' + MON[p.m] : '');
+      }
+      if (type === TM.Year) return '' + p.y;
+      if (type === TM.Month) return range === '1Y' || range === 'ALL' ? MON[p.m] : (p.m === 0 ? MON[p.m] + ' ' + p.y : MON[p.m]);
+      if (type === TM.Time || type === TM.TimeWithSeconds) return '';
+      if (range === '1M') return p.d + ' ' + MON[p.m];
+      return range === '1Y' ? p.d + ' ' + MON[p.m] : MON[p.m];                  // 1Y zoomed in: dates; ALL zoomed in: months
+    }
+    function cross(time) {
+      var p = parts(time);
+      if (!p) return '';
+      var day = DOW[p.w] + ' ' + p2(p.d) + ' ' + MON[p.m] + ' ' + p.y;
+      if (range === '1D' || range === '1W') return day + '  ' + p2(p.hh) + ':' + p2(p.mm);
+      if (range === 'ALL') return 'Week of ' + p2(p.d) + ' ' + MON[p.m] + ' ' + p.y;
+      return day;
+    }
+    return { tick: tick, cross: cross, timeVisible: range === '1D' };
+  }
+
+  /* Candle-size axis (opts.bar = 'D' | 'W' | 'M'): DATES ONLY, never a clock time.
+       daily   Dec | 8 Dec | 15 Dec ...   year at January      weekly  same, 'Week of 07 Dec 2026' on the crosshair
+       monthly Jan | Apr | Jul ...        year at January      */
+  function axisForBars(bar) {
+    var TM = (global.LightweightCharts && global.LightweightCharts.TickMarkType) || { Year: 0, Month: 1, DayOfMonth: 2, Time: 3, TimeWithSeconds: 4 };
+    function parts(t) {
+      var sec = typeof t === 'number' ? t : (t && t.year ? Date.UTC(t.year, t.month - 1, t.day) / 1000 : NaN);
+      if (!isFinite(sec)) return null;
+      var d = new Date(sec * 1000);
+      return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), w: d.getUTCDay() };
+    }
+    function tick(time, type) {
+      var p = parts(time);
+      if (!p) return '';
+      if (type === TM.Year) return '' + p.y;
+      if (type === TM.Month) return MON[p.m];
+      return bar === 'M' ? MON[p.m] : p.d + ' ' + MON[p.m];
+    }
+    function cross(time) {
+      var p = parts(time);
+      if (!p) return '';
+      if (bar === 'M') return MON[p.m] + ' ' + p.y;
+      if (bar === 'W') return 'Week of ' + p2(p.d) + ' ' + MON[p.m] + ' ' + p.y;
+      return DOW[p.w] + ' ' + p2(p.d) + ' ' + MON[p.m] + ' ' + p.y;
+    }
+    return { tick: tick, cross: cross, timeVisible: false };
+  }
+
   function renderLineAreaChart(container, points, opts) {
     if (!container || !points || !points.length) return null;
     opts = opts || {};
@@ -13,6 +89,17 @@
 
     container.classList.toggle('is-red', !isPositive);
     container.innerHTML = '';
+    var destroyed = false, lazyReady = false;
+    var firstOfDay = null;
+    if (opts.range === '1W') {
+      firstOfDay = {};
+      var seenDay = {};
+      (opts.history || []).concat(points).forEach(function (p) {
+        var dk = Math.floor(p.time / 86400);
+        if (!seenDay[dk]) { seenDay[dk] = 1; firstOfDay[p.time] = 1; }
+      });
+    }
+    var axis = opts.bar ? axisForBars(opts.bar) : (opts.range ? axisFor(opts.range, firstOfDay) : null);
 
     if (global.LightweightCharts && typeof global.LightweightCharts.createChart === 'function') {
       var chart = global.LightweightCharts.createChart(container, {
@@ -32,11 +119,13 @@
           borderColor: 'rgba(255,255,255,0.08)',
           scaleMargins: { top: 0.18, bottom: 0.12 }
         },
+        localization: axis ? { timeFormatter: axis.cross } : {},
         timeScale: {
           borderColor: 'rgba(255,255,255,0.08)',
-          timeVisible: true,
+          timeVisible: axis ? axis.timeVisible : true,
+          tickMarkFormatter: axis ? axis.tick : undefined,
           secondsVisible: false,
-          fixLeftEdge: false,
+          fixLeftEdge: !!opts.bar,                         // candle-size charts stop at the first stored bar
           fixRightEdge: false,
           rightOffset: 2,
           minBarSpacing: 0.02
@@ -50,6 +139,7 @@
       });
 
       var series;
+      var showMain = function () { chart.timeScale().fitContent(); };
       if (opts.mode === 'candle') {
         series = chart.addCandlestickSeries({
           upColor: '#26A69A',
@@ -73,16 +163,51 @@
           priceLineColor: strokeColor
         });
         var hist = (opts.history && opts.history.length) ? opts.history : [];
-        series.setData(hist.concat(points).map(function (p) { return { time: p.time, value: p.close }; }));
+        var all = hist.concat(points);
+        series.setData(all.map(function (p) { return { time: p.time, value: p.close }; }));
         // show the chosen period; earlier bars are one scroll / zoom-out away
-        var showMain = function () {
-          if (hist.length) chart.timeScale().setVisibleLogicalRange({ from: hist.length - 0.5, to: hist.length + points.length + 1 });
+        showMain = function () {
+          if (opts.visibleBars && opts.visibleBars < all.length) chart.timeScale().setVisibleLogicalRange({ from: all.length - opts.visibleBars - 0.5, to: all.length + 1 });
+          else if (hist.length) chart.timeScale().setVisibleLogicalRange({ from: hist.length - 0.5, to: hist.length + points.length + 1 });
           else chart.timeScale().fitContent();
         };
+        // opts.onVisible(bars): called (debounced) with the bars currently in view, so Peak / Low / Avg follow the scrolling
+        if (typeof opts.onVisible === 'function') {
+          var visTimer = null;
+          chart.timeScale().subscribeVisibleLogicalRangeChange(function (r) {
+            if (destroyed || !r) return;
+            clearTimeout(visTimer);
+            visTimer = setTimeout(function () {
+              if (destroyed) return;
+              var a = Math.max(0, Math.ceil(r.from)), b = Math.min(all.length - 1, Math.floor(r.to));
+              if (b >= a) opts.onVisible(all.slice(a, b + 1));
+            }, 60);
+          });
+        }
+        // lazy loading: when the left edge nears the first loaded bar, fetch the next older page and keep the view where it was
+        if (typeof opts.loadOlder === 'function') {
+          var more = opts.hasMore !== false, busy = false;
+          chart.timeScale().subscribeVisibleLogicalRangeChange(function (r) {
+            if (destroyed || !lazyReady || !r || busy || !more || r.from > 12) return;
+            busy = true;
+            opts.loadOlder().then(function (res) {
+              busy = false;
+              if (destroyed || !res || !res.points) { more = false; return; }
+              var added = res.points.length - all.length;
+              if (added <= 0) { more = false; return; }
+              all = res.points;
+              series.setData(all.map(function (p) { return { time: p.time, value: p.close }; }));
+              chart.timeScale().setVisibleLogicalRange({ from: r.from + added, to: r.to + added });
+              more = res.hasMore !== false;
+              if (typeof opts.onOlder === 'function') opts.onOlder(res);
+            }, function () { busy = false; });
+          });
+        }
       }
       showMain();
       requestAnimationFrame(function () {
         if (container.clientWidth) showMain();
+        setTimeout(function () { lazyReady = true; }, 80);               // scroll-left loading starts only after the opening view is set
       });
 
       var ro = new ResizeObserver(function () {
@@ -90,7 +215,7 @@
         chart.applyOptions({ width: container.clientWidth, height: container.clientHeight || 220 });
       });
       ro.observe(container);
-      return { chart: chart, series: series, destroy: function () { ro.disconnect(); chart.remove(); } };
+      return { chart: chart, series: series, destroy: function () { destroyed = true; ro.disconnect(); chart.remove(); } };
     }
 
     // Fallback crisp inline SVG chart if LightweightCharts fails to load

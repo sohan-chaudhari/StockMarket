@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261210y" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261210y" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261210y" />
-  <link rel="stylesheet" href="css/layout.css?v=20261210y" />
-  <script src="js/lightweight-charts.js?v=20261210y"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261211e" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261211e" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261211e" />
+  <link rel="stylesheet" href="css/layout.css?v=20261211e" />
+  <script src="js/lightweight-charts.js?v=20261211e"></script>
 </head>
 <body class="rail-md has-side-rail" data-rail-watchlist>
   <div id="app-shell-top"></div>
@@ -176,16 +176,16 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=20261210y"></script>
-  <script src="js/config.js?v=20261210y"></script>
-  <script src="js/api.js?v=20261210y"></script>
-  <script src="js/mock-data.js?v=20261210y"></script>
-  <script src="js/data-service.js?v=20261210y"></script>
-  <script src="js/live-feed.js?v=20261210y"></script>
-  <script src="js/ui-components.js?v=20261210y"></script>
-  <script src="js/tool-panels.js?v=20261210y"></script>
-  <script src="js/side-panel.js?v=20261210y"></script>
-  <script src="js/chart-helpers.js?v=20261210y"></script>
+  <script src="js/icons.js?v=20261211e"></script>
+  <script src="js/config.js?v=20261211e"></script>
+  <script src="js/api.js?v=20261211e"></script>
+  <script src="js/mock-data.js?v=20261211e"></script>
+  <script src="js/data-service.js?v=20261211e"></script>
+  <script src="js/live-feed.js?v=20261211e"></script>
+  <script src="js/ui-components.js?v=20261211e"></script>
+  <script src="js/tool-panels.js?v=20261211e"></script>
+  <script src="js/side-panel.js?v=20261211e"></script>
+  <script src="js/chart-helpers.js?v=20261211e"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
@@ -257,14 +257,20 @@
             ['ovPeak', 'ovLow', 'ovAvg'].forEach(function (id) { document.getElementById(id).textContent = '\u2014'; });
             return;
           }
-          var vals = pts.map(function (p) { return p.close; });
-          var pk = Math.max.apply(null, vals), lw = Math.min.apply(null, vals);
-          var av = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
-          document.getElementById('ovPeak').textContent = UI.fmtNum(pk);
-          document.getElementById('ovLow').textContent = UI.fmtNum(lw);
-          document.getElementById('ovAvg').textContent = UI.fmtNum(av);
-          var up = pts[pts.length - 1].close >= pts[0].open;
-          chartRef = C.renderLineAreaChart(box, pts, { isPositive: D.mode === 'live' ? up : D.pctChange(inst) >= 0, mode: 'area', history: res.history });
+          function showStats(list) {                              // Peak / Low / Avg of the bars in view
+            var vals = list.map(function (p) { return p.close; });
+            document.getElementById('ovPeak').textContent = UI.fmtNum(Math.max.apply(null, vals));
+            document.getElementById('ovLow').textContent = UI.fmtNum(Math.min.apply(null, vals));
+            document.getElementById('ovAvg').textContent = UI.fmtNum(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
+          }
+          var win = res.visibleBars ? pts.slice(-res.visibleBars) : pts;
+          showStats(win);
+          var up = win[win.length - 1].close >= win[0].open;
+          chartRef = C.renderLineAreaChart(box, pts, {
+            isPositive: D.mode === 'live' ? up : D.pctChange(inst) >= 0, mode: 'area', history: res.history, range: r,
+            bar: res.bar, visibleBars: res.visibleBars, hasMore: res.hasMore, onVisible: showStats,
+            loadOlder: res.bar ? function () { return D.getOlderSeries(inst.symbol, r); } : null
+          });
           lastBar = pts[pts.length - 1].time;
         });
       }

@@ -76,18 +76,19 @@
         ['mcPeak', 'mcLow', 'mcAvg'].forEach(function (id) { document.getElementById(id).textContent = '—'; });
         return;
       }
-      var vals = series.map(function (p) { return p.close; });
-      var peak = Math.max.apply(null, vals);
-      var low = Math.min.apply(null, vals);
-      var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
-
-      document.getElementById('mcPeak').textContent = UI.fmtNum(peak);
-      document.getElementById('mcLow').textContent = UI.fmtNum(low);
-      document.getElementById('mcAvg').textContent = UI.fmtNum(avg);
+      function showStats(list) {                                // Peak / Low / Avg of the bars in view
+        var vals = list.map(function (p) { return p.close; });
+        document.getElementById('mcPeak').textContent = UI.fmtNum(Math.max.apply(null, vals));
+        document.getElementById('mcLow').textContent = UI.fmtNum(Math.min.apply(null, vals));
+        document.getElementById('mcAvg').textContent = UI.fmtNum(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
+      }
+      showStats(res.visibleBars ? series.slice(-res.visibleBars) : series);
 
       activeChartInstance = C.renderLineAreaChart(
         box, series,
-        { isPositive: pos, compact: false, mode: 'area', history: res.history }
+        { isPositive: pos, compact: false, mode: 'area', history: res.history, range: wantRange,
+          bar: res.bar, visibleBars: res.visibleBars, hasMore: res.hasMore, onVisible: showStats,
+          loadOlder: res.bar ? function () { return D.getOlderSeries(wantIndex, wantRange); } : null }
       );
     });
   }

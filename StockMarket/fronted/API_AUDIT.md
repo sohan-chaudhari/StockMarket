@@ -201,3 +201,15 @@ Not fixed - data in the table (needs a backend/data job):
 * Daily rows from Yahoo (`data_source = YFINANCE`, Sep 2025 - mid 2026) have long-decimal values that look dividend-adjusted, while the weekly bars the API serves for the same weeks are raw (SBIN week of 2026-02-23: high 1212.84 in daily vs 1234.70 weekly). 52-week highs derived from those days are therefore ~1-2 % low.
 * A few single-week bad prints in the old weekly history (HDFCBANK x5, RELIANCE, DRREDDY).
 * 2026-09-28 is missing for a few tickers (HDFCBANK, RELIANCE; 3,345 of ~3,390 have it).
+
+---
+
+## Part 5 - Retention strategy, Overview axis, chart-page tiers
+
+**How the backend serves intraday data (read from `retention_service.py`, `config/retention_policy.py`, `get_intraday_paginated` / `_derived_tf_rows_desc`):** 5m is the only intraday source of truth and is kept for the newest 60 trading sessions; 15m holds sessions 60-120 (made from older 5m), 30m 120-180, 1h 180-365, 4h beyond. A 15m / 30m / 1h request is built by resampling stored 5m first and then filling older timestamps from the stored 15m, 30m, 1h tiers (finer tier wins; interior holes are filled from coarser tiers). Paging back with `before=` follows this correctly.
+
+**Observed backend discrepancy (not changed):** for a "latest page" request (before=None, or `before` within ~2 sessions of now) the running API returns only the newest ~150 bars from 5m and then jumps to the stored 15m rows of September (HDFCBANK, ITC, SBIN 15m: hole 8 Sep -> 3 Dec), although the same `_derived_tf_rows_desc` run directly against the table returns a contiguous page. Pages with `before=` older than ~2 sessions are contiguous. The new frontend therefore never uses the latest-page 15m response.
+
+**Frontend now follows the strategy:**
+* Chart page 15m / 30m / 1h = resampled from the 5m store; when 5m is exhausted, older bands are paged from the stored tiers with `before=`. SBIN: 15m reaches 2026-05-18, 30m 2026-03-05, 1h 2025-11-03, no holes, no duplicates.
+* **Overview / mini chart ranges are candle sizes, as in the old chart; the x-axis is dates only, never a clock time.** 1D = daily candles (opens on ~6 months), 1W = weekly candles (2 years), 1M = monthly candles (5 years), 1Y = daily candles (last 365 days), All = weekly candles (everything stored). Labels: day-of-month + month name, month names, and the year at January. Each series is scrollable back to the first stored bar: the newest page loads first and older pages are fetched as the chart is scrolled left (`D.getOlderSeries`, `loadOlder` in `chart-helpers.js`), and the chart stops at the first stored bar. Checked bar by bar: the daily series of 8 tickers equals the `candles` 1D rows (572 bars for SBIN back to 2024-08-19, none missing, no value differences); SBIN weekly opens on 400 bars and one scroll fetches the older page, ending at 715 bars back to 2013-04-01. Demo mode keeps its own series and the earlier time-span axis.
