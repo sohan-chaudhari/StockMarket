@@ -58,6 +58,12 @@ class RetentionRule:
     # opening-auction volume (checked against daily volume: the existing candles sum to within 0.4% of it, the sources 3.9%).
     # An existing candle LOWER than the sources by more than volume_tolerance is still never overwritten and goes to review.
     keep_higher_existing: bool = False
+    # Calendar steps (1D->1W, 1W->1M): an already-existing target candle is the vendor's weekly/monthly bar and is kept as
+    # authoritative whatever its volume (the source rows are then deleted). With rebuild_lower_if_complete, an existing weekly
+    # candle whose volume is LOWER than the daily rows summed is rebuilt from them, but only when every trading day of that
+    # week is present among the source rows; otherwise it is kept as it is.
+    keep_existing: bool = False
+    rebuild_lower_if_complete: bool = False
 
 
 class RetentionService:
@@ -70,6 +76,7 @@ class RetentionService:
         self._rows_converted = 0
         self._errors = 0
         self._kept_for_review: Dict[str, int] = {}     # ticker -> buckets left for manual review in the current job
+        self._rebuilt: Dict[str, int] = {}             # ticker -> weekly candles rebuilt from daily rows in the current job
 
     # ── Policy ──────────────────────────────────────────────────────────
     def load_policy(self) -> List[RetentionRule]:
@@ -83,6 +90,8 @@ class RetentionService:
                 batch_size=entry.get("batch_size", 200),
                 volume_tolerance=float(entry.get("volume_tolerance", 0.0)),
                 keep_higher_existing=bool(entry.get("keep_higher_existing", False)),
+                keep_existing=bool(entry.get("keep_existing", False)),
+                rebuild_lower_if_complete=bool(entry.get("rebuild_lower_if_complete", False)),
             )
             for entry in cfg.get("retention_policy", [])
         ]
@@ -174,6 +183,7 @@ class RetentionService:
         last_ticker = None
         job_type = f"{rule.source_tf}_to_{rule.target_tf}"
         self._kept_for_review = {}
+        self._rebuilt = {}
         try:
             # DB-05: resume from an existing crashed-mid-run job for this
             # rule today instead of always starting fresh. _checkpoint_job()
@@ -276,6 +286,8 @@ class RetentionService:
             else:
                 final_status = "COMPLETED" if total_source > 0 else "SKIPPED"
                 error_msg = None
+                if self._rebuilt:
+                    error_msg = f"{sum(self._rebuilt.values())} existing candle(s) in {len(self._rebuilt)} ticker(s) rebuilt from their source rows"
             self._finish_job(db, job_id, final_status, total_source, total_target, error_msg)
             return total_source
         finally:
@@ -298,6 +310,15 @@ class RetentionService:
             return [r[0] for r in rows]
         finally:
             db.close()
+
+    @staticmethod
+    def _week_is_complete(week_start, source_rows) -> bool:
+        """True when the source rows hold a daily bar for every NSE trading day (Mon-Fri, holidays excluded) of the week."""
+        from exchange_calendar import nse_calendar
+        d0 = week_start.date()
+        need = [d0 + timedelta(days=i) for i in range(5) if nse_calendar.is_trading_day(d0 + timedelta(days=i))]
+        have = {r.timestamp.date() for r in source_rows if week_start <= r.timestamp < week_start + timedelta(days=7)}
+        return bool(need) and all(d in have for d in need)
 
     @staticmethod
     def _within_tolerance(existing_vol, expected_vol, tol: float) -> bool:
@@ -481,6 +502,15 @@ class RetentionService:
                         continue                    # an authoritative target already covers this bucket
                     if existing is not None and rule.keep_higher_existing and int(existing.volume or 0) > expected_vol:
                         continue                    # existing candle holds MORE volume than the sources (e.g. opening auction)
+                    if existing is not None and rule.keep_existing:
+                        td = target_by_ts[blocked]
+                        if (rule.rebuild_lower_if_complete and int(existing.volume or 0) < expected_vol
+                                and self._week_is_complete(blocked, source_rows)):
+                            existing.open, existing.high = td.get("open", 0), td.get("high", 0)
+                            existing.low, existing.close = td.get("low", 0), td.get("close", 0)
+                            existing.volume, existing.data_source = expected_vol, "RETENTION"
+                            self._rebuilt[ticker] = self._rebuilt.get(ticker, 0) + 1
+                        continue                    # the existing weekly / monthly candle stays authoritative
                     if existing is not None and rule.volume_tolerance > 0:
                         keep_buckets.add(blocked)   # never overwrite it, never delete its sources: manual review
                         continue

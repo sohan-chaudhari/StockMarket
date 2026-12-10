@@ -67,7 +67,11 @@ RETENTION_POLICY = {
         {"source_tf": "15m", "target_tf": "30m", "after_trading_sessions": 120, "batch_size": 100, "volume_tolerance": 0.02, "keep_higher_existing": True},
         {"source_tf": "30m", "target_tf": "1h",  "after_trading_sessions": 180, "batch_size": 100, "volume_tolerance": 0.02, "keep_higher_existing": True},
         {"source_tf": "1h",  "target_tf": "4h",  "after_trading_sessions": 365, "batch_size": 100},
-        {"source_tf": "1D",  "target_tf": "1W",  "after_days": 730,  "batch_size": 100},
-        {"source_tf": "1W",  "target_tf": "1M",  "after_days": 1825, "batch_size": 100},
+        # Calendar steps. The existing weekly / monthly candle is the vendor's own bar and stays authoritative (the source rows are then
+        # deleted, never left to block the whole ticker). 1D->1W only: an existing weekly candle with LESS volume than the daily rows
+        # is rebuilt from them when every trading day of that week is present (broker daily bars are complete; the old bulk-loaded
+        # weekly bars were half-volume / price-adjusted); an incomplete week keeps the existing candle.
+        {"source_tf": "1D",  "target_tf": "1W",  "after_days": 730,  "batch_size": 100, "keep_existing": True, "rebuild_lower_if_complete": True},
+        {"source_tf": "1W",  "target_tf": "1M",  "after_days": 1825, "batch_size": 100, "keep_existing": True},
     ],
 }
