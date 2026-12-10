@@ -246,6 +246,19 @@ class WatchlistAddResponse(BaseModel):
 class WatchlistRemoveResponse(BaseModel):
     message: str
 
+class WatchlistFolderName(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+class WatchlistFolderOut(BaseModel):
+    id: int
+    name: str
+    position: int = 0
+    tickers: List[str] = []
+
+class WatchlistFoldersResponse(BaseModel):
+    folders: List[WatchlistFolderOut]
+    count: int
+
 # ==================== MARKET MOVERS SCHEMAS ====================
 
 class MoverStock(BaseModel):

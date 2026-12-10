@@ -441,6 +441,35 @@ class UserWatchlist(Base):
     )
 
 
+class WatchlistFolder(Base):
+    """A user-made watchlist folder ("Banking", "Long term" ...). The flat `user_watchlist` stays the "All" list."""
+    __tablename__ = "watchlist_folders"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(30), nullable=False)
+    position = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=get_ist_now)
+
+    __table_args__ = (
+        UniqueConstraint('user_id', 'name', name='uix_watchlist_folder_name'),
+    )
+
+
+class WatchlistFolderItem(Base):
+    """A ticker inside a folder (a ticker may be in several folders)."""
+    __tablename__ = "watchlist_folder_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    folder_id = Column(Integer, ForeignKey("watchlist_folders.id", ondelete="CASCADE"), nullable=False, index=True)
+    ticker = Column(String(50), nullable=False)
+    added_at = Column(DateTime, default=get_ist_now)
+
+    __table_args__ = (
+        UniqueConstraint('folder_id', 'ticker', name='uix_watchlist_folder_item'),
+    )
+
+
 class IntradayCandle1H(Base):
     # DB-09: same rationale as IntradayCandle5Min above.
     __tablename__ = "deprecated_intraday_candles_1h"

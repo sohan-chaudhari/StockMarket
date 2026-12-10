@@ -166,7 +166,10 @@ class TestBaselineMigrationUpgrade(unittest.TestCase):
             ("verification_tokens", "user_id"),
         ]:
             self.assertIn(expected, fk_set, f"missing FK {expected} in fresh baseline")
-        self.assertEqual(len(fks), 8)
+        # d2a7e4b9c1f3 (watchlist folders) adds two more, on purpose.
+        for expected in [("watchlist_folders", "user_id"), ("watchlist_folder_items", "folder_id")]:
+            self.assertIn(expected, fk_set, f"missing FK {expected} from the watchlist-folders migration")
+        self.assertEqual(len(fks), 10)
 
     def test_upgrade_head_creates_the_four_formalized_v007_indexes(self):
         """These 4 indexes previously existed ONLY as raw SQL in main.py's
@@ -207,7 +210,7 @@ class TestBaselineMigrationUpgrade(unittest.TestCase):
         command.upgrade(cfg, "head")  # must not raise
 
         tables = _query(self.db_name, "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
-        self.assertEqual(tables[0][0], 26)  # 25 app tables + alembic_version, not doubled
+        self.assertEqual(tables[0][0], 28)  # 27 app tables (incl. watchlist_folders + watchlist_folder_items) + alembic_version, not doubled
 
 
 @unittest.skipUnless(POSTGRES_AVAILABLE, "no local PostgreSQL server reachable")
@@ -243,7 +246,7 @@ class TestBaselineMigrationDowngrade(unittest.TestCase):
         command.upgrade(cfg, "head")  # must succeed again from a torn-down state
 
         tables = _query(self.db_name, "SELECT count(*) FROM pg_tables WHERE schemaname='public'")
-        self.assertEqual(tables[0][0], 26)
+        self.assertEqual(tables[0][0], 28)
 
 
 @unittest.skipUnless(POSTGRES_AVAILABLE, "no local PostgreSQL server reachable")

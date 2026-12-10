@@ -213,6 +213,7 @@ from database import get_db, get_ist_now
 from routers.auth_router import router as auth_router
 from routers.trade_router import router as trade_router
 from routers.option_chain_router import router as option_chain_router
+from routers.watchlist_router import router as watchlist_router
 from price_poller import PricePoller, CriticalIndexPoller
 
 # ── Dynamic ticker viewership manager ──
@@ -1255,6 +1256,12 @@ def remove_from_watchlist(ticker: str, db: Session = Depends(get_db), current_us
         raise HTTPException(status_code=404, detail=f"'{ticker}' not found in watchlist.")
 
     db.delete(item)
+
+    # un-starring a ticker takes it out of every watchlist folder of this user too
+    _user_folder_ids = db.query(models.WatchlistFolder.id).filter(models.WatchlistFolder.user_id == current_user.user_id)
+    db.query(models.WatchlistFolderItem).filter(
+        models.WatchlistFolderItem.ticker == ticker,
+        models.WatchlistFolderItem.folder_id.in_(_user_folder_ids)).delete(synchronize_session=False)
 
     db.commit()
 
@@ -2349,6 +2356,7 @@ app.include_router(trade_router, prefix="/api/trade")
 # read-only data routes. Routed through a prefix so Phase 2's chain endpoints
 # can be added (and flagged) under the same namespace.
 app.include_router(option_chain_router, prefix="/api/options")
+app.include_router(watchlist_router, prefix="/api/watchlist")
 
 # ==================== BATCH LIVE PRICES ====================
 

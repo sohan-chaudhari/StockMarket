@@ -179,7 +179,9 @@ class TestCleanSchemaMigration(unittest.TestCase):
         command.upgrade(cfg, "head")
 
         rev = _query(self.db_name, "SELECT version_num FROM alembic_version")
-        self.assertEqual(rev[0][0], DRIFT_FIX_REVISION)
+        # `upgrade head` lands on whatever the current head is (later migrations stack on top of the drift fix)
+        from alembic.script import ScriptDirectory
+        self.assertEqual(rev[0][0], ScriptDirectory.from_config(cfg).get_current_head())
 
         # All 6 FKs present with the correct ondelete rule.
         self.assertEqual(_fk_exists(self.db_name, "positions", "user_id"), "CASCADE")
