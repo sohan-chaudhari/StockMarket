@@ -1,0 +1,210 @@
+/* ==========================================================
+   LEVERAGE — Chart page glue (hard-coded demo data).
+   Builds the Lightweight Chart and publishes it on the globals the
+   drawing + indicator engines (js/chart-pro/) expect:
+     window.bigChart, bigCandleSeries, _chartCandles, currentTicker
+   Candles are generated locally (seeded, ends at the instrument's price);
+   nothing here talks to a backend.
+   ========================================================== */
+(function (global) {
+  var D = global.LEVERAGE_DATA, UI = global.LEVERAGE_UI;
+  var IST = 5.5 * 3600;   // chart times are IST wall-clock seconds
+
+  var TF = {
+    '5m':  { label: '5m',  step: 300,  intraday: true,  sessions: 6 },
+    '15m': { label: '15m', step: 900,  intraday: true,  sessions: 15 },
+    '30m': { label: '30m', step: 1800, intraday: true,  sessions: 30 },
+    '1h':  { label: '1H',  step: 3600, intraday: true,  sessions: 60 },
+    '1D':  { label: '1D',  step: 86400, days: 1,  count: 600 },
+    '1W':  { label: '1W',  step: 604800, days: 7, count: 160 },
+    '1M':  { label: '1M',  step: 2592000, days: 30, count: 72 }
+  };
+
+  /* Range presets (like the live frontend's dropdown): daily candles, zoomed to a span */
+  var RANGES = { '3M': 63, '6M': 126, '1Y': 252, 'ALL': 0 };
+  function baseTf(key) { return RANGES[key] !== undefined ? '1D' : key; }
+
+  function rng(seed) {
+    var t = seed >>> 0;
+    return function () {
+      t += 0x6D2B79F5;
+      var r = Math.imul(t ^ (t >>> 15), 1 | t);
+      r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+      return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hash(str) { var h = 2166136261; for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+  /* Trading days ending today (IST), weekdays only. Returns unix-sec midnights (IST wall clock). */
+  function tradingDays(n, step) {
+    var nowIst = Math.floor(Date.now() / 1000) + IST;
+    var day = Math.floor(nowIst / 86400) * 86400;
+    var out = [];
+    while (out.length < n) {
+      var dow = new Date(day * 1000).getUTCDay();
+      if (dow !== 0 && dow !== 6) out.push(day);
+      day -= 86400;
+    }
+    return out.reverse();
+  }
+
+  function timeSlots(tf) {
+    var cfg = TF[tf], slots = [], nowIst = Math.floor(Date.now() / 1000) + IST;
+    if (cfg.intraday) {
+      var days = tradingDays(cfg.sessions);
+      var open = 9 * 3600 + 15 * 60, close = 15 * 3600 + 30 * 60;
+      days.forEach(function (d) {
+        for (var t = open; t < close; t += cfg.step) {
+          var ts = d + t;
+          if (ts <= nowIst) slots.push(ts);
+        }
+      });
+    } else {
+      var n = cfg.count, end = Math.floor(nowIst / 86400) * 86400;
+      for (var i = n - 1; i >= 0; i--) {
+        var ts2 = end - i * cfg.days * 86400;
+        var dow = new Date(ts2 * 1000).getUTCDay();
+        if (cfg.days === 1 && (dow === 0 || dow === 6)) continue;
+        slots.push(ts2);
+      }
+    }
+    return slots;
+  }
+
+  /* Seeded random walk, rescaled so the last close equals the live price. */
+  function genCandles(symbol, tf) {
+    var inst = D.findInstrument(symbol);
+    var slots = timeSlots(tf);
+    var rand = rng(hash(symbol + tf));
+    var cfg = TF[tf];
+    var vol = cfg.intraday ? 0.0016 : (cfg.days === 1 ? 0.011 : cfg.days === 7 ? 0.024 : 0.05);
+    var drift = (rand() - 0.45) * vol * 0.25;
+    var raw = [], p = 100;
+    for (var i = 0; i < slots.length; i++) {
+      var o = p;
+      var c = o * (1 + drift + (rand() - 0.5) * 2 * vol);
+      var hi = Math.max(o, c) * (1 + rand() * vol * 0.6);
+      var lo = Math.min(o, c) * (1 - rand() * vol * 0.6);
+      raw.push([o, hi, lo, c]);
+      p = c;
+    }
+    var k = inst.price / (raw.length ? raw[raw.length - 1][3] : 1);
+    var baseVol = (inst.volume || 2e6) / (cfg.intraday ? 75 : 1);
+    return raw.map(function (r, idx) {
+      return {
+        time: slots[idx],
+        open: +(r[0] * k).toFixed(2), high: +(r[1] * k).toFixed(2),
+        low: +(r[2] * k).toFixed(2), close: +(r[3] * k).toFixed(2),
+        volume: Math.round(baseVol * (0.5 + rand()) * (1 + Math.abs(r[3] / r[0] - 1) * 40))
+      };
+    });
+  }
+
+  function fmtVol(v) { return v >= 1e7 ? (v / 1e7).toFixed(2) + ' Cr' : v >= 1e5 ? (v / 1e5).toFixed(2) + ' L' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(v); }
+
+  function create(opts) {
+    var el = document.getElementById('chart');
+    var tf = opts.tf || 'ALL', mode = 'candle';
+    var symbol = opts.symbol;
+    var candles = [];
+    var hostBox = document.getElementById('chart-container');
+
+    var chart = LightweightCharts.createChart(el, {
+      width: el.clientWidth, height: el.clientHeight,
+      layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#d1d4dc', fontFamily: 'Geist, Inter, sans-serif', fontSize: 12 },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+      crosshair: { mode: 0 },
+      rightPriceScale: { autoScale: true, borderColor: 'rgba(197,203,206,0.8)', scaleMargins: { top: 0.05, bottom: 0.1 }, minimumWidth: 68 },
+      timeScale: { borderColor: 'rgba(197,203,206,0.8)', timeVisible: true, secondsVisible: false, rightOffset: 12, minBarSpacing: 0.5 },
+      handleScroll: true, handleScale: true
+    });
+    var candle = chart.addCandlestickSeries({
+      upColor: '#26a69a', downColor: '#f23645', borderUpColor: '#26a69a', borderDownColor: '#f23645',
+      wickUpColor: '#26a69a', wickDownColor: '#f23645', wickVisible: true, priceFormat: { type: 'price', minMove: 0.01 }
+    });
+    var line = chart.addLineSeries({ color: '#26a69a', lineWidth: 2, visible: false, priceLineVisible: false, lastValueVisible: false });
+    var volume = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol', lastValueVisible: false, priceLineVisible: false });
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+
+    global.bigChart = chart;
+    global.bigCandleSeries = candle;
+    global.currentTicker = symbol;
+
+    function legend(c) {
+      c = c || candles[candles.length - 1];
+      if (!c) return;
+      var prev = candles.length > 1 ? candles[Math.max(0, candles.indexOf(c) - 1)] : c;
+      var chg = c.close - (prev.close || c.open), pct = prev.close ? chg / prev.close * 100 : 0;
+      var up = c.close >= c.open;
+      var lp = document.getElementById('chart-price'); if (lp) lp.textContent = '₹' + UI.fmtNum(candles[candles.length - 1].close);
+      document.getElementById('ohlc-open').textContent = UI.fmtNum(c.open);
+      document.getElementById('ohlc-high').textContent = UI.fmtNum(c.high);
+      document.getElementById('ohlc-low').textContent = UI.fmtNum(c.low);
+      var cl = document.getElementById('ohlc-close');
+      cl.textContent = UI.fmtNum(c.close); cl.className = up ? 'ui-text-green' : 'ui-text-red';
+      document.getElementById('ohlc-volume').textContent = fmtVol(c.volume || 0);
+      var ch = document.getElementById('chart-change');
+      ch.textContent = (chg >= 0 ? '+' : '') + UI.fmtNum(chg) + ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%)';
+      ch.className = chg >= 0 ? 'ui-text-green' : 'ui-text-red';
+    }
+
+    function load() {
+      candles = genCandles(symbol, baseTf(tf));
+      global._chartCandles = candles;
+      global._lastFormingRange = tf;
+      candle.setData(candles.map(function (c) { return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }; }));
+      line.setData(candles.map(function (c) { return { time: c.time, value: c.close }; }));
+      volume.setData(candles.map(function (c) { return { time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(8,153,129,.45)' : 'rgba(242,54,69,.45)' }; }));
+      var n = candles.length, show = RANGES[tf] !== undefined ? RANGES[tf] : (TF[tf].intraday ? 120 : 110);
+      if (show === 0) chart.timeScale().fitContent();
+      else chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, n - show), to: n + 6 });
+      legend();
+      if (global.IndicatorEngine) global.IndicatorEngine.onCandlesLoaded(candles, tf);
+      if (global.toolManager) global.toolManager._needsRedraw = true;
+    }
+
+    /* live tick: move the forming (last) candle with the instrument price */
+    function tick() {
+      var inst = D.findInstrument(symbol), last = candles[candles.length - 1];
+      if (!last) return;
+      last.close = inst.price;
+      last.high = Math.max(last.high, inst.price);
+      last.low = Math.min(last.low, inst.price);
+      candle.update({ time: last.time, open: last.open, high: last.high, low: last.low, close: last.close });
+      line.update({ time: last.time, value: last.close });
+      volume.update({ time: last.time, value: last.volume, color: last.close >= last.open ? 'rgba(8,153,129,.45)' : 'rgba(242,54,69,.45)' });
+      legend(last);
+      if (global.IndicatorEngine) global.IndicatorEngine.onCandleUpdate(last);
+      if (global.toolManager) global.toolManager._needsRedraw = true;
+    }
+
+    chart.subscribeCrosshairMove(function (p) {
+      if (!p || !p.time) return legend();
+      var c = null;
+      for (var i = candles.length - 1; i >= 0; i--) if (candles[i].time === p.time) { c = candles[i]; break; }
+      if (c) legend(c);
+    });
+
+    function fit() {
+      var w = hostBox.clientWidth, h = el.clientHeight || hostBox.clientHeight;
+      if (w > 0 && h > 0) chart.resize(w, h);
+    }
+    if (global.ResizeObserver) new ResizeObserver(fit).observe(hostBox);
+    global.addEventListener('resize', fit);
+
+    load();
+    return {
+      chart: chart,
+      setSymbol: function (s) { symbol = s; global.currentTicker = s; load(); },
+      setTimeframe: function (t) { tf = t; load(); },
+      setMode: function (m) {
+        mode = m;
+        candle.applyOptions({ visible: m === 'candle' });
+        line.applyOptions({ visible: m === 'line' });
+      },
+      tick: tick, resize: fit
+    };
+  }
+
+  global.LEVERAGE_CHART_PAGE = { create: create, TF: TF, RANGES: RANGES };
+})(window);

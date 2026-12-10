@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Market News &amp; Sentiment</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typeset.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;">Market &amp; Sentiment Intelligence</h1>
+        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Curated financial headlines with sentiment classification</p>
+      </div>
+      <div style="width:min(320px,100%);"><input class="ui-input" id="newsSearch" placeholder="Search ticker or keyword..." /></div>
+    </div>
+
+    <div class="ui-tabs-list" id="newsFilterTabs" style="margin-bottom:14px;">
+      <button type="button" class="ui-tab-trigger is-active" data-filter="ALL">All</button>
+      <button type="button" class="ui-tab-trigger" data-filter="Bullish">Bullish</button>
+      <button type="button" class="ui-tab-trigger" data-filter="Bearish">Bearish</button>
+      <button type="button" class="ui-tab-trigger" data-filter="Earnings">Earnings</button>
+      <button type="button" class="ui-tab-trigger" data-filter="Markets">Markets</button>
+    </div>
+
+    <div id="newsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;"></div>
+  </main>
+
+  <div class="ui-dialog-backdrop" id="nrBackdrop" data-open="false">
+    <div class="ui-dialog ui-dialog--wide" role="dialog" aria-modal="true">
+      <div class="ui-dialog-header">
+        <div>
+          <span class="ui-badge ui-badge--green" id="nrSent">Bullish</span>
+          <h3 class="ui-dialog-title" id="nrTitle" style="margin-top:8px;">--</h3>
+          <p class="ui-dialog-desc" id="nrMeta">--</p>
+        </div>
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" id="nrClose"><svg data-icon="x" data-size="16"></svg></button>
+      </div>
+      <div class="typeset typeset-docs" id="nrBody"></div>
+      <div class="ui-dialog-footer">
+        <a class="ui-btn ui-btn--primary" id="nrLink" href="overview.html">Inspect Stock</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-shell-footer"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      var activeFilter = 'ALL';
+
+      UI.initShell({
+        activeNav: 'news',
+        showBack: true,
+        breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'News & Sentiment' }]
+      });
+
+      function render() {
+        var q = document.getElementById('newsSearch').value.trim().toLowerCase();
+        var list = D.NEWS_ITEMS.filter(function (n) {
+          if (activeFilter !== 'ALL' && n.sentiment !== activeFilter && n.category !== activeFilter) return false;
+          if (q && !n.title.toLowerCase().includes(q) && !n.ticker.toLowerCase().includes(q) && !n.summary.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        var grid = document.getElementById('newsGrid');
+        if (!list.length) {
+          grid.innerHTML = '<div class="ui-card" style="grid-column:1/-1;"><div class="ui-empty"><p>No matching news headlines found.</p></div></div>';
+          return;
+        }
+        grid.innerHTML = list.map(function (n) {
+          var cls = n.sentiment === 'Bullish' ? 'ui-badge--green' : n.sentiment === 'Bearish' ? 'ui-badge--red' : 'ui-badge--secondary';
+          return '<article class="ui-card ui-card--interactive" style="cursor:pointer;" data-nid="' + n.id + '">' +
+            '<div class="ui-card-header"><span class="ui-badge ' + cls + '">' + n.sentiment + '</span><span style="font-size:11px;color:var(--text-muted);">' + n.ticker + ' &bull; ' + n.time + '</span></div>' +
+            '<div class="ui-card-content"><h3 style="font-size:15px;font-weight:600;line-height:1.4;">' + n.title + '</h3><p style="font-size:13px;color:var(--text-secondary);margin:8px 0 0;">' + n.summary + '</p></div>' +
+            '<div class="ui-card-footer"><span>' + n.category + '</span><span class="ui-text-blue" style="font-weight:600;">Read Brief &rarr;</span></div>' +
+          '</article>';
+        }).join('');
+
+        grid.querySelectorAll('[data-nid]').forEach(function (card) {
+          card.addEventListener('click', function () {
+            var item = D.NEWS_ITEMS.find(function (x) { return x.id === card.getAttribute('data-nid'); });
+            if (!item) return;
+            var cls = item.sentiment === 'Bullish' ? 'ui-badge--green' : item.sentiment === 'Bearish' ? 'ui-badge--red' : 'ui-badge--secondary';
+            var sEl = document.getElementById('nrSent');
+            sEl.textContent = item.sentiment; sEl.className = 'ui-badge ' + cls;
+            document.getElementById('nrTitle').textContent = item.title;
+            document.getElementById('nrMeta').textContent = item.ticker + ' • ' + item.category + ' • ' + item.time;
+            document.getElementById('nrBody').innerHTML = item.body;
+            document.getElementById('nrLink').href = 'overview.html?ticker=' + encodeURIComponent(item.ticker);
+            UI.openDialog('nrBackdrop');
+          });
+        });
+      }
+
+      document.querySelectorAll('#newsFilterTabs [data-filter]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          activeFilter = b.getAttribute('data-filter');
+          document.querySelectorAll('#newsFilterTabs .ui-tab-trigger').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+          render();
+        });
+      });
+      document.getElementById('newsSearch').addEventListener('input', render);
+      document.getElementById('nrClose').addEventListener('click', function () { UI.closeDialog('nrBackdrop'); });
+      document.getElementById('nrBackdrop').addEventListener('click', function (e) { if (e.target.id === 'nrBackdrop') UI.closeDialog('nrBackdrop'); });
+      render();
+    })();
+  </script>
+</body>
+</html>

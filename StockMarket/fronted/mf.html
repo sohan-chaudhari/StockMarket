@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Mutual Fund Intelligence</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typeset.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;">Mutual Fund Intelligence</h1>
+        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Risk-adjusted CAGR, Sharpe Ratio, Expense analytics &amp; SIP Estimator</p>
+      </div>
+      <select class="ui-select ui-select--sm" id="mfCatFilter" style="width:auto;">
+        <option value="ALL">All Categories</option>
+        <option value="Flexi Cap">Flexi Cap</option>
+        <option value="Small Cap">Small Cap</option>
+        <option value="Mid Cap">Mid Cap</option>
+        <option value="Large Cap">Large Cap</option>
+        <option value="Contra / Value">Contra / Value</option>
+        <option value="Sectoral IT">Sectoral IT</option>
+      </select>
+    </div>
+
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;" id="mfGrid">
+      <section class="ui-card">
+        <div class="ui-card-header"><div><h3 class="ui-card-title">Recommended Direct-Plan Schemes</h3><p class="ui-card-desc">Ranked by 3Y/5Y rolling performance &amp; Sharpe Ratio</p></div></div>
+        <div class="ui-card-content" style="padding:0;">
+          <div class="ui-table-wrap ui-scroll" style="max-height:500px;border:none;">
+            <table class="ui-table">
+              <thead>
+                <tr>
+                  <th>Scheme Name</th>
+                  <th>Category</th>
+                  <th class="is-num">NAV (₹)</th>
+                  <th class="is-num">1Y %</th>
+                  <th class="is-num">3Y %</th>
+                  <th class="is-num">5Y %</th>
+                  <th class="is-num">Sharpe</th>
+                  <th class="is-num">Exp %</th>
+                </tr>
+              </thead>
+              <tbody id="mfBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- SIP Wealth Calculator -->
+      <section class="ui-card">
+        <div class="ui-card-header"><div><h3 class="ui-card-title">SIP Wealth Estimator</h3><p class="ui-card-desc">Simulate compounding across horizons</p></div></div>
+        <div class="ui-card-content" style="display:flex;flex-direction:column;gap:14px;">
+          <div class="ui-field">
+            <label class="ui-label">Monthly SIP: <strong class="ui-mono" id="sipAmtLabel">₹10,000</strong></label>
+            <input class="ui-slider" type="range" id="sipAmt" min="1000" max="100000" step="1000" value="10000" />
+          </div>
+          <div class="ui-field">
+            <label class="ui-label">Duration: <strong class="ui-mono" id="sipYrsLabel">10 Years</strong></label>
+            <input class="ui-slider" type="range" id="sipYrs" min="1" max="30" value="10" />
+          </div>
+          <div class="ui-field">
+            <label class="ui-label">Expected CAGR: <strong class="ui-mono" id="sipRateLabel">15%</strong></label>
+            <input class="ui-slider" type="range" id="sipRate" min="6" max="30" step="0.5" value="15" />
+          </div>
+          <hr class="ui-separator" />
+          <div style="display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--bg-muted);border:1px solid var(--border-default);border-radius:var(--radius-sm);">
+            <div style="display:flex;justify-content:space-between;font-size:12px;"><span class="ui-text-secondary">Total Invested</span><span class="ui-mono" id="sipInvested">--</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;"><span class="ui-text-secondary">Est. Gains</span><span class="ui-mono ui-text-green" id="sipGains">--</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:15px;"><strong>Maturity Value</strong><strong class="ui-mono ui-text-green" id="sipTotal">--</strong></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div id="app-shell-footer"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      function layout() { document.getElementById('mfGrid').style.gridTemplateColumns = window.innerWidth < 1024 ? '1fr' : 'minmax(0,1fr) 330px'; }
+      window.addEventListener('resize', layout); layout();
+
+      UI.initShell({
+        activeNav: 'mf',
+        showBack: true,
+        breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Mutual Funds' }]
+      });
+
+      function renderTable() {
+        var cat = document.getElementById('mfCatFilter').value;
+        var rows = D.MUTUAL_FUNDS.filter(function (m) { return cat === 'ALL' || m.category === cat; });
+        document.getElementById('mfBody').innerHTML = rows.map(function (m) {
+          return '<tr>' +
+            '<td><strong>' + m.name + '</strong><div style="margin-top:3px;"><span class="ui-badge ui-badge--default">' + m.rec + '</span></div></td>' +
+            '<td>' + m.category + '</td>' +
+            '<td class="is-num">₹' + UI.fmtNum(m.nav) + '</td>' +
+            '<td class="is-num ui-text-green">+' + m.cagr1Y + '%</td>' +
+            '<td class="is-num ui-text-green">+' + m.cagr3Y + '%</td>' +
+            '<td class="is-num ui-text-green">+' + m.cagr5Y + '%</td>' +
+            '<td class="is-num">' + m.sharpe.toFixed(2) + '</td>' +
+            '<td class="is-num">' + m.expense.toFixed(2) + '%</td>' +
+          '</tr>';
+        }).join('');
+      }
+
+      function calcSip() {
+        var p = Number(document.getElementById('sipAmt').value);
+        var yrs = Number(document.getElementById('sipYrs').value);
+        var rate = Number(document.getElementById('sipRate').value);
+        document.getElementById('sipAmtLabel').textContent = '₹' + UI.fmtNum(p, 0);
+        document.getElementById('sipYrsLabel').textContent = yrs + ' Years';
+        document.getElementById('sipRateLabel').textContent = rate + '%';
+        var i = rate / 12 / 100, n = yrs * 12;
+        var fv = p * ((Math.pow(1 + i, n) - 1) / i) * (1 + i);
+        var inv = p * n;
+        document.getElementById('sipInvested').textContent = '₹' + UI.fmtNum(inv, 0);
+        document.getElementById('sipGains').textContent = '+₹' + UI.fmtNum(fv - inv, 0);
+        document.getElementById('sipTotal').textContent = '₹' + UI.fmtNum(fv, 0);
+      }
+
+      document.getElementById('mfCatFilter').addEventListener('change', renderTable);
+      ['sipAmt', 'sipYrs', 'sipRate'].forEach(function (id) { document.getElementById(id).addEventListener('input', calcSip); });
+      renderTable(); calcSip();
+    })();
+  </script>
+</body>
+</html>

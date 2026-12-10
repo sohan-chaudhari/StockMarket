@@ -1,0 +1,77 @@
+/* ==========================================================
+   LEVERAGE — SHADCN/TYPESET PRESET
+   For rich editorial surfaces: News reader, AI research, FAQ.
+   ========================================================== */
+.typeset {
+  font-family: var(--typeset-font-body, var(--font-body));
+  font-size: var(--typeset-size, 16px);
+  line-height: var(--typeset-leading, 1.75);
+  color: var(--text-secondary);
+}
+
+.typeset-docs {
+  --typeset-font-body: var(--font-body);
+  --typeset-font-heading: var(--font-heading);
+  --typeset-font-mono: var(--font-mono);
+  --typeset-size: 16px;
+  --typeset-leading: 1.75;
+  --typeset-flow: 1.25em;
+}
+
+.typeset > * + *:not(.not-typeset):not([data-not-typeset]) {
+  margin-top: var(--typeset-flow, 1.25em);
+}
+
+.typeset h1, .typeset h2, .typeset h3, .typeset h4 {
+  font-family: var(--typeset-font-heading, var(--font-heading));
+  color: var(--text-primary);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.typeset h1 { font-size: 1.5rem; }
+.typeset h2 { font-size: 1.25rem; }
+.typeset h3 { font-size: 1.05rem; }
+
+.typeset p {
+  margin: 0;
+}
+
+.typeset strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.typeset ul, .typeset ol {
+  padding-left: 1.25rem;
+  margin: 0;
+}
+
+.typeset li + li {
+  margin-top: 0.45em;
+}
+
+.typeset code {
+  font-family: var(--typeset-font-mono, var(--font-mono));
+  font-size: 0.85em;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  color: var(--text-primary);
+}
+
+.typeset blockquote {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--brand-primary);
+  background: var(--bg-muted);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--text-primary);
+}
+
+.typeset a:not(.ui-btn) {
+  color: var(--brand-highlight);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

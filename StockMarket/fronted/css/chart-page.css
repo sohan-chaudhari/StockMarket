@@ -1,0 +1,248 @@
+/* ==========================================================
+   LEVERAGE — Chart page (chart.html)
+   Full-height chart terminal in the open dashboard layout:
+   one slim toolbar, a docked drawing toolbar, the chart, and an
+   optional Watchlist panel toggled from the right tool strip.
+   The drawing / indicator engines (js/chart-pro/) bring their own CSS
+   (css/chart-pro/*.css); this file only lays them out.
+   ========================================================== */
+/* The chart page never scrolls as a whole: header stays, the chart fills the rest. */
+html:has(body.ch-page), body.ch-page { overflow: hidden; height: 100dvh; }
+.ch-tf-menu { top: calc(100% + 4px); left: 0; right: auto; width: auto; min-width: 96px; max-height: 60vh; overflow-y: auto; }
+.ch-toolbar { overflow: visible; }
+
+/* The page is exactly one screen tall: nothing scrolls except inside panels. */
+.ch-wrapper { --ch-h: calc(100dvh - var(--panel-top) - var(--pnl-bar-h) - 6px); }
+.ch-wrapper > .dash-main { display: flex; flex-direction: column; height: var(--ch-h); min-height: 300px; min-width: 0; }
+
+/* --- top toolbar --- */
+.ch-toolbar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+  min-height: 44px; padding: 6px 0; 
+  border-bottom: 1px solid var(--border-default);
+}
+.ch-back { color: var(--text-secondary); }
+.ch-quote { display: flex; align-items: baseline; gap: 8px; }
+.ch-price { font-size: 15px; font-weight: 700; }
+.ch-change { font-size: 12px; font-weight: 600; }
+.ch-sep { width: 1px; height: 18px; background: var(--border-default); }
+.ch-toolbar::-webkit-scrollbar { display: none; }
+.ch-toolbar > * { flex-shrink: 0; }
+.ch-tools-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.ch-fx {
+  /* same look as the Trade button (.ui-btn--outline.ui-btn--sm): 28px, 6px radius, 12px / 600, strong border */
+  display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h-sm);
+  padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--ctl-radius);
+  background: transparent; color: var(--text-primary);
+  font-family: var(--font-heading); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
+}
+.ch-fx:hover { background: var(--bg-elevated); }
+.ch-fx.is-active { background: var(--bg-elevated); }
+.ch-pos-count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg-elevated); font-size: 11px; line-height: 18px; text-align: center; color: var(--text-secondary); }
+.ch-fx .fx-mark { font-family: var(--font-mono, monospace); }
+
+/* --- terminal: drawing toolbar | chart --- */
+.main-terminal-area { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+.center-area { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+/* Dotted square grid + near-black field, same as the live frontend's chart */
+#chart-container { background-color: #000000; background-repeat: repeat; background-position: 0 0;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%2742%27%20height%3D%2742%27%3E%3Cline%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%270%27%20y2%3D%2742%27%20stroke%3D%27rgba%28255%2C255%2C255%2C0.32%29%27%20stroke-dasharray%3D%271%2C3%27%20stroke-width%3D%271%27%2F%3E%3Cline%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%2742%27%20y2%3D%270%27%20stroke%3D%27rgba%28255%2C255%2C255%2C0.32%29%27%20stroke-dasharray%3D%271%2C3%27%20stroke-width%3D%271%27%2F%3E%3C%2Fsvg%3E"); }
+#chart-container { flex: 1 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; touch-action: none; }
+#chart { flex: 1; min-height: 0; }
+.drawing-toolbar {
+  position: relative !important; top: 0 !important; left: 0 !important; bottom: auto !important;
+  width: 44px !important; min-width: 44px !important; max-width: 44px !important;
+  height: 100% !important; margin: 0 !important; padding: 6px 0 !important;
+  background: transparent !important; border: 0 !important; border-right: 1px solid var(--border-default) !important;
+  border-radius: 0 !important; box-shadow: none !important;
+  overflow-y: auto !important; overflow-x: hidden !important; scrollbar-width: none !important;
+  flex-shrink: 0; z-index: 30 !important;
+}
+.drawing-toolbar::-webkit-scrollbar { display: none; }
+
+/* --- floating legend --- */
+.ch-legend {
+  position: absolute; top: 8px; left: 12px; z-index: 40; pointer-events: none;
+  display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-secondary);
+}
+.ch-legend-title { display: flex; align-items: baseline; gap: 8px; }
+.ch-legend-title strong { font-size: 14px; color: var(--text-primary); }
+.ch-legend-ohlc { display: flex; gap: 10px; flex-wrap: wrap; font-family: var(--font-mono, monospace); }
+.ch-legend-ohlc b { font-weight: 600; margin-left: 3px; }
+.active-indicators-bar { position: absolute; left: 12px; top: 52px; bottom: auto; z-index: 25; display: flex; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 3px; max-width: calc(100% - 100px); pointer-events: auto; }
+.ch-status { position: absolute; right: 70px; top: 8px; z-index: 40; font-size: 11px; color: var(--text-muted); }
+
+#indicatorMenu { background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 8px; flex-direction: column; overflow-y: auto; box-shadow: var(--shadow-lg); }
+
+@media (max-width: 767px) {
+  /* no tool strip on phones: drawers use the full width above the P&L bar */
+  .ch-wrapper { --ch-h: calc(100dvh - var(--panel-top) - var(--pnl-bar-h) - 6px); }
+  .drawing-toolbar { width: 38px !important; min-width: 38px !important; max-width: 38px !important; }
+  .ch-legend-ohlc { display: none; }
+}
+
+.ch-legend-price { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+
+
+/* ── TradingView-style tool icons ──────────────────────────────────────────
+   The copied drawing engine forces fill/stroke:currentColor at 2–2.5px, which
+   made outline icons heavy. Icons now carry their own fills, so the svg root is
+   outline-only, thin and slightly larger (TradingView draws 1px lines). */
+.drawing-toolbar .toolbar-item > svg,
+.drawing-toolbar .family-icon-wrapper > svg {
+  width: 28px !important;
+  height: 28px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.4px !important;
+}
+.drawing-submenu .submenu-item-icon > svg {
+  width: 22px !important;
+  height: 22px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.4px !important;
+}
+.fav-tool-btn > svg, .fav-shortcut-item > svg {
+  fill: none !important;
+  stroke-width: 1.4px !important;
+}
+
+/* An open tool flyout lives inside the toolbar's stacking context (z 30); lift the
+   toolbar while it is open so the chart legend can't paint over the menu. */
+.drawing-toolbar:has(.toolbar-item.menu-open) { z-index: 80 !important; }
+
+/* Chart page runs edge to edge on the left: toolbar and Back button sit flush to the screen. */
+body.ch-page .page-shell { padding-left: 0; }
+.drawing-submenu { left: 45px !important; }
+
+/* Tool flyouts: same black glass as the P&L bar (no grey). */
+.drawing-submenu {
+  background: var(--glass-bg) !important;
+  -webkit-backdrop-filter: var(--glass-filter) !important;
+  backdrop-filter: var(--glass-filter) !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6) !important;
+}
+.drawing-submenu .submenu-item:hover { background: rgba(255, 255, 255, 0.07) !important; }
+.drawing-submenu .submenu-item.active { background: rgba(255, 255, 255, 0.1) !important; }
+.drawing-submenu .submenu-item-icon { width: 28px !important; height: 28px !important; }
+.drawing-submenu .submenu-item-icon > svg { width: 28px !important; height: 28px !important; }  /* 1:1 with the 28-unit icon grid so 1px lines stay crisp, as in TradingView */
+.drawing-submenu .tool-shortcut-badge { background: rgba(255, 255, 255, 0.08) !important; }
+
+/* Indicators + timeframe menus: same black glass as the tool flyouts and the P&L bar. */
+#indicatorMenu, .ch-tf-menu {
+  background: var(--glass-bg) !important;
+  -webkit-backdrop-filter: var(--glass-filter) !important;
+  backdrop-filter: var(--glass-filter) !important;
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6) !important;
+}
+#indicatorMenu *:not(button):not(input), .ch-tf-menu * { background-color: transparent; }
+.ch-tf-menu .ui-dropdown-item.is-active { background: rgba(255, 255, 255, 0.1) !important; }
+#indicatorMenu input { background: rgba(255, 255, 255, 0.06) !important; border-color: var(--glass-border) !important; }
+
+/* TradingView: icon activates the tool, the arrow strip on the right edge opens the flyout. */
+@media (hover: hover) and (pointer: fine) {
+  .drawing-toolbar .family-item .side-arrow-indicator {
+    pointer-events: auto !important; cursor: pointer;
+    top: 0 !important; right: 0 !important; transform: none !important;
+    width: 11px !important; height: 100% !important;
+    border-radius: 0 6px 6px 0;
+  }
+  .drawing-toolbar .family-item .side-arrow-indicator:hover { background: rgba(255, 255, 255, 0.1); }
+}
+
+/* One font everywhere on the chart page: Inter for text, Geist for numbers (same as the price axis). */
+#indicatorMenu, #indicatorMenu *, .drawing-submenu, .drawing-submenu *, .ch-tf-menu, .ch-tf-menu * { font-family: var(--font-body) !important; }
+/* Indicator list: no visible slider (still scrolls with wheel / touch) */
+#indicatorMenu, #indicatorMenu * { scrollbar-width: none !important; -ms-overflow-style: none; }
+#indicatorMenu::-webkit-scrollbar, #indicatorMenu *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+/* Cursor kinds (Cross / Dot / Arrow) — applied to the chart when no drawing tool is active */
+#chart-container.cur-dot:not(.drawing-mode-active), #chart-container.cur-dot:not(.drawing-mode-active) * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Ccircle cx='8' cy='8' r='3' fill='white' stroke='black' stroke-width='1'/%3E%3C/svg%3E") 8 8, default !important;
+}
+#chart-container.cur-arrow:not(.drawing-mode-active), #chart-container.cur-arrow:not(.drawing-mode-active) * { cursor: default !important; }
+#chart-container.cur-cross:not(.drawing-mode-active), #chart-container.cur-cross:not(.drawing-mode-active) * { cursor: crosshair !important; }
+
+/* Indicator legend rows sit under the OHLC line at the top-left, like TradingView (inline styles from the engine are overridden) */
+#active-indicators-bar { inset: 54px auto auto 12px !important; flex-direction: column !important; align-items: flex-start !important; flex-wrap: nowrap !important; gap: 2px !important; }
+#active-indicators-bar > div { background: transparent !important; border: 0 !important; padding: 1px 4px !important; border-radius: 4px !important; }
+#active-indicators-bar > div:hover { background: rgba(255,255,255,0.06) !important; }
+
+/* Hover cursors from the drawing engine (hand over a drawing, resize arrows on handles/edges) */
+#chart-container[data-dcur="pointer"]:not(.drawing-mode-active), #chart-container[data-dcur="pointer"]:not(.drawing-mode-active) * { cursor: pointer !important; }
+#chart-container[data-dcur="grab"]:not(.drawing-mode-active), #chart-container[data-dcur="grab"]:not(.drawing-mode-active) * { cursor: pointer !important; }
+#chart-container[data-dcur="grabbing"]:not(.drawing-mode-active), #chart-container[data-dcur="grabbing"]:not(.drawing-mode-active) * { cursor: grabbing !important; }
+#chart-container[data-dcur="ew-resize"]:not(.drawing-mode-active), #chart-container[data-dcur="ew-resize"]:not(.drawing-mode-active) * { cursor: ew-resize !important; }
+#chart-container[data-dcur="ns-resize"]:not(.drawing-mode-active), #chart-container[data-dcur="ns-resize"]:not(.drawing-mode-active) * { cursor: ns-resize !important; }
+#chart-container[data-dcur="nwse-resize"]:not(.drawing-mode-active), #chart-container[data-dcur="nwse-resize"]:not(.drawing-mode-active) * { cursor: nwse-resize !important; }
+#chart-container[data-dcur="nesw-resize"]:not(.drawing-mode-active), #chart-container[data-dcur="nesw-resize"]:not(.drawing-mode-active) * { cursor: nesw-resize !important; }
+
+/* ---- Cursor menu fixes ------------------------------------------------------
+   Flyouts were only 46% opaque, so the chart legend / price line showed through them. */
+.drawing-submenu { background: rgba(9, 9, 11, 0.985) !important; }
+/* The tool that is currently active is the bright row, like TradingView */
+.drawing-submenu .submenu-item.active { background: #f0f3fa !important; color: #131722 !important; }
+.drawing-submenu .submenu-item.active .submenu-item-name { color: #131722 !important; }
+.drawing-submenu .submenu-item.active .tool-shortcut-badge { background: rgba(19, 23, 34, 0.1) !important; color: #131722 !important; }
+.drawing-submenu .submenu-item.active .favorite-star-btn { color: #131722 !important; }
+/* Eraser: the pointer becomes an eraser while the tool is active (also over drawings) */
+#chart-container.cur-eraser:not(.drawing-mode-active), #chart-container.cur-eraser:not(.drawing-mode-active) *,
+#chart-container.cur-eraser[data-dcur]:not(.drawing-mode-active), #chart-container.cur-eraser[data-dcur]:not(.drawing-mode-active) * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2732%27 height=%2732%27 viewBox=%270 0 29 31%27%3E%3Cg fill=%27%23ffffff%27 stroke=%27%23000000%27 stroke-width=%271%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M15.3 22l8.187-8.187c.394-.394.395-1.028.004-1.418l-4.243-4.243c-.394-.394-1.019-.395-1.407-.006l-11.325 11.325c-.383.383-.383 1.018.007 1.407l1.121 1.121h7.656z%27/%3E%3C/g%3E%3Cpath d=%27M13.011 22.999h7.999M13.501 11.294l6.717 6.717%27 stroke=%27%23000000%27 stroke-width=%271.2%27 fill=%27none%27/%3E%3C/svg%3E") 6 24, crosshair !important;
+}
+
+/* Thin divider between groups inside a flyout (Cursors: pointers | Eraser) */
+.drawing-submenu .submenu-separator { height: 1px; margin: 4px 0; background: rgba(255, 255, 255, 0.1); }
+
+/* Price scale / time scale: a plain arrow, whatever pointer or tool is active (TradingView) */
+#chart-container[data-zone="axis"]:not(.axis-x), #chart-container[data-zone="axis"]:not(.axis-x) * { cursor: default !important; }
+
+
+/* --- Positions panel: docked under the chart, same glass material as the P&L drop-up --- */
+.ch-positions {
+  --pnl-th-h: 36px; --pnl-row-h: 44px;
+  flex: 0 0 auto; display: none; flex-direction: column; min-height: 0;
+  background: rgba(0, 0, 0, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.ch-positions[data-open="true"] { display: flex; }
+.ch-positions-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border-default); }
+.ch-positions-title { display: flex; align-items: baseline; gap: 12px; min-width: 0; flex-wrap: wrap; }
+.ch-positions-title strong { font-size: 13px; }
+.ch-positions-tools { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.ch-positions-body { padding: 0 6px 6px; min-height: 0; }
+.ch-positions .pnl-positions-scroll { max-height: calc(var(--pnl-th-h) + var(--pnl-row-h) * 3); overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: 0; }
+.ch-positions .ui-table th, .ch-positions .ui-table td { white-space: nowrap; }
+.ch-positions { max-height: 48%; }
+.ch-positions .ui-table th { height: var(--pnl-th-h); padding-top: 0; padding-bottom: 0; }
+.ch-positions .ui-table td { height: var(--pnl-row-h); padding-top: 0; padding-bottom: 0; }
+.ch-positions .ui-table tbody tr:hover td { background: var(--bg-muted); }
+.ch-positions .pnl-actions .ui-btn + .ui-btn { margin-left: 6px; }
+@media (max-width: 767px) { .ch-positions-title .pnl-meta:nth-of-type(2) { display: none; } }
+
+/* phones: the Positions button keeps its icon + count so the toolbar still fits on one row */
+@media (max-width: 767px) { #chPosBtn > span:not(.ch-pos-count) { display: none; } }
+
+/* --- Resizable positions panel: a grab strip sits on the seam between the chart and the panel --- */
+.ch-positions-resize {
+  position: relative; flex: 0 0 auto; height: 10px; cursor: row-resize; touch-action: none; outline: none;
+}
+.ch-positions-resize::after {
+  content: ''; position: absolute; left: 50%; top: 4px; width: 44px; height: 3px; margin-left: -22px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28); transition: background-color 0.15s, width 0.15s, margin-left 0.15s;
+}
+.ch-positions-resize:hover::after, .ch-positions-resize:focus-visible::after, .ch-positions.is-resizing .ch-positions-resize::after {
+  background: rgba(255, 255, 255, 0.6); width: 64px; margin-left: -32px;
+}
+.ch-positions.is-sized { max-height: calc(100% - 214px); }
+.ch-positions.is-sized .ch-positions-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ch-positions.is-sized .ch-positions-body .ui-table-wrap { flex: 1 1 auto; min-height: 0; max-height: none; }
+.ch-positions.is-sized .pnl-positions-scroll { max-height: none; height: 100%; }
+body.is-row-resizing, body.is-row-resizing * { cursor: row-resize !important; user-select: none !important; }
+

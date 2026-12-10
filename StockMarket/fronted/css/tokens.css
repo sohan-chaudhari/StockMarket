@@ -1,0 +1,171 @@
+/* ==========================================================
+   LEVERAGE — DESIGN TOKENS (Single Source of Truth)
+   Follows UI_RULEBOOK.md. Never hardcode colors elsewhere.
+   ========================================================== */
+:root {
+  /* Surfaces (Deep Black & Dark Neutral) */
+  /* Panels share the page black (TradingView-style): a card is defined
+     only by its border, never by a lighter fill. Raised layers that float
+     above content (popovers, menus) stay one step lighter. */
+  --bg-canvas: #000000;
+  --bg-card: #000000;
+  --bg-card-glass: rgba(0, 0, 0, 0.72);
+  --bg-elevated: #1C1C1F;   /* hover rows, active toggle, kbd */
+  --bg-muted: #141416;      /* control tracks inside panels */
+  --bg-popover: #141416;
+
+  /* Borders & Dividers (one cool-grey family) */
+  --border-panel: #2A2A2E;  /* card outlines */
+  --border-default: #222226;/* dividers inside panels */
+  --border-strong: #34343A; /* inputs, outline buttons */
+  --border-focus: #0077B6;
+
+  /* Typography Colors */
+  --text-primary: #E4E4E7;   /* off-white: pure #FFF glares on black */
+  --text-secondary: #A1A1AA;
+  --text-muted: #83838D;
+  --text-inverse: #000000;
+
+  /* Brand Blue */
+  --brand-primary: #0077B6;
+  --brand-hover: #023E8A;
+  --brand-highlight: #0096C7;
+  --brand-soft: rgba(0, 119, 182, 0.14);
+  --brand-border: rgba(0, 119, 182, 0.38);
+
+  /* Market Movement Colors */
+  --market-green: #26A69A;
+  --market-green-btn: #147A70;
+  --market-green-btn-hover: #10635B;
+  --market-green-soft: rgba(38, 166, 154, 0.14);
+  --market-green-border: rgba(38, 166, 154, 0.35);
+
+  --market-red: #F23645;
+  --market-red-btn: #D42636;
+  --market-red-btn-hover: #B51E2C;
+  --market-red-soft: rgba(242, 54, 69, 0.14);
+  --market-red-border: rgba(242, 54, 69, 0.35);
+
+  /* Heatmap Scale (flat, low-saturation — TradingView-style) */
+  --heat-pos-3: #1B6F5F;
+  --heat-pos-2: #1A5249;
+  --heat-pos-1: #183B36;
+  --heat-neutral: #27272A;
+  --heat-neg-1: #432226;
+  --heat-neg-2: #63262D;
+  --heat-neg-3: #8A2A33;
+
+  /* Semantic Status Colors */
+  --status-warning: #F59E0B;
+  --status-warning-soft: rgba(245, 158, 11, 0.14);
+  --status-warning-border: rgba(245, 158, 11, 0.35);
+  --status-info: #38BDF8;
+  --status-info-soft: rgba(56, 189, 248, 0.14);
+
+  /* Overlays & Light Blur (Login / Signup / Dialogs) */
+  --backdrop-light-blur: rgba(0, 0, 0, 0.55);
+  --backdrop-blur-px: 4px;
+
+  /* Typography */
+  --font-heading: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; /* one UI family; Geist for numbers */
+  --font-mono: 'Geist', 'JetBrains Mono', monospace;
+
+  /* Spacing Scale (4px Base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Radius Scale */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-panel: 14px;
+
+  /* Control size scale — every small control uses one of these */
+  --ctl-h-sm: 28px;        /* in-panel controls: toggles, filters, select, small buttons */
+  --ctl-h-md: 32px;        /* header controls, rail tools */
+  --ctl-radius: 6px;       /* every rectangular control */
+  --ctl-radius-inner: 4px; /* segments inside a segmented control */
+  --avatar-size: 24px;
+
+  /* Dark glass (nav pill, P&L bar): near-black tint + light blur, so content
+     behind stays visible but the surface reads black, never grey. */
+  --glass-bg: rgba(0, 0, 0, 0.46);
+  --glass-filter: blur(8px) saturate(1.6);
+  --glass-border: rgba(255, 255, 255, 0.14);
+
+  /* Page chrome sizes */
+  --header-h: 57px;        /* sticky header 56px + 1px border */
+  --chrome-h: 93px;        /* pinned stack: header 57px + ticker tape 36px */
+  --panel-top: 142px;      /* where page content starts under the nav row (93 + nav 41 + 8): the fixed side panel aligns here */
+  --rail-w: 52px;          /* fixed right tool strip */
+  --rail-btn: 36px;
+  --icon-sm: 14px;
+  --icon-md: 16px;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.60);
+
+  /* Z-Index Layering */
+  --z-base: 1;
+  /* Page chrome sits above page content: header > P&L bar > side rail > slide-over sheet.
+     Content (rail, sheet, panels) must scroll BEHIND the sticky header and the fixed P&L bar. */
+  --z-sheet: 60;
+  --z-rail: 68;
+  --z-pnl-bar: 70;
+  --z-header: 90;
+  --z-popover: 80;
+  --z-dialog: 100;
+  --z-toast: 120;
+  --z-tooltip: 140;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip; /* clip (not hidden): "hidden" makes <body> a scroll container, which breaks position: sticky */
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ui-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-text-green { color: var(--market-green) !important; }
+.ui-text-red { color: var(--market-red) !important; }
+.ui-text-muted { color: var(--text-muted) !important; }
+.ui-text-secondary { color: var(--text-secondary) !important; }
+.ui-text-blue { color: var(--brand-highlight) !important; }

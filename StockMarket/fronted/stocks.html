@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Stocks &amp; AI Screener</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typeset.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;">Stocks Intelligence &amp; Screener</h1>
+        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Filter NSE stocks by Sector, P/E valuation, and AI conviction score</p>
+      </div>
+      <span class="ui-badge ui-badge--default" id="screenerMatchBadge">24 Stocks</span>
+    </div>
+
+    <section class="ui-card" style="margin-bottom:14px;">
+      <div class="ui-card-content" style="padding-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;align-items:end;">
+        <div class="ui-field">
+          <label class="ui-label">Search Symbol / Name</label>
+          <input class="ui-input" id="fQuery" placeholder="e.g. TCS, Bank..." />
+        </div>
+        <div class="ui-field">
+          <label class="ui-label">Sector</label>
+          <select class="ui-select" id="fSector">
+            <option value="ALL">All Sectors</option>
+          </select>
+        </div>
+        <div class="ui-field">
+          <label class="ui-label">AI Rating</label>
+          <select class="ui-select" id="fRating">
+            <option value="ALL">All Ratings</option>
+            <option value="STRONG BUY">STRONG BUY</option>
+            <option value="BUY">BUY</option>
+            <option value="HOLD">HOLD</option>
+          </select>
+        </div>
+        <div class="ui-field">
+          <label class="ui-label">Max P/E: <span class="ui-mono" id="fPeVal">70</span></label>
+          <input class="ui-slider" type="range" id="fPe" min="8" max="70" value="70" />
+        </div>
+        <div class="ui-field">
+          <label class="ui-label">Min AI Score: <span class="ui-mono" id="fScoreVal">0</span>%</label>
+          <input class="ui-slider" type="range" id="fScore" min="0" max="90" value="0" />
+        </div>
+        <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="resetFiltersBtn">Reset Filters</button>
+      </div>
+    </section>
+
+    <section class="ui-card">
+      <div class="ui-card-content" style="padding:0;">
+        <div class="ui-table-wrap ui-scroll" style="max-height:560px;border:none;">
+          <table class="ui-table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Sector</th>
+                <th class="is-num">LTP (₹)</th>
+                <th class="is-num">Change %</th>
+                <th class="is-num">P/E</th>
+                <th class="is-num">ROE %</th>
+                <th class="is-num">Target</th>
+                <th>AI Score</th>
+                <th>Rating</th>
+                <th style="text-align:right;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="screenerBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-shell-footer"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      UI.initShell({
+        activeNav: 'stocks',
+        showBack: true,
+        breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Stocks & Screener' }]
+      });
+
+      var secSel = document.getElementById('fSector');
+      D.SECTORS.forEach(function (s) {
+        var opt = document.createElement('option');
+        opt.value = s.id; opt.textContent = s.name;
+        secSel.appendChild(opt);
+      });
+
+      function render() {
+        var q = document.getElementById('fQuery').value.trim().toLowerCase();
+        var sec = secSel.value;
+        var rat = document.getElementById('fRating').value;
+        var maxPe = Number(document.getElementById('fPe').value);
+        var minSc = Number(document.getElementById('fScore').value);
+        document.getElementById('fPeVal').textContent = maxPe;
+        document.getElementById('fScoreVal').textContent = minSc;
+
+        var rows = D.STOCKS.filter(function (s) {
+          if (q && !s.symbol.toLowerCase().includes(q) && !s.name.toLowerCase().includes(q)) return false;
+          if (sec !== 'ALL' && s.sector !== sec) return false;
+          if (rat !== 'ALL' && s.rating !== rat) return false;
+          if (s.pe > maxPe || s.aiScore < minSc) return false;
+          return true;
+        });
+
+        document.getElementById('screenerMatchBadge').textContent = rows.length + ' Stocks';
+        var tbody = document.getElementById('screenerBody');
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="10"><div class="ui-empty"><p>No stocks match your filter criteria.</p></div></td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(function (s) {
+          var pct = D.pctChange(s), pos = pct >= 0;
+          var rCls = s.rating.indexOf('BUY') >= 0 ? 'ui-badge--green' : 'ui-badge--secondary';
+          return (
+            '<tr>' +
+              '<td><a href="overview.html?ticker=' + s.symbol + '"><strong>' + s.symbol + '</strong><div style="font-size:11px;color:var(--text-muted);">' + s.name + '</div></a></td>' +
+              '<td><span class="ui-badge ui-badge--outline">' + s.sector + '</span></td>' +
+              '<td class="is-num">₹' + UI.fmtNum(s.price) + '</td>' +
+              '<td class="is-num ' + (pos ? 'ui-text-green' : 'ui-text-red') + '">' + (pos ? '+' : '') + pct.toFixed(2) + '%</td>' +
+              '<td class="is-num">' + s.pe + '</td>' +
+              '<td class="is-num">' + s.roe + '%</td>' +
+              '<td class="is-num ui-text-green">₹' + UI.fmtNum(s.target, 0) + '</td>' +
+              '<td><div style="display:flex;align-items:center;gap:6px;min-width:95px;"><div class="ui-progress"><div class="ui-progress-bar ui-progress-bar--green" style="width:' + s.aiScore + '%;"></div></div><span class="ui-mono" style="font-size:11px;">' + s.aiScore + '</span></div></td>' +
+              '<td><span class="ui-badge ' + rCls + '">' + s.rating + '</span></td>' +
+              '<td style="text-align:right;"><a href="overview.html?ticker=' + s.symbol + '" class="ui-btn ui-btn--primary ui-btn--sm">Inspect</a></td>' +
+            '</tr>'
+          );
+        }).join('');
+      }
+
+      ['fQuery', 'fSector', 'fRating', 'fPe', 'fScore'].forEach(function (id) {
+        document.getElementById(id).addEventListener('input', render);
+        document.getElementById(id).addEventListener('change', render);
+      });
+      document.getElementById('resetFiltersBtn').addEventListener('click', function () {
+        document.getElementById('fQuery').value = '';
+        secSel.value = 'ALL';
+        document.getElementById('fRating').value = 'ALL';
+        document.getElementById('fPe').value = 70;
+        document.getElementById('fScore').value = 0;
+        render();
+      });
+
+      render();
+      D.onTick(render);
+    })();
+  </script>
+</body>
+</html>

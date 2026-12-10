@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Ticker Overview</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typeset.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <script src="js/lightweight-charts.js"></script>
+</head>
+<body class="rail-md has-side-rail" data-rail-watchlist>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div class="bento-wrapper" data-side="closed">
+      <div class="dash-main" data-tabs>
+
+        <!-- Instrument header: one open row, no card -->
+        <header class="ov-head">
+          <div class="ov-head-main">
+            <div class="ov-title-row">
+              <h1 class="ov-symbol" id="ovSymbol">RELIANCE</h1>
+              <span class="ov-sector" id="ovSector">Energy</span>
+            </div>
+            <p class="ov-name" id="ovName">Reliance Industries</p>
+          </div>
+          <div class="ov-quote">
+            <span class="ui-mono ov-price" id="ovPrice">--</span>
+            <span class="ui-mono ov-change" id="ovChange">--</span>
+          </div>
+          <div class="ov-actions">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="ovWatchBtn">
+              <svg data-icon="bookmark" data-size="14"></svg><span id="ovWatchLabel">Add to watchlist</span>
+            </button>
+            <a class="ui-btn ui-btn--outline ui-btn--sm" id="ovOpenChartBtn" href="chart.html?ticker=RELIANCE">
+              <svg data-icon="trending-up" data-size="14"></svg><span>Open chart</span>
+            </a>
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="ovTradeBtn">
+              <svg data-icon="arrow-left-right" data-size="14"></svg><span>Trade</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="ui-tabs-list ui-tabs-list--line ov-tabs">
+          <button type="button" class="ui-tab-trigger is-active" data-tab-target="ov-overview">Overview</button>
+          <button type="button" class="ui-tab-trigger" data-tab-target="ov-fundamentals">Fundamentals</button>
+          <button type="button" class="ui-tab-trigger" data-tab-target="ov-analysis">Our analysis</button>
+          <button type="button" class="ui-tab-trigger" data-tab-target="ov-news">News</button>
+        </div>
+
+        <!-- TAB 1: OVERVIEW -->
+        <div class="ui-tab-panel is-active" data-tab-panel="ov-overview">
+          <section class="ov-section">
+            <div class="panel-head ov-panel-head">
+              <div class="ui-mono ov-ohlc">
+                <span>O<b id="ovO">--</b></span><span>H<b id="ovH">--</b></span>
+                <span>L<b id="ovL">--</b></span><span>C<b id="ovC">--</b></span>
+                <span class="ov-ohlc-sep" aria-hidden="true"></span>
+                <span>52W<b id="ov52w">--</b></span><span>Cap<b id="ovCap">--</b></span>
+              </div>
+              <div class="ui-toggle-group" id="ovRangeGroup">
+                <button type="button" class="ui-toggle-btn is-active" data-range="1D">1D</button>
+                <button type="button" class="ui-toggle-btn" data-range="1W">1W</button>
+                <button type="button" class="ui-toggle-btn" data-range="1M">1M</button>
+                <button type="button" class="ui-toggle-btn" data-range="1Y">1Y</button>
+                <button type="button" class="ui-toggle-btn" data-range="ALL">All</button>
+              </div>
+            </div>
+            <div class="minichart-wrap ov-chart" id="ovChart"></div>
+            <div class="ui-mono ov-chart-foot">
+              <span>Peak <strong id="ovPeak">--</strong></span>
+              <span>Low <strong id="ovLow">--</strong></span>
+              <span>Avg <strong id="ovAvg">--</strong></span>
+            </div>
+          </section>
+
+          <div class="ov-split">
+            <section class="ov-section">
+              <div class="panel-head ov-panel-head">
+                <h3 class="panel-title">Recommendation</h3>
+                <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="ovWhyBtn">Why?</button>
+              </div>
+              <div id="ovRecBox"></div>
+            </section>
+            <section class="ov-section">
+              <div class="panel-head ov-panel-head">
+                <h3 class="panel-title" id="ovNewsHeading">News</h3>
+              </div>
+              <div class="ui-scroll ov-news-scroll" id="ovTickerNews"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- TAB 2: FUNDAMENTALS -->
+        <div class="ui-tab-panel" data-tab-panel="ov-fundamentals">
+          <section class="ov-section">
+            <div class="panel-head ov-panel-head"><h3 class="panel-title">Valuation &amp; fundamentals</h3></div>
+            <div class="ov-stats" id="ovFundamentalsGrid"></div>
+          </section>
+        </div>
+
+        <!-- TAB 3: OUR ANALYSIS -->
+        <div class="ui-tab-panel" data-tab-panel="ov-analysis">
+          <section class="ov-section">
+            <div class="panel-head ov-panel-head"><h3 class="panel-title">LEVERAGE AI &amp; technical analysis</h3></div>
+            <div class="typeset typeset-docs" id="ovAnalysisBody"></div>
+          </section>
+        </div>
+
+        <!-- TAB 4: NEWS -->
+        <div class="ui-tab-panel" data-tab-panel="ov-news">
+          <section class="ov-section">
+            <div class="panel-head ov-panel-head"><h3 class="panel-title">News archive</h3></div>
+            <div id="ovTabNewsList"></div>
+          </section>
+        </div>
+
+        <div id="app-shell-footer"></div>
+      </div>
+
+      <div class="dash-side-spacer" aria-hidden="true"></div>
+
+      <!-- Watchlist + Top Movers are mounted here by js/side-panel.js (hidden until the strip's Watchlist button is pressed) -->
+      <aside class="dash-side" aria-label="Watchlist and top movers"></aside>
+
+      <!-- Slide-over sheet for the strip tools (Trade, Option Chain, Calendar, Alerts) -->
+      <aside class="ui-sheet" id="rightActionSheet" data-open="false" data-panel="trade" aria-hidden="true" style="--sheet-width:340px;">
+        <div class="ui-sheet-header">
+          <div>
+            <h3 class="ui-sheet-title" id="ovSheetTitle">Paper Trade</h3>
+            <p class="ui-sheet-desc" id="ovSheetDesc">Execute paper order for any ticker</p>
+          </div>
+          <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" data-sheet-close aria-label="Close"><svg data-icon="x" data-size="16"></svg></button>
+        </div>
+        <div class="ui-sheet-body ui-scroll" id="ovSheetBody"></div>
+        <div class="ui-sheet-footer" id="ovSheetFooter"></div>
+      </aside>
+
+      <!-- RIGHT TOOL STRIP: buttons are built by ui-components.js -->
+      <aside class="ui-rail" aria-label="Quick tools"></aside>
+    </div>
+  </main>
+
+  <!-- WHY ? Rationale Modal (4px Light Blur) -->
+  <div class="ui-dialog-backdrop" id="whyDialogBackdrop" data-open="false">
+    <div class="ui-dialog ui-dialog--wide" role="dialog" aria-modal="true">
+      <div class="ui-dialog-header">
+        <div>
+          <span class="ui-signal" data-tone="watch">AI rationale</span>
+          <h3 class="ui-dialog-title" id="whyModalTitle" style="margin-top:6px;">Why this recommendation?</h3>
+        </div>
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" id="closeWhyBtn"><svg data-icon="x" data-size="16"></svg></button>
+      </div>
+      <div class="typeset typeset-docs" id="whyModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Ticker News Reader Modal -->
+  <div class="ui-dialog-backdrop" id="ovNewsBackdrop" data-open="false">
+    <div class="ui-dialog ui-dialog--wide" role="dialog" aria-modal="true">
+      <div class="ui-dialog-header">
+        <div>
+          <span class="ui-signal" data-tone="up" id="ovNmSent">Bullish</span>
+          <h3 class="ui-dialog-title" id="ovNmTitle" style="margin-top:8px;">--</h3>
+          <p class="ui-dialog-desc" id="ovNmMeta">--</p>
+        </div>
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" id="ovNmClose"><svg data-icon="x" data-size="16"></svg></button>
+      </div>
+      <div class="typeset typeset-docs" id="ovNmBody"></div>
+    </div>
+  </div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script src="js/tool-panels.js"></script>
+  <script src="js/side-panel.js"></script>
+  <script src="js/chart-helpers.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
+      var params = new URLSearchParams(window.location.search);
+      var ticker = (params.get('ticker') || 'RELIANCE').toUpperCase();
+      var inst = D.findInstrument(ticker);
+      var range = '1D', chartRef = null, sheetSide = 'BUY', sheetTicker = inst.symbol;
+
+      UI.initShell({
+        activeNav: 'stocks',
+        showBack: true,
+        showQuickActions: true   // docked Trade / Chain in the P&L bar where the side rail is hidden
+      });
+
+      var sheetCtrl = UI.initRightSheet({
+        onPanelChange: function (panel) { renderSheet(panel); }
+      });
+
+      function renderHeader() {
+        var pct = D.pctChange(inst), pos = pct >= 0;
+        document.getElementById('ovSymbol').textContent = inst.symbol;
+        document.getElementById('ovName').textContent = inst.name;
+        document.getElementById('ovSector').textContent = inst.sector || inst.kind || 'Index';
+        document.getElementById('ovPrice').textContent = '₹' + UI.fmtNum(inst.price);
+        var chg = document.getElementById('ovChange');
+        chg.textContent = (pos ? '+' : '') + pct.toFixed(2) + '%';
+        chg.className = 'ui-mono ov-change ' + (pos ? 'ui-text-green' : 'ui-text-red');
+
+        var openP = inst.open || inst.prevClose || inst.price;
+        var highP = inst.high || inst.price * 1.012;
+        var lowP = inst.low || inst.price * 0.988;
+        var closeP = inst.prevClose || inst.price;
+        document.getElementById('ovO').textContent = UI.fmtNum(openP);
+        document.getElementById('ovH').textContent = UI.fmtNum(highP);
+        document.getElementById('ovL').textContent = UI.fmtNum(lowP);
+        var cEl = document.getElementById('ovC');
+        cEl.textContent = UI.fmtNum(inst.price);
+        cEl.className = inst.price >= openP ? 'ui-text-green' : 'ui-text-red';
+        document.getElementById('ov52w').textContent = inst.w52L ? UI.fmtNum(inst.w52L, 0) + ' – ' + UI.fmtNum(inst.w52H, 0) : 'Benchmark';
+        document.getElementById('ovCap').textContent = inst.mcapCr ? '₹' + UI.fmtNum(inst.mcapCr, 0) + ' Cr' : 'Index';
+
+        var inWl = D.getWatchlist().indexOf(inst.symbol) >= 0;
+        document.getElementById('ovWatchBtn').classList.toggle('is-saved', inWl);
+        document.getElementById('ovWatchLabel').textContent = inWl ? 'In watchlist' : 'Add to watchlist';
+        document.getElementById('ovOpenChartBtn').href = 'chart.html?ticker=' + encodeURIComponent(inst.symbol);
+      }
+
+      function renderChart() {
+        var r = range === 'ALL' ? '1Y' : range;
+        var pts = D.generateSeries(inst.symbol, r);
+        var vals = pts.map(function (p) { return p.close; });
+        var pk = Math.max.apply(null, vals), lw = Math.min.apply(null, vals);
+        var av = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+        document.getElementById('ovPeak').textContent = UI.fmtNum(pk);
+        document.getElementById('ovLow').textContent = UI.fmtNum(lw);
+        document.getElementById('ovAvg').textContent = UI.fmtNum(av);
+        if (chartRef && chartRef.destroy) chartRef.destroy();
+        chartRef = C.renderLineAreaChart(document.getElementById('ovChart'), pts, { isPositive: D.pctChange(inst) >= 0, mode: 'area', history: D.generateHistory(inst.symbol, r, pts) });
+      }
+
+      function renderRecommendationAndNews() {
+        var score = inst.aiScore || 80;
+        var rating = inst.rating || 'BUY';
+        var tgt = inst.target || Number((inst.price * 1.09).toFixed(0));
+        var sl = inst.sl || Number((inst.price * 0.96).toFixed(0));
+        var rTone = rating.indexOf('BUY') >= 0 ? 'up' : rating.indexOf('SELL') >= 0 ? 'down' : 'watch';
+
+        document.getElementById('ovRecBox').innerHTML =
+          '<div class="ov-rec-top">' +
+            '<span class="ui-signal" data-tone="' + rTone + '">' + rating + '</span>' +
+            '<span class="ui-mono ov-rec-conf">Confidence ' + score + '%</span>' +
+          '</div>' +
+          '<div class="ui-progress ov-rec-bar"><div class="ui-progress-bar ui-progress-bar--green" style="width:' + score + '%;"></div></div>' +
+          '<div class="ui-mono ov-stats ov-stats--3">' +
+            '<div><span>Target</span><strong class="ui-text-green">₹' + UI.fmtNum(tgt, 0) + '</strong></div>' +
+            '<div><span>Stop loss</span><strong class="ui-text-red">₹' + UI.fmtNum(sl, 0) + '</strong></div>' +
+            '<div><span>Upside</span><strong class="ui-text-blue">+' + (((tgt - inst.price) / inst.price) * 100).toFixed(1) + '%</strong></div>' +
+          '</div>';
+
+        document.getElementById('whyModalTitle').textContent = 'Why ' + rating + ' on ' + inst.symbol + '?';
+        var thesisHtml =
+          '<p><strong>' + inst.symbol + '</strong> scores <code>' + score + '/100</code> in LEVERAGE\'s multi-factor screening engine across momentum, earnings quality, and institutional sector flow.</p>' +
+          '<ul>' +
+            '<li><strong>Valuation &amp; ROE:</strong> Trades at P/E <code>' + (inst.pe || 'N/A') + '</code> with ROE of <code>' + (inst.roe ? inst.roe + '%' : 'N/A') + '</code>.</li>' +
+            '<li><strong>Price Structure:</strong> Trading cleanly above short-term support near <code>₹' + UI.fmtNum(sl, 0) + '</code> with target potential toward <code>₹' + UI.fmtNum(tgt, 0) + '</code>.</li>' +
+            '<li><strong>Sector Flow:</strong> Belongs to <strong>' + (inst.sector || 'Index') + '</strong> with active institutional volume participation.</li>' +
+          '</ul>';
+        document.getElementById('whyModalBody').innerHTML = thesisHtml;
+        document.getElementById('ovAnalysisBody').innerHTML = thesisHtml;
+
+        var items = [
+          { k: 'P/E Ratio', v: inst.pe || '--' },
+          { k: 'P/B Ratio', v: inst.pb || '--' },
+          { k: 'ROE %', v: inst.roe ? inst.roe + '%' : '--' },
+          { k: 'Market Cap', v: inst.mcapCr ? '₹' + UI.fmtNum(inst.mcapCr, 0) + ' Cr' : 'Index' },
+          { k: 'Dividend Yield', v: inst.divYield ? inst.divYield + '%' : '--' },
+          { k: 'Volume', v: inst.volume ? (inst.volume / 1e6).toFixed(2) + 'M' : '--' },
+          { k: '52W High', v: inst.w52H ? '₹' + UI.fmtNum(inst.w52H, 0) : '--' },
+          { k: '52W Low', v: inst.w52L ? '₹' + UI.fmtNum(inst.w52L, 0) : '--' }
+        ];
+        document.getElementById('ovFundamentalsGrid').innerHTML = items.map(function (it) {
+          return '<div><span>' + it.k + '</span><strong class="ui-mono">' + it.v + '</strong></div>';
+        }).join('');
+
+        // Strictly ticker-only news
+        var tickerNews = D.NEWS_ITEMS.filter(function (n) { return n.ticker === inst.symbol; });
+        document.getElementById('ovNewsHeading').textContent = 'News · ' + inst.symbol;
+        var renderNewsHtml = function (list) {
+          if (!list.length) {
+            return '<div class="ui-empty" style="padding:18px;"><p>No breaking headlines tagged strictly to <strong>' + inst.symbol + '</strong> right now.</p><a href="news.html" class="ui-btn ui-btn--outline ui-btn--sm">Browse market news</a></div>';
+          }
+          return list.map(function (n) {
+            var tone = n.sentiment === 'Bullish' ? 'up' : n.sentiment === 'Bearish' ? 'down' : 'watch';
+            return '<div class="news-item ov-news-item" data-ov-nid="' + n.id + '"><div class="ov-news-meta"><span class="ui-signal" data-tone="' + tone + '">' + n.sentiment + '</span><span>' + n.time + '</span></div><div class="ov-news-title">' + n.title + '</div></div>';
+          }).join('');
+        };
+        document.getElementById('ovTickerNews').innerHTML = renderNewsHtml(tickerNews);
+        document.getElementById('ovTabNewsList').innerHTML = renderNewsHtml(tickerNews);
+
+        document.querySelectorAll('[data-ov-nid]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            var item = D.NEWS_ITEMS.find(function (x) { return x.id === el.getAttribute('data-ov-nid'); });
+            if (!item) return;
+            var tone = item.sentiment === 'Bullish' ? 'up' : item.sentiment === 'Bearish' ? 'down' : 'watch';
+            var s = document.getElementById('ovNmSent');
+            s.textContent = item.sentiment; s.className = 'ui-signal'; s.setAttribute('data-tone', tone);
+            document.getElementById('ovNmTitle').textContent = item.title;
+            document.getElementById('ovNmMeta').textContent = item.ticker + ' • ' + item.time;
+            document.getElementById('ovNmBody').innerHTML = item.body;
+            UI.openDialog('ovNewsBackdrop');
+          });
+        });
+      }
+
+      function renderSheet(panel) {
+        var tEl = document.getElementById('ovSheetTitle');
+        var dEl = document.getElementById('ovSheetDesc');
+        if (LEVERAGE_TOOLS.render(panel, { titleEl: tEl, descEl: dEl, bodyEl: document.getElementById('ovSheetBody'), footEl: document.getElementById('ovSheetFooter'), trade: { symbol: inst.symbol, searchable: false } })) return;
+        if (panel === 'option-chain') {
+          tEl.textContent = 'Quick Option Chain';
+          dEl.textContent = 'NIFTY Weekly Strikes • ATM Highlighted';
+          var nifty = D.findInstrument('NIFTY');
+          document.getElementById('ovSheetBody').innerHTML =
+            '<div class="ui-alert" style="padding:8px 10px;"><span class="ui-alert-icon">' + window.LEVERAGE_ICONS.svg('layers', 15) + '</span>' +
+            '<div><div class="ui-alert-title">NIFTY Spot: <span class="ui-mono">' + UI.fmtNum(nifty.price) + '</span></div>' +
+            '<div class="ui-alert-desc">PCR: 1.18 &bull; Max Pain: 24,700</div></div></div>' +
+            '<div class="ui-table-wrap"><table class="ui-table" style="font-size:12px;"><thead><tr><th class="is-num">CE LTP</th><th style="text-align:center;">Strike</th><th class="is-num">PE LTP</th></tr></thead><tbody>' +
+            D.OPTION_CHAIN.slice(2, 8).map(function (r) {
+              var atm = Math.abs(r.strike - nifty.price) < 40;
+              return '<tr style="' + (atm ? 'background:var(--brand-soft);' : '') + '"><td class="is-num ui-text-green">' + r.ceLTP.toFixed(1) + '</td><td style="text-align:center;font-weight:700;" class="ui-mono">' + r.strike + (atm ? ' ★' : '') + '</td><td class="is-num ui-text-red">' + r.peLTP.toFixed(1) + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+          document.getElementById('ovSheetFooter').innerHTML = '<a href="options.html" class="ui-btn ui-btn--primary" style="width:100%;">Open Full Option Chain</a>';
+          return;
+        }
+      }
+
+      document.querySelectorAll('#ovRangeGroup [data-range]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          range = b.getAttribute('data-range');
+          document.querySelectorAll('#ovRangeGroup .ui-toggle-btn').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+          renderChart();
+        });
+      });
+
+      document.getElementById('ovWatchBtn').addEventListener('click', function () {
+        var added = D.toggleWatchlist(inst.symbol);
+        renderHeader(); sidePanel.refresh();
+        UI.toast(added ? 'Added to Watchlist' : 'Removed', inst.symbol + ' updated.', 'info');
+      });
+      document.getElementById('ovTradeBtn').addEventListener('click', function () {
+        sheetTicker = inst.symbol;
+        if (sheetCtrl) sheetCtrl.open('trade');
+      });
+      document.getElementById('ovWhyBtn').addEventListener('click', function () { UI.openDialog('whyDialogBackdrop'); });
+      document.getElementById('closeWhyBtn').addEventListener('click', function () { UI.closeDialog('whyDialogBackdrop'); });
+      document.getElementById('whyDialogBackdrop').addEventListener('click', function (e) { if (e.target.id === 'whyDialogBackdrop') UI.closeDialog('whyDialogBackdrop'); });
+      document.getElementById('ovNmClose').addEventListener('click', function () { UI.closeDialog('ovNewsBackdrop'); });
+      document.getElementById('ovNewsBackdrop').addEventListener('click', function (e) { if (e.target.id === 'ovNewsBackdrop') UI.closeDialog('ovNewsBackdrop'); });
+
+      var sidePanel = LEVERAGE_SIDEPANEL.init({ activeSymbol: inst.symbol });
+      LEVERAGE_SIDEPANEL.initToggle();
+      renderHeader();
+      renderChart();
+      renderRecommendationAndNews();
+      D.onTick(renderHeader);
+    })();
+  </script>
+</body>
+</html>

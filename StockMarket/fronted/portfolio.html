@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Portfolio Intelligence</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typeset.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;">Portfolio Intelligence &amp; Paper Ledger</h1>
+        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Real-time unrealized P&amp;L, Risk Exposure, Open Positions &amp; History</p>
+      </div>
+      <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-sheet-trigger="trade" aria-expanded="false">
+        <svg data-icon="arrow-left-right" data-size="14"></svg><span>New Paper Order</span>
+      </button>
+    </div>
+
+    <!-- KPI Cards -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px;">
+      <div class="ui-card" style="padding:14px;"><span style="font-size:11px;color:var(--text-muted);">Available Margin</span><strong class="ui-mono" id="pfBalance" style="font-size:20px;margin-top:4px;">--</strong></div>
+      <div class="ui-card" style="padding:14px;"><span style="font-size:11px;color:var(--text-muted);">Unrealized P&amp;L</span><strong class="ui-mono" id="pfUnrealized" style="font-size:20px;margin-top:4px;">--</strong></div>
+      <div class="ui-card" style="padding:14px;"><span style="font-size:11px;color:var(--text-muted);">Realized P&amp;L</span><strong class="ui-mono" id="pfRealized" style="font-size:20px;margin-top:4px;">--</strong></div>
+      <div class="ui-card" style="padding:14px;"><span style="font-size:11px;color:var(--text-muted);">Win Rate</span><strong class="ui-mono ui-text-green" id="pfWinRate" style="font-size:20px;margin-top:4px;">--</strong></div>
+    </div>
+
+    <!-- Tabs: Open Positions | Trade History -->
+    <section class="ui-card" data-tabs>
+      <div class="ui-card-header" style="flex-wrap:wrap;gap:10px;">
+        <div class="ui-tabs-list">
+          <button type="button" class="ui-tab-trigger is-active" data-tab-target="open">Open Positions</button>
+          <button type="button" class="ui-tab-trigger" data-tab-target="history">Closed Trade History</button>
+        </div>
+        <span class="ui-badge ui-badge--default" id="pfCountBadge">--</span>
+      </div>
+      <div class="ui-card-content" style="padding:0;">
+        <div class="ui-tab-panel is-active" data-tab-panel="open" id="pfOpenWrap"></div>
+        <div class="ui-tab-panel" data-tab-panel="history" id="pfHistoryWrap"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Reusable Fixed Right Sheet -->
+  <aside class="ui-sheet ui-sheet--fixed" id="rightActionSheet" data-open="false" data-panel="trade" aria-hidden="true">
+    <div class="ui-sheet-header">
+      <div><h3 class="ui-sheet-title">New Paper Trade</h3><p class="ui-sheet-desc">Same reusable .ui-sheet across pages</p></div>
+      <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" data-sheet-close><svg data-icon="x" data-size="16"></svg></button>
+    </div>
+    <div class="ui-sheet-body">
+      <div class="ui-field"><label class="ui-label">Symbol</label><select class="ui-select" id="pfOrdSym"></select></div>
+      <div class="ui-toggle-group" style="width:100%;">
+        <button type="button" class="ui-toggle-btn is-active-buy" id="pfBuy" style="flex:1;padding:7px;">BUY</button>
+        <button type="button" class="ui-toggle-btn" id="pfSell" style="flex:1;padding:7px;">SELL</button>
+      </div>
+      <div class="ui-field"><label class="ui-label">Quantity</label><input class="ui-input ui-mono" type="number" id="pfQty" value="10" min="1" /></div>
+    </div>
+    <div class="ui-sheet-footer">
+      <button type="button" class="ui-btn ui-btn--primary" id="pfExecBtn" style="width:100%;">Submit Paper Order</button>
+    </div>
+  </aside>
+
+  <!-- Close Confirmation Dialog (4px Blur) -->
+  <div class="ui-dialog-backdrop" id="pfCloseDialog" data-open="false">
+    <div class="ui-dialog" role="alertdialog" aria-modal="true">
+      <div class="ui-dialog-header"><div><h3 class="ui-dialog-title">Confirm Exit Position?</h3><p class="ui-dialog-desc" id="pfCloseDesc">--</p></div></div>
+      <div class="ui-dialog-footer">
+        <button type="button" class="ui-btn ui-btn--outline" id="pfCancelClose">Cancel</button>
+        <button type="button" class="ui-btn ui-btn--destructive" id="pfConfirmClose">Close Position</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="app-shell-footer"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      var ordSide = 'BUY', pendingCloseId = null;
+
+      UI.initShell({
+        activeNav: 'portfolio',
+        showBack: true,
+        breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Portfolio' }]
+      });
+      var sheetCtrl = UI.initRightSheet();
+
+      var sel = document.getElementById('pfOrdSym');
+      D.STOCKS.forEach(function (s) {
+        var o = document.createElement('option'); o.value = s.symbol; o.textContent = s.symbol + ' — ₹' + UI.fmtNum(s.price);
+        sel.appendChild(o);
+      });
+
+      function render() {
+        var pos = D.getPositions(), hist = D.getHistory();
+        var unrl = D.getTotalUnrealizedPnl();
+        var real = hist.reduce(function (a, h) { return a + h.pnl; }, 0);
+        var wins = hist.filter(function (h) { return h.pnl >= 0; }).length;
+        var wr = hist.length ? ((wins / hist.length) * 100).toFixed(0) : '0';
+
+        document.getElementById('pfBalance').textContent = '₹' + UI.fmtNum(D.getBalance());
+        var uEl = document.getElementById('pfUnrealized');
+        uEl.textContent = (unrl >= 0 ? '+₹' : '-₹') + UI.fmtNum(Math.abs(unrl));
+        uEl.className = 'ui-mono ' + (unrl >= 0 ? 'ui-text-green' : 'ui-text-red');
+        var rEl = document.getElementById('pfRealized');
+        rEl.textContent = (real >= 0 ? '+₹' : '-₹') + UI.fmtNum(Math.abs(real));
+        rEl.className = 'ui-mono ' + (real >= 0 ? 'ui-text-green' : 'ui-text-red');
+        document.getElementById('pfWinRate').textContent = wr + '%';
+        document.getElementById('pfCountBadge').textContent = pos.length + ' Open • ' + hist.length + ' Closed';
+
+        document.getElementById('pfOpenWrap').innerHTML = pos.length
+          ? '<div class="ui-table-wrap" style="border:none;"><table class="ui-table"><thead><tr><th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Entry</th><th class="is-num">CMP</th><th class="is-num">SL / TP</th><th class="is-num">P&amp;L</th><th style="text-align:right;">Action</th></tr></thead><tbody>' +
+            pos.map(function (p) {
+              var i = D.getPositionPnl(p), ok = i.pnl >= 0;
+              return '<tr><td><a href="overview.html?ticker=' + p.symbol + '"><strong>' + p.symbol + '</strong></a></td>' +
+                '<td><span class="ui-badge ' + (p.side === 'LONG' ? 'ui-badge--green' : 'ui-badge--red') + '">' + p.side + '</span></td>' +
+                '<td class="is-num">' + p.qty + '</td><td class="is-num">₹' + UI.fmtNum(p.entry) + '</td><td class="is-num">₹' + UI.fmtNum(i.cmp) + '</td>' +
+                '<td class="is-num" style="font-size:11px;">' + UI.fmtNum(p.sl, 0) + ' / ' + UI.fmtNum(p.tp, 0) + '</td>' +
+                '<td class="is-num ' + (ok ? 'ui-text-green' : 'ui-text-red') + '">' + (ok ? '+₹' : '-₹') + UI.fmtNum(Math.abs(i.pnl)) + '</td>' +
+                '<td style="text-align:right;"><button type="button" class="ui-btn ui-btn--destructive ui-btn--sm" data-exit="' + p.id + '">Close</button></td></tr>';
+            }).join('') + '</tbody></table></div>'
+          : '<div class="ui-empty"><p>No open paper positions.</p></div>';
+
+        document.getElementById('pfHistoryWrap').innerHTML =
+          '<div class="ui-table-wrap" style="border:none;"><table class="ui-table"><thead><tr><th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Entry</th><th class="is-num">Exit</th><th class="is-num">Realized P&amp;L</th><th>Closed</th></tr></thead><tbody>' +
+          hist.map(function (h) {
+            var ok = h.pnl >= 0;
+            return '<tr><td><strong>' + h.symbol + '</strong></td><td><span class="ui-badge ' + (h.side === 'LONG' ? 'ui-badge--green' : 'ui-badge--red') + '">' + h.side + '</span></td><td class="is-num">' + h.qty + '</td><td class="is-num">₹' + UI.fmtNum(h.entry) + '</td><td class="is-num">₹' + UI.fmtNum(h.exit) + '</td><td class="is-num ' + (ok ? 'ui-text-green' : 'ui-text-red') + '">' + (ok ? '+₹' : '-₹') + UI.fmtNum(Math.abs(h.pnl)) + '</td><td style="font-size:12px;color:var(--text-muted);">' + h.closedAt + '</td></tr>';
+          }).join('') + '</tbody></table></div>';
+
+        document.querySelectorAll('[data-exit]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            pendingCloseId = b.getAttribute('data-exit');
+            document.getElementById('pfCloseDesc').textContent = 'Exit this position at current simulated price?';
+            UI.openDialog('pfCloseDialog');
+          });
+        });
+      }
+
+      document.getElementById('pfBuy').addEventListener('click', function () { ordSide = 'BUY'; document.getElementById('pfBuy').className = 'ui-toggle-btn is-active-buy'; document.getElementById('pfSell').className = 'ui-toggle-btn'; });
+      document.getElementById('pfSell').addEventListener('click', function () { ordSide = 'SELL'; document.getElementById('pfSell').className = 'ui-toggle-btn is-active-sell'; document.getElementById('pfBuy').className = 'ui-toggle-btn'; });
+      document.getElementById('pfExecBtn').addEventListener('click', function () {
+        var res = D.placeOrder({ symbol: sel.value, side: ordSide, qty: document.getElementById('pfQty').value });
+        if (!res.ok) return UI.toast('Rejected', res.error, 'error');
+        if (sheetCtrl) sheetCtrl.close();
+        UI.updateAuthHeaderUI(); render();
+        UI.toast('Order Executed', ordSide + ' ' + res.qty + ' ' + res.symbol, 'success');
+      });
+      document.getElementById('pfCancelClose').addEventListener('click', function () { UI.closeDialog('pfCloseDialog'); });
+      document.getElementById('pfConfirmClose').addEventListener('click', function () {
+        if (pendingCloseId) {
+          D.closePosition(pendingCloseId);
+          pendingCloseId = null;
+          UI.closeDialog('pfCloseDialog');
+          UI.updateAuthHeaderUI(); render();
+          UI.toast('Position Closed', 'Realized P&L updated.', 'success');
+        }
+      });
+
+      render();
+      D.onTick(render);
+    })();
+  </script>
+</body>
+</html>

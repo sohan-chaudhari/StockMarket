@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Institutional Stock Market Intelligence</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css?v=2" />
+  <link rel="stylesheet" href="css/typeset.css?v=2" />
+  <link rel="stylesheet" href="css/ui-components.css?v=2" />
+  <link rel="stylesheet" href="css/layout.css?v=2" />
+  <script defer src="js/lightweight-charts.js"></script>
+</head>
+<body class="rail-md has-side-rail">
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <!-- ==========================================
+         ABOVE THE FOLD: BENTO GRID + RIGHT RAIL
+         ========================================== -->
+    <div class="bento-wrapper">
+      <div class="dash-main">
+      <div class="bento-grid">
+
+        <!-- COL 1 TOP: Index Minichart Card -->
+        <section class="ui-card bento-minichart">
+          <div class="panel-head">
+            <div class="minichart-head-left">
+              <select class="ui-select ui-select--sm minichart-select" id="minichartIndexSelect" aria-label="Choose index">
+                <option value="NIFTY">NIFTY 50</option>
+                <option value="SENSEX">SENSEX</option>
+                <option value="BANKNIFTY">BANK NIFTY</option>
+                <option value="FINNIFTY">FIN NIFTY</option>
+                <option value="MIDCAP">MIDCAP 100</option>
+              </select>
+              <span class="ui-mono minichart-price" id="minichartPrice">--</span>
+              <span class="ui-mono minichart-chg" id="minichartChange">--</span>
+            </div>
+            <div class="ui-toggle-group" id="minichartRangeGroup">
+              <button type="button" class="ui-toggle-btn is-active" data-range="1D">1D</button>
+              <button type="button" class="ui-toggle-btn" data-range="1W">1W</button>
+              <button type="button" class="ui-toggle-btn" data-range="1M">1M</button>
+              <button type="button" class="ui-toggle-btn" data-range="1Y">1Y</button>
+            </div>
+          </div>
+          <div class="ui-card-content minichart-card-content">
+            <div class="minichart-wrap" id="minichartContainer"></div>
+          </div>
+          <div class="ui-card-footer">
+            <div class="ui-mono minichart-stats">
+              <span>Peak <span id="mcPeak" class="minichart-stat-val">--</span></span>
+              <span>Low <span id="mcLow" class="minichart-stat-val">--</span></span>
+              <span>Avg <span id="mcAvg" class="minichart-stat-val">--</span></span>
+            </div>
+            <a class="panel-link" id="minichartOpenLink" href="overview.html?ticker=NIFTY">View overview <svg data-icon="chevron-right" data-size="14"></svg></a>
+          </div>
+        </section>
+
+        <!-- COL 1 BOTTOM: Stock Recommendation Card -->
+        <section class="ui-card bento-stock-rec">
+          <div class="panel-head">
+            <h3 class="panel-title">Stock Recommendations</h3>
+            <a class="panel-link" href="stocks.html">View all <svg data-icon="chevron-right" data-size="14"></svg></a>
+          </div>
+          <div class="dash-list" id="stockRecList"></div>
+        </section>
+
+        <!-- COL 2 TOP: Options Trade Card -->
+        <section class="ui-card bento-options-trade">
+          <div class="panel-head">
+            <h3 class="panel-title">Options Signals</h3>
+            <a class="panel-link" href="options.html">View all <svg data-icon="chevron-right" data-size="14"></svg></a>
+          </div>
+          <div class="expiry-note" id="expiryNote" role="status"></div>
+          <div class="dash-list" id="optionsSignalList"></div>
+        </section>
+
+        <!-- COL 2 BOTTOM: MF Recommendation Card -->
+        <section class="ui-card bento-mf-rec">
+          <div class="panel-head">
+            <h3 class="panel-title">Mutual Funds</h3>
+            <a class="panel-link" href="mf.html">View all <svg data-icon="chevron-right" data-size="14"></svg></a>
+          </div>
+          <div class="dash-list" id="mfRecList"></div>
+        </section>
+
+        <!-- Continuous divider under Row 1 (minichart + options), spans Col 1–2 -->
+        <div class="bento-row-divider" aria-hidden="true"></div>
+
+      </div>
+
+      <!-- ==========================================
+           LOWER SECTION: HEATMAP + SECTOR MOVERS, then TOP NEWS below
+           ========================================== -->
+      <section class="dash-surface lower-grid">
+        <!-- Sector Heatmap + Sector-Filtered Stock Movers -->
+        <div class="ui-card">
+          <div class="panel-head">
+            <h3 class="panel-title">Sector Heatmap</h3>
+            <a class="panel-link" href="market.html">View all <svg data-icon="chevron-right" data-size="14"></svg></a>
+          </div>
+          <div class="heatmap-split">
+            <div class="sector-heatmap-grid" id="dashboardHeatmap"></div>
+            <div class="sector-movers-pane">
+              <div class="sector-movers-head">
+                <span id="selectedSectorTitle">Banking Movers</span>
+                <span class="ui-mono ui-text-green" id="selectedSectorBadge">+1.68%</span>
+              </div>
+              <div class="sector-movers-list ui-scroll" id="sectorMoversList"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top News Card -->
+        <section class="ui-card">
+          <div class="panel-head">
+            <h3 class="panel-title">Top News</h3>
+            <a class="panel-link" href="news.html">View all <svg data-icon="chevron-right" data-size="14"></svg></a>
+          </div>
+          <div class="dash-list news-grid" id="dashboardNewsList"></div>
+        </section>
+      </section>
+
+      <!-- Footer lives in the main column so the pinned side panel stays in view down to the very end of the page -->
+      <div id="app-shell-footer"></div>
+      </div>
+
+      <!-- Holds the right column's space in the grid; the panel itself is fixed on screen -->
+      <div class="dash-side-spacer" aria-hidden="true"></div>
+
+      <!-- FIXED SIDE PANEL: Watchlist + Top Movers never move while the page scrolls -->
+      <aside class="dash-side" aria-label="Watchlist and top movers">
+        <!-- Watchlist + Top Movers are mounted here by js/side-panel.js -->
+
+      <!-- SLIDE-OVER RIGHT SHEET (Covers Watchlist Column Only on Desktop) -->
+      <aside class="ui-sheet" id="rightActionSheet" data-open="false" data-panel="trade" aria-hidden="true">
+        <div class="ui-sheet-header">
+          <div>
+            <h3 class="ui-sheet-title" id="sheetTitle">Paper Trade</h3>
+            <p class="ui-sheet-desc" id="sheetDesc">Search any ticker &amp; execute instantly</p>
+          </div>
+          <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" data-sheet-close aria-label="Close Sidebar">
+            <svg data-icon="x" data-size="16"></svg>
+          </button>
+        </div>
+        <div class="ui-sheet-body ui-scroll" id="sheetBody"></div>
+        <div class="ui-sheet-footer" id="sheetFooter"></div>
+      </aside>
+      </aside>
+
+      <!-- RIGHT TOOL STRIP: buttons are built by ui-components.js (Calendar, Alerts / Trade, Option Chain) -->
+      <aside class="ui-rail" aria-label="Quick tools"></aside>
+
+    </div>
+
+  </main>
+
+  <!-- News Reader Modal (4px Light Blur + Typeset) -->
+  <div class="ui-dialog-backdrop" id="newsReaderBackdrop" data-open="false">
+    <div class="ui-dialog ui-dialog--wide" role="dialog" aria-modal="true">
+      <div class="ui-dialog-header">
+        <div>
+          <span class="ui-signal" data-tone="up" id="newsModalSentiment">Bullish</span>
+          <h3 class="ui-dialog-title" id="newsModalTitle" style="margin-top:8px;">--</h3>
+          <p class="ui-dialog-desc" id="newsModalMeta">--</p>
+        </div>
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" id="closeNewsModalBtn"><svg data-icon="x" data-size="16"></svg></button>
+      </div>
+      <div class="typeset typeset-docs" id="newsModalBody"></div>
+      <div class="ui-dialog-footer">
+        <a class="ui-btn ui-btn--primary" id="newsModalTickerLink" href="overview.html">Inspect Stock</a>
+      </div>
+    </div>
+  </div>
+
+
+  <script src="js/icons.js?v=2"></script>
+  <script src="js/mock-data.js?v=2"></script>
+  <script src="js/ui-components.js?v=2"></script>
+  <script src="js/tool-panels.js?v=2"></script>
+  <script src="js/side-panel.js?v=2"></script>
+  <script src="js/chart-helpers.js?v=2"></script>
+  <script src="js/dashboard-page.js?v=2"></script>
+</body>
+</html>

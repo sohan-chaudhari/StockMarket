@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Login</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div class="ui-auth-stage">
+    <iframe class="ui-auth-bg-frame" src="index.html" tabindex="-1" aria-hidden="true"></iframe>
+
+    <div class="ui-auth-foreground">
+      <a href="index.html" aria-label="Back to LEVERAGE">
+        <img src="assets/Leverage_Horizontal_White.svg" alt="LEVERAGE" style="height:28px;width:auto;" />
+      </a>
+
+      <section class="ui-card" style="width:100%;padding:24px;border-color:var(--border-strong);box-shadow:var(--shadow-lg);">
+        <div style="display:flex;justify-content:flex-end;margin:-8px -8px 0 0;">
+          <a href="index.html" class="ui-btn ui-btn--ghost ui-btn--icon-sm" aria-label="Close"><svg data-icon="x" data-size="16"></svg></a>
+        </div>
+
+        <!-- Step 1: login-03 Card -->
+        <div id="loginCardStep">
+          <div style="text-align:center;margin-bottom:16px;">
+            <h1 style="font-size:20px;font-weight:700;">Welcome back</h1>
+            <p class="ui-card-desc" style="margin-top:4px;">Login with your Apple or Google account</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" class="ui-btn ui-btn--outline social-login-btn" style="width:100%;">Login with Apple</button>
+            <button type="button" class="ui-btn ui-btn--outline social-login-btn" style="width:100%;">Login with Google</button>
+          </div>
+          <div class="ui-auth-divider"><span>Or continue with</span></div>
+          <form id="pageLoginForm" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="ui-field">
+              <label class="ui-label">Email</label>
+              <input class="ui-input" type="email" id="pLoginEmail" placeholder="m@example.com" autocomplete="email" required />
+            </div>
+            <div class="ui-field">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <label class="ui-label">Password</label>
+                <button type="button" id="pForgotBtn" style="background:none;border:none;color:var(--text-secondary);font-size:12px;cursor:pointer;padding:0;">Forgot your password?</button>
+              </div>
+              <input class="ui-input" type="password" id="pLoginPass" placeholder="Password" autocomplete="current-password" required />
+            </div>
+            <button type="submit" class="ui-btn ui-btn--white" style="width:100%;margin-top:4px;">Login</button>
+          </form>
+          <p style="text-align:center;font-size:12px;color:var(--text-secondary);margin:14px 0 0;">
+            Don't have an account? <a href="register.html" style="color:var(--text-primary);text-decoration:underline;">Sign up</a>
+          </p>
+        </div>
+
+        <!-- Step 2: InputOTP Recovery / 2FA -->
+        <div id="loginOtpStep" hidden>
+          <div style="text-align:center;margin-bottom:16px;">
+            <h2 style="font-size:19px;font-weight:700;">Verify Login OTP</h2>
+            <p class="ui-card-desc" id="pLoginOtpDesc" style="margin-top:4px;">Enter the 6-digit code sent to your email</p>
+          </div>
+          <div style="display:flex;justify-content:center;margin:16px 0;">
+            <div class="ui-otp" id="pageLoginOtp">
+              <div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /></div>
+              <span class="ui-otp-sep">-</span>
+              <div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /></div>
+            </div>
+          </div>
+          <button type="button" class="ui-btn ui-btn--white" id="pVerifyOtpBtn" style="width:100%;">Verify &amp; Sign In</button>
+          <button type="button" class="ui-btn ui-btn--ghost" id="pBackLoginBtn" style="width:100%;margin-top:6px;">Back to Login</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      if (window.LEVERAGE_ICONS) window.LEVERAGE_ICONS.hydrate(document);
+      UI.initOTP(document);
+
+      document.querySelectorAll('.social-login-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          D.setUser({ name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech', loggedIn: true });
+          window.location.href = 'index.html';
+        });
+      });
+
+      document.getElementById('pageLoginForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        D.setUser({ name: 'Sohan Chaudhari', email: document.getElementById('pLoginEmail').value, loggedIn: true });
+        window.location.href = 'index.html';
+      });
+
+      document.getElementById('pForgotBtn').addEventListener('click', function () {
+        document.getElementById('loginCardStep').hidden = true;
+        document.getElementById('loginOtpStep').hidden = false;
+        document.getElementById('pLoginOtpDesc').textContent = 'Enter 6-digit recovery code sent to ' + (document.getElementById('pLoginEmail').value || 'your email');
+      });
+
+      document.getElementById('pBackLoginBtn').addEventListener('click', function () {
+        document.getElementById('loginOtpStep').hidden = true;
+        document.getElementById('loginCardStep').hidden = false;
+      });
+
+      document.getElementById('pVerifyOtpBtn').addEventListener('click', function () {
+        var otp = document.getElementById('pageLoginOtp');
+        var code = otp.getOtpValue ? otp.getOtpValue() : '';
+        if (code.length < 6) {
+          if (otp.setOtpInvalid) otp.setOtpInvalid(true);
+          UI.toast('Invalid OTP', 'Enter all 6 digits.', 'error');
+          return;
+        }
+        D.setUser({ name: 'Sohan Chaudhari', email: document.getElementById('pLoginEmail').value, loggedIn: true });
+        window.location.href = 'index.html';
+      });
+    })();
+  </script>
+</body>
+</html>

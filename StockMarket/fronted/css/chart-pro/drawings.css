@@ -1,0 +1,1234 @@
+/* drawings.css */
+
+:root {
+    --toolbar-width: 52px;
+    --toolbar-bg: rgba(22, 24, 30, 0.85);
+    --toolbar-border: rgba(42, 46, 57, 0.6);
+    --icon-color: #b2b5be;
+    --icon-active-color: var(--accent-blue);
+    --icon-hover-bg: rgba(42, 46, 57, 0.8);
+    --submenu-bg: #1a1d23;
+    --submenu-border: rgba(42, 46, 57, 0.8);
+    --submenu-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+    --text-color: #d1d4dc;
+    --header-text: #787b86;
+}
+
+/* Body Padding Adjustment for Toolbar: Reset to 0 (docked sidebar used) */
+body {
+    padding-left: 0;
+}
+
+/* ===================== MOBILE "MORE" MENU (chart header) ===================== */
+/* Inert on desktop; responsive.css's @media block hides the individual buttons and
+   shows this instead, so the mobile chart header only ever has 2 controls: range + this. */
+.mobile-more-dropdown {
+    display: none;
+    position: relative;
+}
+
+.mobile-more-btn {
+    background: transparent;
+    border: 1px solid #333;
+    color: #d1d4dc;
+    padding: 4px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 16px;
+    line-height: 1;
+}
+
+.mobile-more-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    right: 0;
+    margin-top: 8px;
+    min-width: 170px;
+    background: #1e222d;
+    border: 1px solid #2a2e39;
+    border-radius: 6px;
+    padding: 6px 0;
+    z-index: 1000;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+}
+
+.mobile-more-menu.visible {
+    display: block;
+}
+
+.mobile-more-item {
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #d1d4dc;
+    cursor: pointer;
+    min-height: 24px;
+}
+
+.mobile-more-item:hover {
+    background: rgba(255,255,255,0.06);
+}
+
+/* Toolbar Container - TradingView Style Docked Sidebar */
+.drawing-toolbar {
+    position: relative !important;
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    width: 52px !important;
+    min-width: 52px !important;
+    max-width: 52px !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    background: #131722 !important;
+    border: none !important;
+    border-right: 1px solid #2a2e39 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    padding: 6px 0 10px !important;
+    box-sizing: border-box !important;
+    z-index: 100 !important;
+    user-select: none !important;
+    flex-shrink: 0 !important;
+    align-self: stretch !important;
+    margin: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: none !important;
+}
+
+.drawing-toolbar::-webkit-scrollbar {
+    display: none !important;
+}
+
+.toolbar-item {
+    width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 2px 0 !important;
+    cursor: pointer !important;
+    border-radius: 4px !important;
+    position: relative !important;
+    color: #b2b5be !important;
+    transition: background 0.15s ease, color 0.15s ease !important;
+    flex-shrink: 0 !important;
+    background: transparent !important;
+    transform: none !important;
+}
+
+.toolbar-item:hover {
+    background: #2a2e39 !important;
+    color: #f0f3fa !important;
+    transform: none !important;
+}
+
+.toolbar-item:active {
+    transform: none !important;
+}
+
+.toolbar-item.active,
+.toolbar-item[data-active="true"] {
+    background: #2a2e39 !important;
+    color: #2962ff !important;
+}
+
+.toolbar-item[data-active="true"] svg {
+    filter: none !important;
+}
+
+.toolbar-item svg {
+    width: 20px !important;
+    height: 20px !important;
+    fill: currentColor !important;
+    stroke: currentColor !important;
+    stroke-width: 2px !important;
+    stroke-linecap: round !important;
+    stroke-linejoin: round !important;
+}
+
+/* Arrow Indicator for Groups (Vertically centered on the right edge, shown on hover like TradingView) */
+.side-arrow-indicator {
+    position: absolute !important;
+    top: 50% !important;
+    right: 3px !important;
+    transform: translateY(-50%) !important;
+    width: 6px !important;
+    height: 10px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    color: #b2b5be !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    transition: opacity 0.15s ease, visibility 0.15s ease, color 0.15s ease !important;
+    pointer-events: none !important;
+    z-index: 5 !important;
+}
+
+.side-arrow-indicator svg {
+    width: 5px !important;
+    height: 9px !important;
+    fill: none !important;
+    stroke: currentColor !important;
+    stroke-width: 1.8px !important;
+}
+
+.toolbar-item:hover .side-arrow-indicator,
+.toolbar-item.menu-open .side-arrow-indicator {
+    opacity: 1 !important;
+    visibility: visible !important;
+    color: #ffffff !important;
+}
+
+.arrow-svg {
+    width: 7px;
+    height: 7px;
+    pointer-events: none;
+}
+
+/* Submenu Panel */
+.drawing-submenu {
+    position: fixed !important;
+    left: 53px !important;
+    background: #1e222d !important;
+    border: 1px solid #2a2e39 !important;
+    border-radius: 6px !important;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7) !important;
+    min-width: 240px !important;
+    max-height: min(520px, calc(100vh - 80px)) !important;
+    overflow-y: auto !important;
+    display: none !important;
+    z-index: 99999 !important;
+    padding: 6px 0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+.drawing-submenu.visible {
+    display: block !important;
+}
+
+.submenu-header {
+    padding: 8px 14px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--header-text);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid transparent;
+}
+
+/* Add separation between sections */
+.submenu-header:not(:first-child) {
+    margin-top: 4px;
+    border-top: 1px solid var(--toolbar-border);
+    padding-top: 8px;
+}
+
+.submenu-item {
+    padding: 6px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text-color);
+    transition: background 0.1s;
+}
+
+.submenu-item:hover {
+    background: var(--icon-hover-bg);
+}
+
+.submenu-item.active {
+    background: rgba(41, 98, 255, 0.1);
+    color: var(--icon-active-color);
+}
+
+.submenu-item svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 2.5px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.submenu-item span {
+    white-space: nowrap;
+}
+
+/* Scrollbar */
+.drawing-submenu::-webkit-scrollbar {
+    width: 10px;
+}
+
+.drawing-submenu::-webkit-scrollbar-track {
+    background: rgba(42, 46, 57, 0.5);
+    border-radius: 5px;
+}
+
+.drawing-submenu::-webkit-scrollbar-thumb {
+    background: #6b7280;
+    border-radius: 5px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+.drawing-submenu::-webkit-scrollbar-thumb:hover {
+    background: #9ca3af;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+
+/* Firefox scrollbar */
+.drawing-submenu {
+    scrollbar-width: thin;
+    scrollbar-color: #6b7280 rgba(42, 46, 57, 0.5);
+}
+
+
+
+/* Drawing Canvas Overlay */
+#drawing-canvas-container {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    touch-action: none;
+    /* Above chart canvas (z-index 1), below floating OHLC legend (z-index 60) */
+    z-index: 20;
+    overflow: hidden;
+}
+
+#drawing-canvas {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    touch-action: none;
+}
+
+/* Enable pointer events when in drawing mode */
+.drawing-mode-active #drawing-canvas-container,
+.drawing-mode-active #drawing-canvas {
+    pointer-events: auto;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.drawing-mode-active #chart-container,
+.drawing-mode-active #chart-container canvas {
+    touch-action: none !important;
+}
+
+/* Enable pointer events for selection mode */
+.selection-mode-active #drawing-canvas-container,
+.selection-mode-active #drawing-canvas {
+    pointer-events: none;
+    touch-action: none;
+    /* cursor is handled by js on checking hover */
+}
+
+/* Separator */
+.toolbar-separator {
+    width: 32px !important;
+    height: 1px !important;
+    min-height: 1px !important;
+    background: #2a2e39 !important;
+    margin: 4px 0 !important;
+    flex-shrink: 0 !important;
+}
+
+/* ===== Drawing Style Panel ===== */
+#drawing-style-panel {
+    position: fixed;
+    z-index: 999;
+    background: var(--submenu-bg, #1a1d23);
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 10px;
+    box-shadow: var(--submenu-shadow, 0 8px 32px rgba(0,0,0,0.6));
+    padding: 10px 12px;
+    min-width: 200px;
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
+    overflow-x: auto;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    user-select: none;
+}
+
+.sp-header {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--header-text, #787b86);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+}
+
+.sp-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.sp-label {
+    font-size: 12px;
+    color: var(--text-color, #d1d4dc);
+    min-width: 40px;
+    flex-shrink: 0;
+}
+
+.sp-color {
+    width: 28px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+}
+
+.sp-color::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+.sp-color::-webkit-color-swatch {
+    border: none;
+    border-radius: 3px;
+}
+
+.sp-width-group {
+    display: flex;
+    gap: 3px;
+}
+.sp-width-group button {
+    width: 24px;
+    height: 22px;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-color, #d1d4dc);
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+.sp-width-group button:hover {
+    background: var(--icon-hover-bg, rgba(42,46,57,0.8));
+}
+.sp-width-group button.active {
+    background: rgba(41,98,255,0.25);
+    border-color: var(--icon-active-color, #2962ff);
+    color: #fff;
+}
+
+.sp-style-group {
+    display: flex;
+    gap: 3px;
+}
+.sp-style-group button {
+    width: 32px;
+    height: 22px;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-color, #d1d4dc);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.15s;
+    line-height: 1;
+}
+.sp-style-group button:hover {
+    background: var(--icon-hover-bg, rgba(42,46,57,0.8));
+}
+.sp-style-group button.active {
+    background: rgba(41,98,255,0.25);
+    border-color: var(--icon-active-color, #2962ff);
+    color: #fff;
+}
+
+.sp-opacity {
+    flex: 1;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+}
+.sp-opacity:focus-visible, .sp-fill-opacity:focus-visible {
+    outline: 2px solid var(--accent-blue, #2563EB);
+    outline-offset: 2px;
+}
+.sp-opacity::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--icon-active-color, #2962ff);
+    cursor: pointer;
+    border: 2px solid #fff;
+}
+
+.sp-opacity-val {
+    font-size: 11px;
+    color: var(--text-color, #d1d4dc);
+    min-width: 28px;
+    text-align: right;
+}
+
+.sp-fill-row,
+.sp-font-row,
+.sp-regression-row,
+.sp-pitchfork-row {
+    display: none;
+}
+
+#sp-reg-source {
+    height: 22px;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 4px;
+    background: var(--submenu-bg, #1a1d23);
+    color: var(--text-color, #d1d4dc);
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+}
+#sp-reg-source:focus {
+    border-color: var(--icon-active-color, #2962ff);
+}
+
+.sp-num {
+    width: 48px;
+    height: 22px;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-color, #d1d4dc);
+    font-size: 12px;
+    text-align: center;
+    outline: none;
+}
+.sp-num:focus {
+    border-color: var(--icon-active-color, #2962ff);
+}
+
+.sp-fill-color {
+    width: 28px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 4px;
+    background: none;
+    cursor: pointer;
+}
+.sp-fill-color::-webkit-color-swatch-wrapper { padding: 0; }
+.sp-fill-color::-webkit-color-swatch { border: none; border-radius: 3px; }
+
+.sp-fill-opacity {
+    flex: 1;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+}
+.sp-fill-opacity::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--icon-active-color, #2962ff);
+    cursor: pointer;
+    border: 2px solid #fff;
+}
+
+.sp-font-size {
+    width: 52px;
+    height: 22px;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-color, #d1d4dc);
+    font-size: 12px;
+    text-align: center;
+    outline: none;
+}
+.sp-font-size:focus {
+    border-color: var(--icon-active-color, #2962ff);
+}
+
+.sp-divider {
+    height: 1px;
+    background: var(--submenu-border, rgba(42,46,57,0.8));
+    margin: 6px 0;
+}
+
+.sp-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.sp-toggles label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-color, #d1d4dc);
+    cursor: pointer;
+}
+.sp-toggles input[type="checkbox"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--submenu-border, rgba(42,46,57,0.8));
+    border-radius: 3px;
+    background: transparent;
+    cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+}
+.sp-toggles input[type="checkbox"]:checked {
+    background: var(--icon-active-color, #2962ff);
+    border-color: var(--icon-active-color, #2962ff);
+}
+.sp-toggles input[type="checkbox"]:checked::after {
+    content: '\2713';
+    color: #fff;
+    font-size: 10px;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+
+/* ==========================================================================
+   DYNAMIC DRAWING TOOLBAR & FLOATING FAVORITES BAR (TRADINGVIEW PARITY)
+   ========================================================================== */
+
+/* Family Icon Wrapper */
+.family-icon-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}
+
+.family-icon-wrapper svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 2.5px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+
+
+/* Submenu Items Enhancement */
+.submenu-item {
+    position: relative;
+    padding: 6px 10px 6px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text-color, #d1d4dc);
+    transition: background 0.12s ease, color 0.12s ease;
+    user-select: none;
+    border-radius: 4px;
+    margin: 1px 4px;
+}
+
+.submenu-item:hover {
+    background: rgba(42, 46, 57, 0.7);
+    color: #ffffff;
+}
+
+.submenu-item.active {
+    background: rgba(41, 98, 255, 0.15);
+    color: var(--icon-active-color, #2962ff);
+    font-weight: 500;
+}
+
+.submenu-item-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.submenu-item-icon svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: currentColor;
+    stroke-width: 2px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.submenu-item-name {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Keyboard Shortcut Badge */
+.tool-shortcut-badge {
+    font-size: 10px;
+    color: #787b86;
+    background: rgba(255, 255, 255, 0.05);
+    padding: 2px 5px;
+    border-radius: 3px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.submenu-item:hover .tool-shortcut-badge {
+    color: #b2b5be;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Favorite Star Button inside Submenus */
+.favorite-star-btn {
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #50535e;
+    opacity: 0;
+    transition: opacity 0.15s ease, transform 0.15s ease, color 0.15s ease;
+    border-radius: 4px;
+    margin-left: 6px;
+    flex-shrink: 0;
+}
+
+.submenu-item:hover .favorite-star-btn,
+.favorite-star-btn.favorited {
+    opacity: 1;
+}
+
+.favorite-star-btn:hover {
+    transform: scale(1.15);
+    color: #fbc02d;
+}
+
+.favorite-star-btn.favorited {
+    color: #fbc02d;
+}
+
+.favorite-star-btn svg {
+    width: 15px;
+    height: 15px;
+    pointer-events: none;
+}
+
+/* ==========================================================================
+   FLOATING FAVORITES TOOLBAR COMPONENT
+   ========================================================================== */
+
+.floating-favorites-toolbar {
+    position: absolute;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    background: rgba(19, 23, 34, 0.94);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+    user-select: none;
+    touch-action: none;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.floating-favorites-toolbar:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+}
+
+.floating-favorites-toolbar.is-dragging {
+    opacity: 0.92;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8);
+    cursor: grabbing;
+}
+
+/* Drag Handle Grip */
+.fav-drag-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 28px;
+    cursor: grab;
+    color: #606470;
+    transition: color 0.15s ease;
+    flex-shrink: 0;
+    margin-right: 2px;
+}
+
+.fav-drag-handle:hover,
+.floating-favorites-toolbar.is-dragging .fav-drag-handle {
+    color: #d1d4dc;
+}
+
+.fav-drag-handle svg {
+    width: 8px;
+    height: 18px;
+    pointer-events: none;
+}
+
+/* Favorite Tool Buttons in Floating Toolbar */
+.fav-tool-btn {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    color: #b2b5be;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease, border-color 0.12s ease;
+    flex-shrink: 0;
+}
+
+.fav-tool-btn:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.fav-tool-btn:active {
+    transform: scale(0.94);
+}
+
+.fav-tool-btn.active {
+    background: rgba(41, 98, 255, 0.2);
+    color: #2962ff;
+    border-color: rgba(41, 98, 255, 0.5);
+    box-shadow: 0 0 8px rgba(41, 98, 255, 0.35);
+}
+
+.fav-tool-btn svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: currentColor;
+    stroke-width: 2px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+/* Favorites Divider */
+.fav-divider {
+    width: 1px;
+    height: 18px;
+    background: rgba(255, 255, 255, 0.14);
+    margin: 0 3px;
+    flex-shrink: 0;
+}
+
+/* Close Favorites Bar Button */
+.fav-close-btn {
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    color: #787b86;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.12s ease, color 0.12s ease;
+    flex-shrink: 0;
+    margin-left: 2px;
+}
+
+.fav-close-btn:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #f23645;
+}
+
+.fav-close-btn svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    stroke-width: 2;
+    pointer-events: none;
+}
+
+/* ==========================================================================
+   MOBILE FAVORITE SHORTCUT BUTTONS IN TOOLBAR
+   ========================================================================== */
+
+.mobile-favorites-container {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+}
+
+@media (max-width: 768px) {
+    .mobile-favorites-container {
+        display: flex;
+    }
+}
+
+.fav-shortcut-item {
+    position: relative;
+    cursor: pointer;
+}
+
+.fav-shortcut-item.active {
+    background: rgba(41, 98, 255, 0.2) !important;
+    color: #2962ff !important;
+    border-color: rgba(41, 98, 255, 0.5) !important;
+}
+
+.fav-shortcut-item svg {
+    width: 18px;
+    height: 18px;
+    stroke: currentColor;
+    fill: currentColor;
+    stroke-width: 1.8px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+}
+
+.mobile-fav-separator {
+    margin: 4px 0 !important;
+    opacity: 0.6;
+}
+
+/* ==========================================================================
+   WHATSAPP & TRADINGVIEW STYLE EMOJI PICKER MODAL
+   ========================================================================== */
+
+.emoji-picker-panel {
+    display: none;
+    position: fixed;
+    z-index: 100002;
+    background: #1e222d;
+    border: 1px solid #2a2e39;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75), 0 2px 8px rgba(0, 0, 0, 0.4);
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    user-select: none;
+    flex-direction: column;
+}
+
+.emoji-picker-panel.visible {
+    display: flex !important;
+}
+
+/* Desktop Docked Popover */
+.emoji-picker-panel.is-desktop {
+    width: 360px;
+    height: 480px;
+    max-height: calc(100vh - 40px);
+    border-radius: 10px;
+}
+
+/* Mobile Drawer Bottom-Sheet */
+.emoji-picker-panel.is-mobile {
+    width: 100vw;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    max-height: 68vh;
+    height: 68vh;
+    border-radius: 18px 18px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.85);
+    animation: emojiSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes emojiSlideUp {
+    from {
+        transform: translateY(100%);
+    }
+    to {
+        transform: translateY(0);
+    }
+}
+
+/* Header Area */
+.emoji-picker-header {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 14px 8px;
+    background: #181b22;
+    border-bottom: 1px solid #2a2e39;
+    border-radius: 10px 10px 0 0;
+    flex-shrink: 0;
+}
+
+.emoji-picker-panel.is-mobile .emoji-picker-header {
+    border-radius: 18px 18px 0 0;
+    padding: 10px 16px 8px;
+}
+
+.emoji-picker-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.emoji-picker-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #f0f3fa;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.emoji-picker-close-btn {
+    background: transparent;
+    border: none;
+    color: #787b86;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: color 0.15s, background 0.15s;
+}
+
+.emoji-picker-close-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.08);
+}
+
+/* Search Bar */
+.emoji-search-wrapper {
+    display: flex;
+    align-items: center;
+    background: #131722;
+    border: 1px solid #2a2e39;
+    border-radius: 6px;
+    padding: 4px 10px;
+    margin-bottom: 8px;
+    gap: 8px;
+    transition: border-color 0.15s;
+}
+
+.emoji-search-wrapper:focus-within {
+    border-color: #2962ff;
+}
+
+.emoji-search-icon {
+    font-size: 13px;
+    opacity: 0.6;
+}
+
+.emoji-search-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #d1d4dc;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.emoji-search-input::placeholder {
+    color: #606470;
+}
+
+/* Category Tabs */
+.emoji-category-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 0;
+}
+
+.emoji-category-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.emoji-cat-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+    flex-shrink: 0;
+}
+
+.emoji-cat-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.emoji-cat-btn.active {
+    background: rgba(41, 98, 255, 0.2);
+    border-color: rgba(41, 98, 255, 0.5);
+    transform: scale(1.08);
+}
+
+/* Picker Scrollable Body */
+.emoji-picker-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 10px 14px 14px;
+    scroll-behavior: smooth;
+    scrollbar-width: thin;
+    scrollbar-color: #434651 transparent;
+}
+
+.emoji-picker-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.emoji-picker-body::-webkit-scrollbar-thumb {
+    background: #434651;
+    border-radius: 3px;
+}
+
+/* Category Sections */
+.emoji-category-section {
+    margin-bottom: 14px;
+}
+
+.emoji-category-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #787b86;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    position: sticky;
+    top: -10px;
+    background: #1e222d;
+    padding: 4px 0;
+    z-index: 2;
+}
+
+/* Emoji Grid */
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+}
+
+@media (max-width: 480px) {
+    .emoji-grid {
+        grid-template-columns: repeat(6, 1fr);
+        gap: 6px;
+    }
+}
+
+.emoji-item-btn {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.12s, transform 0.1s, border-color 0.12s;
+    user-select: none;
+}
+
+.emoji-item-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    transform: scale(1.18);
+    z-index: 3;
+}
+
+.emoji-item-btn:active {
+    transform: scale(0.92);
+}
+
+.emoji-item-btn.selected {
+    background: rgba(41, 98, 255, 0.25);
+    border-color: #2962ff;
+}
+
+.emoji-no-results {
+    text-align: center;
+    color: #787b86;
+    font-size: 13px;
+    padding: 30px 10px;
+}
+
+
+
+
+
+/* ==========================================================================
+   Icons / Stickers tabs of the picker (TradingView: Emojis | Stickers | Icons)
+   ========================================================================== */
+.ip-tabs { display: flex; flex-shrink: 0; border-top: 1px solid #2a2e39; background: #131316; border-radius: 0 0 10px 10px; }
+.ip-tab { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; color: #b2b5be; font: 600 13px/1 inherit; font-family: inherit; padding: 13px 0 11px; cursor: pointer; }
+.ip-tab:hover { color: #fff; }
+.ip-tab.active { color: #2962ff; border-bottom-color: #2962ff; }
+.ip-nav { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 12px; background: #131316; border-bottom: 1px solid #2a2e39; border-radius: 10px 10px 0 0; flex-shrink: 0; }
+.ip-nav-btn { width: 34px; height: 34px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 6px; color: #b2b5be; cursor: pointer; }
+.ip-nav-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.ip-body { padding: 4px 12px 12px; }
+.ip-sec-title { font: 600 11px/1 inherit; font-family: inherit; letter-spacing: 0.5px; text-transform: uppercase; color: #787b86; padding: 14px 4px 8px; }
+.ip-grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 2px; }
+.ip-grid-wide { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ip-btn { height: 36px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 6px; color: #d1d4dc; cursor: pointer; padding: 0; }
+.ip-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.ip-btn.selected { background: rgba(41, 98, 255, 0.22); color: #fff; }
+.ip-ico { width: 24px; height: 24px; fill: currentColor !important; stroke: none !important; }
+.ip-sticker { height: 64px; grid-auto-flow: row; align-content: center; gap: 4px; font-size: 11px; }
+.ip-sticker svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.4px; }
+.ip-sticker span { color: #b2b5be; }

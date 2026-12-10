@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Create Account</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div class="ui-auth-stage">
+    <iframe class="ui-auth-bg-frame" src="index.html" tabindex="-1" aria-hidden="true"></iframe>
+
+    <div class="ui-auth-foreground">
+      <a href="index.html" aria-label="Back to LEVERAGE">
+        <img src="assets/Leverage_Horizontal_White.svg" alt="LEVERAGE" style="height:28px;width:auto;" />
+      </a>
+
+      <section class="ui-card" style="width:100%;padding:24px;border-color:var(--border-strong);box-shadow:var(--shadow-lg);">
+        <div style="display:flex;justify-content:flex-end;margin:-8px -8px 0 0;">
+          <a href="index.html" class="ui-btn ui-btn--ghost ui-btn--icon-sm" aria-label="Close"><svg data-icon="x" data-size="16"></svg></a>
+        </div>
+
+        <!-- Step 1: signup-01 Card -->
+        <div id="signupCardStep">
+          <div style="margin-bottom:14px;">
+            <h1 style="font-size:20px;font-weight:700;">Create an account</h1>
+            <p class="ui-card-desc" style="margin-top:4px;">Enter your information below to create your account</p>
+          </div>
+          <form id="pageSignupForm" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="ui-field">
+              <label class="ui-label">Full Name</label>
+              <input class="ui-input" type="text" id="pRegName" placeholder="John Doe" required />
+            </div>
+            <div class="ui-field">
+              <label class="ui-label">Email</label>
+              <input class="ui-input" type="email" id="pRegEmail" placeholder="m@example.com" required />
+              <span style="font-size:11px;color:var(--text-muted);">We'll use this to contact you. We will not share your email with anyone else.</span>
+            </div>
+            <div class="ui-field">
+              <label class="ui-label">Password</label>
+              <input class="ui-input" type="password" id="pRegPass" minlength="8" required />
+              <span style="font-size:11px;color:var(--text-muted);">Must be at least 8 characters long.</span>
+            </div>
+            <div class="ui-field">
+              <label class="ui-label">Confirm Password</label>
+              <input class="ui-input" type="password" id="pRegConfirm" minlength="8" required />
+              <span style="font-size:11px;color:var(--text-muted);">Please confirm your password.</span>
+            </div>
+            <button type="submit" class="ui-btn ui-btn--white" style="width:100%;margin-top:2px;">Create Account</button>
+            <button type="button" class="ui-btn ui-btn--outline" id="googleSignupBtn" style="width:100%;">Sign up with Google</button>
+          </form>
+          <p style="text-align:center;font-size:12px;color:var(--text-secondary);margin:14px 0 0;">
+            Already have an account? <a href="login.html" style="color:var(--text-primary);text-decoration:underline;">Sign in</a>
+          </p>
+        </div>
+
+        <!-- Step 2: InputOTP Email Verification -->
+        <div id="signupOtpStep" hidden>
+          <div style="text-align:center;margin-bottom:16px;">
+            <h2 style="font-size:19px;font-weight:700;">Verify your email</h2>
+            <p class="ui-card-desc" id="pRegOtpDesc" style="margin-top:4px;">Enter the 6-digit OTP sent to your email</p>
+          </div>
+          <div style="display:flex;justify-content:center;margin:16px 0;">
+            <div class="ui-otp" id="pageRegOtp">
+              <div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /></div>
+              <span class="ui-otp-sep">-</span>
+              <div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" /></div>
+            </div>
+          </div>
+          <button type="button" class="ui-btn ui-btn--white" id="pRegVerifyBtn" style="width:100%;">Verify &amp; Launch Dashboard</button>
+          <button type="button" class="ui-btn ui-btn--ghost" id="pRegBackBtn" style="width:100%;margin-top:6px;">Edit Details</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      if (window.LEVERAGE_ICONS) window.LEVERAGE_ICONS.hydrate(document);
+      UI.initOTP(document);
+
+      var pending = { name: 'Trader', email: 'trader@leveragx.tech' };
+      document.getElementById('googleSignupBtn').addEventListener('click', function () {
+        D.setUser({ name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech', loggedIn: true });
+        window.location.href = 'index.html';
+      });
+      document.getElementById('pageSignupForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (document.getElementById('pRegPass').value !== document.getElementById('pRegConfirm').value) {
+          UI.toast('Password Mismatch', 'Confirm password must match.', 'error');
+          return;
+        }
+        pending = { name: document.getElementById('pRegName').value, email: document.getElementById('pRegEmail').value };
+        document.getElementById('pRegOtpDesc').textContent = 'Enter 6-digit verification code sent to ' + pending.email;
+        document.getElementById('signupCardStep').hidden = true;
+        document.getElementById('signupOtpStep').hidden = false;
+      });
+      document.getElementById('pRegBackBtn').addEventListener('click', function () {
+        document.getElementById('signupOtpStep').hidden = true;
+        document.getElementById('signupCardStep').hidden = false;
+      });
+      document.getElementById('pRegVerifyBtn').addEventListener('click', function () {
+        var otp = document.getElementById('pageRegOtp');
+        var code = otp.getOtpValue ? otp.getOtpValue() : '';
+        if (code.length < 6) {
+          if (otp.setOtpInvalid) otp.setOtpInvalid(true);
+          UI.toast('Invalid OTP', 'Enter all 6 digits.', 'error');
+          return;
+        }
+        D.setUser({ name: pending.name, email: pending.email, loggedIn: true });
+        window.location.href = 'index.html';
+      });
+    })();
+  </script>
+</body>
+</html>

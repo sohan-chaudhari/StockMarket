@@ -1,0 +1,661 @@
+/* ============================================================================
+   drawing-props.css — shared styling for the drawing context bar, the colour
+   palette and the drawing settings card.
+
+   ONE component, ONE set of tokens, ONE breakpoint. Desktop docks the card as a
+   panel beside the bar; mobile turns the SAME card into a bottom sheet. The
+   colours, radii, type scale and spacing are identical in both, so the two
+   views cannot drift apart.
+
+   Breakpoint: 768px (matches the rest of the app's mobile rule).
+   ========================================================================= */
+
+:root {
+  --dp-bg:            #1e222d;   /* card / bar surface            */
+  --dp-bg-elevated:   #252a37;   /* inputs, hovered rows          */
+  --dp-border:        #2f3543;
+  --dp-border-strong: #3d4453;
+  --dp-text:          #d1d4dc;
+  --dp-text-dim:      #868993;
+  --dp-text-bright:   #ffffff;
+  --dp-accent:        #2962ff;
+  --dp-radius:        8px;
+  --dp-radius-sm:     4px;
+  --dp-gap:           8px;
+  --dp-row-h:         36px;
+  --dp-shadow:        0 8px 24px rgba(0, 0, 0, 0.45);
+  --dp-font:          'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --dp-mono:          'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* ---------------------------------------------------------------------------
+   1. Compact context bar  —  drag · edit · text · width · colour · delete · more
+   Shown only while a drawing is selected.
+
+   PLACEMENT RULE (deliberate): the bar sits exactly where the OHLC legend sits
+   (top:12px left:16px on stock.html) and covers it, so the OHLC is replaced by
+   the bar while a drawing is selected and returns untouched on deselect. One
+   fixed spot for mobile AND desktop — anchoring it to the drawing made the two
+   views behave differently, which is what we are avoiding.
+   The wiring step should align it to the legend's real rect (getBoundingClientRect)
+   so it stays exact if the legend ever moves per breakpoint.
+   ------------------------------------------------------------------------ */
+.dp-bar {
+  position: absolute;
+  top: 12px;
+  left: 16px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 6px;
+  background: var(--dp-bg);
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius);
+  box-shadow: var(--dp-shadow);
+  font-family: var(--dp-font);
+  font-size: 12px;
+  color: var(--dp-text);
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+
+/* Utility: hide the OHLC legend while a drawing is selected. visibility (not
+   display) so nothing reflows when it comes back. */
+.dp-hide-ohlc {
+  visibility: hidden !important;
+}
+
+.dp-bar__handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 28px;
+  color: var(--dp-text-dim);
+  cursor: grab;
+  border-radius: var(--dp-radius-sm);
+}
+.dp-bar__handle:active { cursor: grabbing; }
+.dp-bar__handle:hover { background: var(--dp-bg-elevated); color: var(--dp-text); }
+
+.dp-bar__sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--dp-border);
+  flex: 0 0 auto;
+}
+
+.dp-bar__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  background: transparent;
+  border: none;
+  border-radius: var(--dp-radius-sm);
+  color: var(--dp-text);
+  font: inherit;
+  cursor: pointer;
+}
+.dp-bar__btn:hover { background: var(--dp-bg-elevated); }
+.dp-bar__btn.is-active { background: var(--dp-bg-elevated); color: var(--dp-text-bright); }
+
+/* the "2px" readout — fixed width so the bar never jitters when cycling */
+.dp-bar__width {
+  min-width: 38px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* the "Text" label beside the pencil */
+.dp-bar__text {
+  font-weight: 600;
+  padding: 0 9px;
+}
+
+/* the line-style swatch that opens the palette */
+.dp-bar__swatch {
+  width: 30px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid var(--dp-border-strong);
+  flex: 0 0 auto;
+}
+
+/* chosen-colour underline under the pencil (line) and the T (text) */
+.dp-bar__under-host { position: relative; padding-bottom: 5px; }
+.dp-bar__under {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 1px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  pointer-events: none;
+}
+
+/* the line-style swatch that opens the Line / Dashed / Dotted menu */
+.dp-bar__style {
+  min-width: 34px;
+}
+.dp-bar__style-line {
+  display: block;
+  width: 24px;
+  height: 0;
+  border-top: 2px solid var(--dp-text);
+}
+
+.dp-bar__danger:hover { color: #ff6b7a; background: rgba(242, 54, 69, 0.12); }
+
+/* ---------------------------------------------------------------------------
+   2. Colour palette popover  —  greyscale row, saturated rows, ＋, opacity
+   ------------------------------------------------------------------------ */
+.dp-palette {
+  position: fixed;              /* viewport coords: no transformed-ancestor surprises */
+  z-index: 2100;                /* MUST be above .dp-card (2000) — the card is a
+                                   full-height sidebar now, so a pad opened from
+                                   inside it used to open behind it */
+  /* Published by the wiring from the BAR's own viewport rect, so the pad opens
+     directly under the bar inside the chart — never over the page header.
+     A variable (not an inline offset) so the media queries below still win. */
+  top: var(--dp-top, 64px);
+  left: max(8px, min(var(--dp-left, 16px), calc(100vw - 312px)));
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  background: var(--dp-bg);
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius);
+  box-shadow: var(--dp-shadow);
+  font-family: var(--dp-font);
+}
+
+.dp-palette__grid {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 5px;
+}
+
+.dp-swatch {
+  aspect-ratio: 1 / 1;
+  border: none;
+  border-radius: var(--dp-radius-sm);
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+}
+.dp-swatch:hover { transform: scale(1.08); }
+.dp-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--dp-bg), 0 0 0 4px #ffffff;
+}
+
+.dp-palette__custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--dp-border);
+}
+.dp-palette__preview {
+  width: 44px;
+  height: 30px;
+  border-radius: var(--dp-radius-sm);
+  border: 1px solid var(--dp-border-strong);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.dp-palette__close {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--dp-radius-sm);
+  color: var(--dp-text);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.dp-palette__close:hover { background: var(--dp-bg-elevated); }
+.dp-palette__close svg { width: 18px; height: 18px; }
+
+.dp-palette__opacity-label {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--dp-text-dim);
+}
+.dp-palette__opacity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+/* Opacity slider: the track is the current colour fading in over a checkerboard (TradingView), the thumb a white dot */
+.dp-palette__opacity input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+.dp-palette__opacity input[type="range"]::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, transparent, var(--dp-op-color, #2962ff)), repeating-conic-gradient(#4a4e59 0% 25%, #2b2e38 0% 50%) 0 0 / 8px 8px;
+  border: 1px solid var(--dp-border-strong);
+}
+.dp-palette__opacity input[type="range"]::-moz-range-track {
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, transparent, var(--dp-op-color, #2962ff)), repeating-conic-gradient(#4a4e59 0% 25%, #2b2e38 0% 50%) 0 0 / 8px 8px;
+  border: 1px solid var(--dp-border-strong);
+}
+.dp-palette__opacity input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #0a0a0b;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.dp-palette__opacity input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 2px solid #0a0a0b;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+}
+.dp-palette__pct {
+  flex: 0 0 auto;
+  min-width: 52px;
+  height: 28px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  background: var(--dp-bg-elevated);
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius-sm);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--dp-text);
+}
+
+/* ---------------------------------------------------------------------------
+   3. Settings card  —  header, tabs, body, footer
+   ------------------------------------------------------------------------ */
+/* Same presentation as the Trade panel (#tradePanelOverlay): a full-height
+   right sidebar that SLIDES IN with transform + transition. Previously the card
+   was a floating box whose size and position changed with the viewport, which is
+   why it never looked consistent. It is now one fixed, predictable surface at
+   every width, and it cannot cover the OHLC legend. */
+.dp-card {
+  position: fixed;
+  z-index: 2000;                /* same layer as the Trade panel */
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 320px;
+  max-width: 100vw;
+  display: flex;
+  flex-direction: column;
+  background: #0A0A0B;          /* same surface as the Trade panel */
+  border-left: 1px solid #2a2e39;
+  box-shadow: -5px 0 15px rgba(0, 0, 0, 0.5);
+  transform: translateX(100%);
+  transition: transform 0.3s ease-in-out;
+  font-family: var(--dp-font);
+  color: var(--dp-text);
+  overflow: hidden;
+}
+.dp-card.is-open { transform: translateX(0); }
+
+/* header --------------------------------------------------------------- */
+.dp-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 14px;
+  flex: 0 0 auto;
+}
+.dp-card__title {
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--dp-text-bright);
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dp-card__iconbtn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--dp-radius-sm);
+  color: var(--dp-text);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.dp-card__iconbtn:hover { background: var(--dp-bg-elevated); }
+.dp-card__iconbtn svg { width: 18px; height: 18px; }
+
+/* tabs ----------------------------------------------------------------- */
+.dp-tabs {
+  display: flex;
+  gap: 22px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--dp-border);
+  flex: 0 0 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dp-tabs::-webkit-scrollbar { display: none; }
+.dp-tab {
+  position: relative;
+  padding: 10px 0 12px;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dp-text-dim);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.dp-tab:hover { color: var(--dp-text); }
+.dp-tab.is-active { color: var(--dp-text-bright); }
+.dp-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--dp-text-bright);
+  border-radius: 2px 2px 0 0;
+}
+
+/* body ----------------------------------------------------------------- */
+.dp-card__body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 14px;
+}
+.dp-pane { display: none; }
+.dp-pane.is-active { display: block; }
+
+.dp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--dp-row-h);
+  margin-bottom: 12px;
+}
+.dp-row:last-child { margin-bottom: 0; }
+.dp-row__label {
+  flex: 0 0 auto;
+  min-width: 108px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dp-text);
+}
+.dp-row__control { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; }
+
+.dp-group-label {
+  margin: 18px 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dp-text-dim);
+}
+
+/* inputs --------------------------------------------------------------- */
+.dp-input,
+.dp-select {
+  height: 34px;
+  min-width: 0;
+  padding: 0 10px;
+  background: var(--dp-bg-elevated);
+  border: 1px solid var(--dp-border-strong);
+  border-radius: var(--dp-radius-sm);
+  color: var(--dp-text);
+  font: inherit;
+  font-size: 13px;
+}
+.dp-input:focus,
+.dp-select:focus {
+  outline: none;
+  border-color: var(--dp-accent);
+  box-shadow: 0 0 0 1px var(--dp-accent);
+}
+.dp-input--price,
+.dp-input--num {
+  font-family: var(--dp-mono);
+  font-variant-numeric: tabular-nums;
+}
+.dp-select {
+  width: 100%;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--dp-text-dim) 50%),
+                    linear-gradient(135deg, var(--dp-text-dim) 50%, transparent 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 28px;
+}
+
+.dp-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--dp-text);
+  cursor: pointer;
+}
+.dp-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--dp-accent);
+  cursor: pointer;
+}
+
+.dp-slider { flex: 1 1 auto; min-width: 0; accent-color: var(--dp-text-dim); }
+
+.dp-seg {
+  display: inline-flex;
+  gap: 6px;
+}
+.dp-seg__btn {
+  width: 36px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--dp-bg-elevated);
+  border: 1px solid var(--dp-border-strong);
+  border-radius: var(--dp-radius-sm);
+  color: var(--dp-text);
+  cursor: pointer;
+  font-size: 13px;
+}
+.dp-seg__btn:hover { border-color: var(--dp-text-dim); }
+.dp-seg__btn.is-active {
+  border-color: var(--dp-text-bright);
+  background: #2f3543;
+  color: var(--dp-text-bright);
+}
+
+.dp-textarea {
+  width: 100%;
+  min-height: 118px;
+  padding: 10px;
+  resize: vertical;
+  background: var(--dp-bg-elevated);
+  border: 1px solid var(--dp-border-strong);
+  border-radius: var(--dp-radius-sm);
+  color: var(--dp-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.dp-textarea::placeholder { color: var(--dp-text-dim); }
+.dp-textarea:focus {
+  outline: none;
+  border-color: var(--dp-accent);
+  box-shadow: 0 0 0 1px var(--dp-accent);
+}
+
+/* footer --------------------------------------------------------------- */
+.dp-card__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--dp-border);
+  flex: 0 0 auto;
+}
+.dp-card__foot .dp-spacer { flex: 1 1 auto; }
+
+.dp-btn {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: var(--dp-radius-sm);
+  border: 1px solid var(--dp-border-strong);
+  background: transparent;
+  color: var(--dp-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dp-btn:hover { background: var(--dp-bg-elevated); }
+.dp-btn--primary {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #131722;
+}
+.dp-btn--primary:hover { background: #e8e8e8; border-color: #e8e8e8; }
+.dp-btn--ghost { border-color: transparent; padding: 0 12px; }
+
+/* ---------------------------------------------------------------------------
+   4. MOBILE — same card, docked as a bottom sheet. Same tokens, same type,
+   same spacing; only the docking and the safe-area change.
+   ------------------------------------------------------------------------ */
+@media (max-width: 768px) {
+  /* exactly the Trade panel's mobile treatment (responsive.css sets the trade
+     panel to 92vw too), so both panels open identically on a phone */
+  .dp-card {
+    width: 92vw !important;
+    max-width: 92vw !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    right: 0 !important;
+    left: auto !important;
+    margin: 0 !important;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .dp-card__head { height: 56px; padding: 0 16px; }
+  .dp-card__title { font-size: 18px; }
+  .dp-tabs { gap: 20px; padding: 0 16px; }
+  .dp-tab { padding: 12px 0 14px; }
+  .dp-card__body { padding: 16px; }
+  .dp-card__foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .dp-row__label { min-width: 96px; font-size: 13px; }
+  .dp-btn { height: 44px; }                 /* comfortable touch target */
+
+  .dp-palette {
+    position: fixed;
+    /* stays narrow like the reference, but never wider than the screen and
+       never taller than 60vh; opens under the bar (variable), not over the header */
+    left: max(8px, min(var(--dp-left, 12px), calc(100vw - 312px))) !important;
+    right: auto !important;
+    top: var(--dp-top, 64px) !important;
+    bottom: auto !important;
+    width: 300px;
+    max-width: calc(100vw - 24px);
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+  .dp-palette__grid { gap: 5px; }
+  .dp-swatch { border-radius: 5px; }
+}
+
+/* ---------------------------------------------------------------------------
+   5. ••• menu — the TradingView-style action list
+   ------------------------------------------------------------------------ */
+.dp-menu {
+  position: fixed;
+  z-index: 2110;                /* above the palette and the card */
+  width: max-content;           /* size to content: the 1px/2px dropdown was far too wide */
+  min-width: 0;
+  max-width: 320px;
+  padding: 6px;
+  background: var(--dp-bg);
+  border: 1px solid var(--dp-border);
+  border-radius: var(--dp-radius);
+  box-shadow: var(--dp-shadow);
+  font-family: var(--dp-font);
+  font-size: 14px;
+  color: var(--dp-text);
+}
+.dp-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--dp-radius-sm);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dp-menu__item:hover { background: var(--dp-bg-elevated); }
+.dp-menu__item svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--dp-text-dim); }
+.dp-menu__item:hover svg { color: var(--dp-text); }
+.dp-menu__item > span { flex: 1 1 auto; min-width: 0; }
+.dp-menu__item kbd { font: inherit; font-size: 12px; color: var(--dp-text-dim); flex: 0 0 auto; }
+.dp-menu__item--danger:hover { color: #ff6b7a; }
+.dp-menu__item--danger:hover svg { color: #ff6b7a; }
+.dp-menu__chev { width: 14px !important; height: 14px !important; }
+.dp-menu__sep { height: 1px; margin: 6px 4px; background: var(--dp-border); }
+
+/* very small phones — keep the bar from overflowing */
+@media (max-width: 400px) {
+  .dp-bar { height: 38px; padding: 0 4px; font-size: 11px; }
+  .dp-bar__btn { min-width: 26px; padding: 0 5px; }
+  .dp-bar__width { min-width: 34px; }
+  .dp-row__label { min-width: 84px; }
+}
+
+/* Hand cursor over the whole edit bar, its menus and the colour pad (TradingView) */
+.dp-bar, .dp-bar *, .dp-bar__handle, .dp-palette, .dp-palette *, .dp-menu, .dp-menu * { cursor: pointer !important; }

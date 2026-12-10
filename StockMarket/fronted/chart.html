@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Chart</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typeset.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/chart-pro/drawings.css" />
+  <link rel="stylesheet" href="css/chart-pro/drawing-props.css" />
+  <link rel="stylesheet" href="css/chart-page.css" />
+  <script src="js/lightweight-charts.js"></script>
+</head>
+<body class="rail-md has-side-rail ch-page" data-rail-watchlist>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div class="bento-wrapper ch-wrapper" id="chWrapper" data-side="closed">
+      <div class="dash-main">
+
+        <!-- Toolbar: symbol, timeframe, chart type, indicators -->
+        <div class="ch-toolbar">
+          <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onclick="leverageGoBack()"><svg data-icon="arrow-left" data-size="14"></svg><span>Back</span></button>
+          <span class="ch-sep" aria-hidden="true"></span>
+          <div class="ui-popover-wrap" id="chTfWrap">
+            <button type="button" class="ch-fx" id="chTfBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Timeframe">
+              <span id="chTfLabel">ALL</span><svg data-icon="chevron-down" data-size="14"></svg>
+            </button>
+            <div class="ui-popover ui-dropdown ch-tf-menu" id="chTfMenu" data-open="false" role="menu">
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="5m"><span>5m</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="15m"><span>15m</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="30m"><span>30m</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="1h"><span>1H</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="1D"><span>1D</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="1W"><span>1W</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="1M"><span>1M</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="3M"><span>3M</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="6M"><span>6M</span></button>
+              <button type="button" class="ui-dropdown-item" role="menuitemradio" data-tf="1Y"><span>1Y</span></button>
+              <button type="button" class="ui-dropdown-item is-active" role="menuitemradio" data-tf="ALL"><span>ALL</span></button>
+            </div>
+          </div>
+          <button type="button" class="ch-fx indicator-dropdown" onclick="toggleIndicatorMenu(event)" aria-haspopup="menu">
+            <span class="fx-mark">fx</span><span>Indicators</span>
+          </button>
+          <button type="button" class="ch-fx" id="chPosBtn" aria-expanded="false" aria-controls="chPositions">
+            <svg data-icon="briefcase" data-size="14"></svg><span>Positions</span><span class="ch-pos-count ui-mono" data-pnl-mirror-count>0</span>
+          </button>
+          <div class="ch-tools-right">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="chTradeBtn">
+              <svg data-icon="arrow-left-right" data-size="14"></svg><span>Trade</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="main-terminal-area">
+          <div class="drawing-toolbar" id="drawing-toolbar"></div>
+          <div class="center-area">
+            <div id="chart-container">
+              <div class="ch-legend" id="ohlc-floating-legend">
+                <div class="ch-legend-title"><strong id="chart-ticker-name">--</strong><span class="ui-mono ch-legend-price" id="chart-price">--</span><span class="ui-mono" id="chart-change">--</span></div>
+                <div class="ch-legend-ohlc ui-mono">
+                  <span>O<b id="ohlc-open">--</b></span><span>H<b id="ohlc-high">--</b></span>
+                  <span>L<b id="ohlc-low">--</b></span><span>C<b id="ohlc-close">--</b></span>
+                  <span>Vol<b id="ohlc-volume">--</b></span>
+                </div>
+              </div>
+              <div id="active-indicators-bar" class="active-indicators-bar"></div>
+              <div id="chart"></div>
+              <div id="drawing-canvas-container"><canvas id="drawing-canvas"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Open positions: opens below the chart (replaces the old bottom P&L bar on this page) -->
+        <section class="ch-positions" id="chPositions" data-open="false" aria-label="Open positions">
+          <div class="ch-positions-resize" id="chPosResize" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the positions panel (double-click to reset)" title="Drag to resize - double-click to reset" tabindex="0"></div>
+          <div class="ch-positions-head">
+            <div class="ch-positions-title">
+              <strong>Positions</strong>
+              <span class="pnl-meta"><span class="num" data-pnl-mirror-count>0</span> open</span>
+              <span class="pnl-meta">Unrealized</span><span class="ui-mono pnl-value" data-pnl-mirror-value>--</span>
+            </div>
+            <div class="ch-positions-tools">
+              <label class="ui-switch" data-tooltip="Auto-execute SL/TP triggers on simulated ticks">
+                <input type="checkbox" id="chAutoExecute" />
+                <span class="ui-switch-track"></span>
+                <span class="ui-switch-label">Auto-Execute</span>
+              </label>
+              <button type="button" class="ui-btn ui-btn--outline ui-btn--icon-sm" id="chPosClose" aria-label="Close positions"><svg data-icon="x" data-size="14"></svg></button>
+            </div>
+          </div>
+          <div class="ch-positions-body" data-pnl-mirror></div>
+        </section>
+      </div>
+
+      <div class="dash-side-spacer" aria-hidden="true"></div>
+      <!-- Watchlist + Top Movers are mounted here by js/side-panel.js -->
+      <aside class="dash-side" aria-label="Watchlist and top movers"></aside>
+
+      <!-- Slide-over sheet for the strip tools (Trade, Option Chain, Calendar, Alerts) -->
+      <aside class="ui-sheet" id="rightActionSheet" data-open="false" data-panel="trade" aria-hidden="true">
+        <div class="ui-sheet-header">
+          <div>
+            <h3 class="ui-sheet-title" id="chSheetTitle">Paper Trade</h3>
+            <p class="ui-sheet-desc" id="chSheetDesc">Search any ticker &amp; take trade</p>
+          </div>
+          <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" data-sheet-close aria-label="Close"><svg data-icon="x" data-size="16"></svg></button>
+        </div>
+        <div class="ui-sheet-body ui-scroll" id="chSheetBody"></div>
+        <div class="ui-sheet-footer" id="chSheetFooter"></div>
+      </aside>
+
+      <!-- Right tool strip: buttons are built by ui-components.js (Watchlist, Calendar, Alerts / Trade, Option Chain) -->
+      <aside class="ui-rail" aria-label="Quick tools"></aside>
+    </div>
+  </main>
+
+  <div id="indicatorMenu" class="indicator-menu" style="display:none;"></div>
+  <div id="app-shell-footer"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script src="js/tool-panels.js"></script>
+  <script src="js/side-panel.js"></script>
+  <!-- Drawing + indicator engines (copied unchanged from the live frontend) -->
+  <script src="js/chart-pro/axis-format.js"></script>
+  <script src="js/chart-pro/tv-icons.js"></script>
+  <script src="js/chart-pro/drawing-core.js"></script>
+  <script src="js/chart-pro/drawings.js"></script>
+  <script src="js/chart-pro/toolbarConfig.js"></script>
+  <script src="js/chart-pro/drawing-toolbar.js"></script>
+  <script src="js/chart-pro/indicators.js"></script>
+  <script src="js/chart-pro/drawing-props.js"></script>
+  <script src="js/chart-pro/drawing-props-wire.js"></script>
+  <script src="js/chart-pro/tool-style-memory.js"></script>
+  <script src="js/chart-page.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      var params = new URLSearchParams(window.location.search);
+      var inst = D.findInstrument((params.get('ticker') || 'SBIN').toUpperCase());
+      var sheetSide = 'BUY', sheetTicker = inst.symbol;
+
+      UI.initShell({ activeNav: 'stocks', showBack: false, hidePnlBar: true });
+
+      var sheetEl = document.getElementById('rightActionSheet');
+      var sheetCtrl = UI.initRightSheet({ onPanelChange: function (panel) { renderSheet(panel); } });
+
+      /* Watchlist + Top Movers: one rail button shows / hides the panel */
+      var sidePanel = LEVERAGE_SIDEPANEL.init({
+        activeSymbol: inst.symbol,
+        // Clicking a watchlist row switches the chart in place; the panel stays open
+        onSelect: function (sym) {
+          inst = D.findInstrument(sym);
+          sheetTicker = inst.symbol;
+          chartCtl.setSymbol(inst.symbol);
+          sidePanel.setActive(inst.symbol);
+          renderHeader();
+          try { history.replaceState(null, '', 'chart.html?ticker=' + encodeURIComponent(inst.symbol)); } catch (e) {}
+          if (sheetEl.getAttribute('data-open') === 'true' && sheetEl.getAttribute('data-panel') === 'trade') renderSheet('trade');
+        }
+      });
+      LEVERAGE_SIDEPANEL.initToggle();
+
+      function renderSheet(panel) {
+        var tEl = document.getElementById('chSheetTitle');
+        var dEl = document.getElementById('chSheetDesc');
+        var bEl = document.getElementById('chSheetBody');
+        var fEl = document.getElementById('chSheetFooter');
+
+        // Calendar + Alerts are shared tool panels (tool-panels.js)
+        if (LEVERAGE_TOOLS.render(panel, { titleEl: tEl, descEl: dEl, bodyEl: bEl, footEl: fEl, trade: { symbol: inst.symbol, searchable: false } })) return;
+
+        if (panel === 'option-chain') {
+          tEl.textContent = 'Quick Option Chain';
+          dEl.textContent = 'NIFTY Weekly Strikes • ATM Highlighted';
+          var nifty = D.findInstrument('NIFTY');
+          bEl.innerHTML =
+            '<div class="ui-alert" style="padding:8px 10px;"><span class="ui-alert-icon">' + window.LEVERAGE_ICONS.svg('layers', 15) + '</span>' +
+            '<div><div class="ui-alert-title">NIFTY Spot: <span class="ui-mono">' + UI.fmtNum(nifty.price) + '</span></div>' +
+            '<div class="ui-alert-desc">PCR: 1.18 &bull; Max Pain: 24,700</div></div></div>' +
+            '<div class="ui-table-wrap"><table class="ui-table" style="font-size:12px;"><thead><tr><th class="is-num">CE LTP</th><th style="text-align:center;">Strike</th><th class="is-num">PE LTP</th></tr></thead><tbody>' +
+            D.OPTION_CHAIN.slice(2, 8).map(function (r) {
+              var atm = Math.abs(r.strike - nifty.price) < 40;
+              return '<tr style="' + (atm ? 'background:var(--brand-soft);' : '') + '"><td class="is-num ui-text-green">' + r.ceLTP.toFixed(1) + '</td><td style="text-align:center;font-weight:700;" class="ui-mono">' + r.strike + (atm ? ' ★' : '') + '</td><td class="is-num ui-text-red">' + r.peLTP.toFixed(1) + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+          fEl.innerHTML = '<a href="options.html" class="ui-btn ui-btn--primary" style="width:100%;">Open Full Option Chain</a>';
+          return;
+        }
+      }
+
+      /* chart */
+      var chartCtl = LEVERAGE_CHART_PAGE.create({ symbol: inst.symbol, tf: 'ALL' });
+
+      function renderHeader() {
+        document.getElementById('chart-ticker-name').textContent = inst.symbol;
+      }
+
+      var tfBtn = document.getElementById('chTfBtn'), tfMenu = document.getElementById('chTfMenu');
+      function tfOpen(o) { tfMenu.setAttribute('data-open', o ? 'true' : 'false'); tfBtn.setAttribute('aria-expanded', o ? 'true' : 'false'); }
+      tfBtn.addEventListener('click', function (e) { e.stopPropagation(); tfOpen(tfMenu.getAttribute('data-open') !== 'true'); });
+      document.addEventListener('click', function () { tfOpen(false); });
+      // One menu at a time (TradingView): opening / clicking away / Esc closes the others.
+      function closeIndicatorMenu() { var im = document.getElementById('indicatorMenu'); if (im && im.style.display !== 'none') im.style.display = 'none'; }
+      tfBtn.addEventListener('click', closeIndicatorMenu);
+      document.addEventListener('click', function (e) {
+        var im = document.getElementById('indicatorMenu');
+        if (e.target.closest('.indicator-dropdown')) { tfOpen(false); return; }
+        if (im && !im.contains(e.target)) closeIndicatorMenu();
+      }, true);
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { tfOpen(false); closeIndicatorMenu(); } });
+      tfMenu.querySelectorAll('[data-tf]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          tfMenu.querySelectorAll('.ui-dropdown-item').forEach(function (x) { x.classList.toggle('is-active', x === b); });
+          document.getElementById('chTfLabel').textContent = b.textContent;
+          chartCtl.setTimeframe(b.getAttribute('data-tf'));
+          tfOpen(false);
+        });
+      });
+      document.getElementById('chTradeBtn').addEventListener('click', function () { sheetTicker = inst.symbol; sheetCtrl.open('trade'); });
+
+      /* Positions panel (below the chart) */
+      var posBtn = document.getElementById('chPosBtn'), posPanel = document.getElementById('chPositions');
+      function posOpen(o) {
+        posPanel.setAttribute('data-open', o ? 'true' : 'false');
+        posBtn.setAttribute('aria-expanded', o ? 'true' : 'false');
+        posBtn.classList.toggle('is-active', !!o);
+      }
+      posBtn.addEventListener('click', function (e) { e.stopPropagation(); posOpen(posPanel.getAttribute('data-open') !== 'true'); });
+
+      /* Drag the strip between the chart and the panel to give either more room. Double-click resets. */
+      var posResize = document.getElementById('chPosResize'), POS_KEY = 'leverage_ch_pos_h', dash = posPanel.parentElement;
+      function posMaxH() { return Math.max(160, dash.clientHeight - 44 - 170); }   // keep >= 170px of chart + the toolbar
+      function posSetH(h) {
+        if (h == null) { posPanel.style.height = ''; posPanel.classList.remove('is-sized'); return; }
+        h = Math.max(120, Math.min(posMaxH(), Math.round(h)));
+        posPanel.style.height = h + 'px'; posPanel.classList.add('is-sized');
+        return h;
+      }
+      try { var saved = parseInt(localStorage.getItem(POS_KEY), 10); if (saved) posSetH(saved); } catch (e) {}
+      var drag = null;
+      posResize.addEventListener('pointerdown', function (e) {
+        drag = { y: e.clientY, h: posPanel.getBoundingClientRect().height };
+        posResize.setPointerCapture(e.pointerId);
+        posPanel.classList.add('is-resizing'); document.body.classList.add('is-row-resizing');
+        e.preventDefault();
+      });
+      posResize.addEventListener('pointermove', function (e) { if (drag) posSetH(drag.h - (e.clientY - drag.y)); });
+      function posResizeEnd() {
+        if (!drag) return; drag = null;
+        posPanel.classList.remove('is-resizing'); document.body.classList.remove('is-row-resizing');
+        try { if (posPanel.classList.contains('is-sized')) localStorage.setItem(POS_KEY, String(parseInt(posPanel.style.height, 10))); } catch (e) {}
+      }
+      posResize.addEventListener('pointerup', posResizeEnd);
+      posResize.addEventListener('pointercancel', posResizeEnd);
+      posResize.addEventListener('dblclick', function () { posSetH(null); try { localStorage.removeItem(POS_KEY); } catch (e) {} });
+      posResize.addEventListener('keydown', function (e) {   // keyboard: arrows nudge, Home resets
+        var cur = posPanel.getBoundingClientRect().height;
+        if (e.key === 'ArrowUp') { e.preventDefault(); posSetH(cur + 24); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); posSetH(cur - 24); }
+        else if (e.key === 'Home') { posSetH(null); }
+        else return;
+        try { if (posPanel.classList.contains('is-sized')) localStorage.setItem(POS_KEY, String(parseInt(posPanel.style.height, 10))); else localStorage.removeItem(POS_KEY); } catch (e2) {}
+      });
+      window.addEventListener('resize', function () { if (posPanel.classList.contains('is-sized')) posSetH(parseInt(posPanel.style.height, 10)); });
+      document.getElementById('chPosClose').addEventListener('click', function () { posOpen(false); });
+      var autoEl = document.getElementById('chAutoExecute');
+      autoEl.checked = D.getAutoExecute();
+      autoEl.addEventListener('change', function () {
+        D.setAutoExecute(autoEl.checked);
+        UI.toast('Auto-Execute ' + (autoEl.checked ? 'enabled' : 'paused'), 'SL/TP monitoring updated.', 'info');
+      });
+
+      renderHeader();
+      D.onTick(function () { renderHeader(); chartCtl.tick(); });
+    })();
+  </script>
+</body>
+</html>

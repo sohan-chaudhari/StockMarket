@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Options Analytics &amp; Option Chain</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/typeset.css" />
+  <link rel="stylesheet" href="css/ui-components.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+</head>
+<body>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
+      <div>
+        <h1 style="font-size:22px;font-weight:700;">Options Analytics &amp; Option Chain</h1>
+        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Greeks, Open Interest buildup, PCR &amp; Strategy Signals</p>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <select class="ui-select ui-select--sm" style="width:auto;" id="optUnderlying">
+          <option value="NIFTY">NIFTY (Weekly 12 Dec)</option>
+          <option value="BANKNIFTY">BANKNIFTY (Weekly 18 Dec)</option>
+          <option value="FINNIFTY">FINNIFTY (Weekly 10 Dec)</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- KPI Strip -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;">
+      <div class="ui-card" style="padding:12px 14px;"><span style="font-size:11px;color:var(--text-muted);">Spot Price</span><strong class="ui-mono" id="optSpot" style="font-size:20px;margin-top:4px;">--</strong></div>
+      <div class="ui-card" style="padding:12px 14px;" data-tooltip="Put-Call Ratio > 1 signals bullish support"><span style="font-size:11px;color:var(--text-muted);">OI PCR</span><strong class="ui-mono ui-text-green" style="font-size:20px;margin-top:4px;">1.18</strong></div>
+      <div class="ui-card" style="padding:12px 14px;" data-tooltip="Strike where option buyers face maximum loss"><span style="font-size:11px;color:var(--text-muted);">Max Pain</span><strong class="ui-mono" style="font-size:20px;margin-top:4px;">24,700</strong></div>
+      <div class="ui-card" style="padding:12px 14px;" data-tooltip="Implied Volatility percentile over 1 year"><span style="font-size:11px;color:var(--text-muted);">India VIX / IV Rank</span><strong class="ui-mono" style="font-size:20px;margin-top:4px;">13.4 / 34%</strong></div>
+    </div>
+
+    <!-- Strategy Signals -->
+    <section class="ui-card" style="margin-bottom:14px;">
+      <div class="ui-card-header"><div><h3 class="ui-card-title">Institutional Strategy Signals</h3><p class="ui-card-desc">Multi-leg setups ranked by Probability of Profit (PoP)</p></div></div>
+      <div class="ui-card-content" id="optStrategyGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;"></div>
+    </section>
+
+    <!-- Option Chain Table -->
+    <section class="ui-card">
+      <div class="ui-card-header">
+        <div><h3 class="ui-card-title">Live Option Chain (Calls vs Puts)</h3><p class="ui-card-desc">ATM strike highlighted in Brand Blue</p></div>
+        <span class="ui-badge ui-badge--default">Greeks Enabled</span>
+      </div>
+      <div class="ui-card-content" style="padding:0;">
+        <div class="ui-table-wrap ui-scroll" style="max-height:480px;border:none;">
+          <table class="ui-table">
+            <thead>
+              <tr>
+                <th class="is-num">CE OI (L)</th>
+                <th class="is-num">CE IV%</th>
+                <th class="is-num">CE Delta</th>
+                <th class="is-num">CE LTP</th>
+                <th style="text-align:center;">STRIKE</th>
+                <th class="is-num">PE LTP</th>
+                <th class="is-num">PE Delta</th>
+                <th class="is-num">PE IV%</th>
+                <th class="is-num">PE OI (L)</th>
+              </tr>
+            </thead>
+            <tbody id="optChainBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-shell-footer"></div>
+
+  <script src="js/icons.js"></script>
+  <script src="js/mock-data.js"></script>
+  <script src="js/ui-components.js"></script>
+  <script>
+    (function () {
+      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
+      UI.initShell({
+        activeNav: 'options',
+        showBack: true,
+        breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Options Analytics' }]
+      });
+
+      document.getElementById('optStrategyGrid').innerHTML = D.OPTIONS_SIGNALS.map(function (o) {
+        return '<div style="padding:12px;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-muted);">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>' + o.underlying + ' &bull; ' + o.strategy + '</strong><span class="ui-badge ui-badge--green">' + o.pop + '% PoP</span></div>' +
+          '<div style="font-size:12px;color:var(--text-secondary);margin:6px 0;">' + o.legs + '</div>' +
+          '<div class="ui-mono" style="font-size:11px;color:var(--text-muted);display:flex;justify-content:space-between;"><span>Max Profit: <strong class="ui-text-green">₹' + o.maxProfit + '</strong></span><span>R:R ' + o.rr + '</span></div>' +
+        '</div>';
+      }).join('');
+
+      function renderChain() {
+        var sym = document.getElementById('optUnderlying').value;
+        var spot = D.findInstrument(sym).price;
+        document.getElementById('optSpot').textContent = UI.fmtNum(spot);
+        document.getElementById('optChainBody').innerHTML = D.OPTION_CHAIN.map(function (r) {
+          var atm = Math.abs(r.strike - 24685) < 40;
+          return '<tr style="' + (atm ? 'background:var(--brand-soft);' : '') + '">' +
+            '<td class="is-num">' + (r.ceOI / 100000).toFixed(2) + '</td>' +
+            '<td class="is-num">' + r.ceIV + '</td>' +
+            '<td class="is-num">' + r.ceDelta.toFixed(2) + '</td>' +
+            '<td class="is-num ui-text-green" style="font-weight:700;">' + r.ceLTP.toFixed(2) + '</td>' +
+            '<td style="text-align:center;font-weight:700;" class="ui-mono">' + r.strike + (atm ? ' ★' : '') + '</td>' +
+            '<td class="is-num ui-text-red" style="font-weight:700;">' + r.peLTP.toFixed(2) + '</td>' +
+            '<td class="is-num">' + r.peDelta.toFixed(2) + '</td>' +
+            '<td class="is-num">' + r.peIV + '</td>' +
+            '<td class="is-num">' + (r.peOI / 100000).toFixed(2) + '</td>' +
+          '</tr>';
+        }).join('');
+      }
+      document.getElementById('optUnderlying').addEventListener('change', renderChain);
+      renderChain();
+      D.onTick(renderChain);
+    })();
+  </script>
+</body>
+</html>

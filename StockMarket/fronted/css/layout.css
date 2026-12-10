@@ -1,0 +1,1753 @@
+/* ==========================================================
+   LEVERAGE — GLOBAL SHELL, BENTO DASHBOARD & RESPONSIVE LAYOUT
+   ========================================================== */
+
+.page-shell {
+  width: 100%;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 0 18px 28px;
+}
+
+/* The shell wrapper must not box the sticky header in: with display: contents
+   the header's containing block becomes <body>, so it stays pinned for the
+   whole page instead of only inside this short wrapper. */
+#app-shell-top { display: contents; }
+
+/* === Row 1: Global Sticky Header (56px) === */
+.global-header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  border-bottom: 1px solid var(--border-default);
+}
+/* The header's own tint + blur sits on a ::before layer (not on the header), so the search dropdown inside the
+   header is not under a backdrop-filter ancestor and can blur the page itself - that is what makes it real glass. */
+.global-header::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: rgba(0, 0, 0, 0.92);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.global-header-inner {
+  max-width: 1520px;
+  margin: 0 auto;
+  height: 56px;
+  padding: 0 18px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+}
+.brand-link { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.brand-logo-desktop { height: 26px; width: auto; display: block; }
+.brand-logo-mobile { height: 26px; width: 26px; display: none; }
+
+.header-search-slot { display: flex; justify-content: center; min-width: 0; }
+.header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+.market-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.market-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--market-green);
+}
+
+.bell-dot {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--market-red);
+  border: 1.5px solid var(--bg-canvas);
+}
+
+/* === Row 2: Auto-Scrolling Ticker Tape (36px) ===
+   Pinned right under the sticky header while the page scrolls. */
+.ticker-tape-bar {
+  position: sticky;
+  top: var(--header-h, 57px);
+  z-index: 75;
+  height: 36px;
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-default);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+/* Soft fade at both ends of the tape. Done with overlays (not a mask) so the
+   bar itself stays fully opaque: page content must never show through it
+   while it is pinned. */
+.ticker-tape-bar::before,
+.ticker-tape-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  z-index: 1;
+  pointer-events: none;
+}
+.ticker-tape-bar::before { left: 0; background: linear-gradient(to right, var(--bg-canvas), transparent); }
+.ticker-tape-bar::after { right: 0; background: linear-gradient(to left, var(--bg-canvas), transparent); }
+.ticker-tape-track {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: max-content;
+  animation: tickerScrollRTL 42s linear infinite;
+  padding: 0 12px;
+}
+.ticker-tape-bar:hover .ticker-tape-track { animation-play-state: paused; }
+@keyframes tickerScrollRTL {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+.ticker-tape-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 4px;
+  transition: transform 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  will-change: transform;
+}
+/* hovering a ticker lifts it a touch so it is clear which one the pointer is on */
+.ticker-tape-item:hover {
+  background: var(--bg-elevated);
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+.ticker-tape-sym { font-family: var(--font-heading); font-weight: 600; color: var(--text-primary); }
+
+/* === Row 3: Primary Nav Bar === */
+.primary-nav-bar {
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-default);
+  margin-bottom: 8px;
+}
+.primary-nav-inner {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* === Dashboard Bento Grid + Far-Right Rail ===
+   TradingView-style: every panel is the same black as the page and is
+   defined only by a thin rounded outline, with even gaps between panels. */
+.bento-wrapper {
+  --dash-gap: 12px;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: var(--dash-gap);
+  overflow-x: clip;
+}
+.bento-grid {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  grid-template-rows: auto auto;
+  gap: var(--dash-gap);
+}
+
+/* Panels clip row hover backgrounds to their rounded corners */
+.dash-surface > .ui-card,
+.bento-grid > .ui-card {
+  overflow: hidden;
+}
+
+/* Slide-over sheet covers exactly Col 3 (Watchlist / Top Movers).
+   Col 3 = (grid width − 2 column gaps) × 30/100. The tool strip is fixed to
+   the screen edge now, so it no longer takes space inside this wrapper. */
+.bento-wrapper .ui-sheet {
+  top: 0;
+  right: 0;
+  width: calc((100% - var(--dash-gap) * 2) * 0.30);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+}
+
+/* === Panel header: one height, title only, one link style ===
+   Every dashboard panel uses the same 48px header so content starts
+   on the same line across columns. */
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+.panel-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.panel-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.panel-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+.panel-link:hover { color: var(--text-primary); }
+
+/* Minichart header: index picker + price on the left, range on the right */
+.minichart-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.minichart-price { font-size: 20px; font-weight: 600; }
+.minichart-chg { font-size: 13px; font-weight: 500; }
+
+/* Signal tag: neutral outline + small coloured dot. Keeps green/red
+   for price moves only, so a rating never looks like a price change. */
+.ui-signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.ui-signal::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+.ui-signal[data-tone="up"]::before { background: var(--market-green); }
+.ui-signal[data-tone="down"]::before { background: var(--market-red); }
+.ui-signal[data-tone="watch"]::before { background: var(--status-warning); }
+
+/* Scrollbars inside dashboard panels appear only while hovering that list */
+.bento-grid .ui-scroll,
+.dash-surface .ui-scroll { scrollbar-color: transparent transparent; }
+.bento-grid .ui-scroll:hover,
+.dash-surface .ui-scroll:hover { scrollbar-color: var(--border-strong) transparent; }
+.bento-grid .ui-scroll::-webkit-scrollbar-thumb,
+.dash-surface .ui-scroll::-webkit-scrollbar-thumb { background: transparent; }
+.bento-grid .ui-scroll:hover::-webkit-scrollbar-thumb,
+.dash-surface .ui-scroll:hover::-webkit-scrollbar-thumb { background: var(--border-strong); }
+
+/* P&L strip label */
+.pnl-label {
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.pnl-value { font-size: 16px; font-weight: 600; }
+.pnl-meta { font-size: 12px; color: var(--text-muted); }
+
+/* Flat list rows inside a panel (replaces boxed mini-cards) */
+.dash-list {
+  padding: 0 0 4px;
+  display: flex;
+  flex-direction: column;
+}
+.dash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-default);
+  color: var(--text-primary);
+  transition: background-color 0.14s ease;
+}
+.dash-row:hover { background: var(--bg-elevated); }
+.dash-row--stack { display: block; }
+.dash-row-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.dash-row-main { min-width: 0; flex: 1; }
+.dash-row-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-row-sym {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dash-row-meta {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash-row-split {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.dash-row-right { text-align: right; flex-shrink: 0; }
+.dash-row-value { font-size: 13px; font-weight: 600; }
+.dash-row-sub { font-size: 11px; margin-top: 2px; }
+
+/* Lower section (Heatmap + News): separate outlined panels */
+.dash-surface {
+  display: grid;
+  gap: 12px;
+}
+.bento-minichart { grid-column: 1; grid-row: 1; }
+.bento-stock-rec { grid-column: 1; grid-row: 2; }
+.bento-options-trade { grid-column: 2; grid-row: 1; }
+.bento-mf-rec { grid-column: 2; grid-row: 2; }
+.bento-watchlist { grid-column: 3; grid-row: 1 / span 2; }
+
+/* Minichart Styling */
+.minichart-wrap {
+  position: relative;
+  width: 100%;
+  height: 220px;
+  overflow: hidden;
+}
+
+/* Market List Rows (Watchlist / Gainers / Volume / Losers) */
+.market-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.14s ease;
+}
+.market-row:hover { background: var(--bg-elevated); }
+.market-row-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 0; }
+.market-row-info { min-width: 0; flex: 1; }
+.market-row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ticker-avatar {
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: var(--ctl-radius);
+  background: var(--bg-muted);
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+.user-avatar {
+  width: var(--avatar-size);
+  height: var(--avatar-size);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+.market-row-right { text-align: right; flex-shrink: 0; }
+
+/* === Split Watchlist (Top Half) + Movers/Cap (Bottom Half) === */
+.wl-split-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.wl-half-head {
+  padding: 11px 14px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wl-half-scroll {
+  flex: 1 1 0;
+  min-height: 225px;
+  max-height: 270px;
+  padding: 0 10px 8px 14px;
+}
+.movers-half-scroll {
+  flex: 1.15 1 0;
+  min-height: 245px;
+  max-height: 315px;
+  padding: 0 10px 8px 14px;
+}
+.movers-controls-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 8px;
+  flex-wrap: wrap;
+}
+.movers-pill {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.movers-pill:hover { color: var(--text-primary); border-color: var(--text-muted); }
+.movers-pill.is-active {
+  background: var(--brand-soft);
+  color: var(--text-primary);
+  border-color: var(--brand-primary);
+}
+.cap-pill-btn {
+  height: 27px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.cap-pill-btn:hover { border-color: var(--brand-primary); }
+
+/* === Unrealized P&L Drop-Up === */
+.pnl-dropup {
+  display: none;
+  margin-top: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-panel);
+  border-radius: var(--radius-panel);
+  padding: 12px;
+  box-shadow: var(--shadow-lg);
+}
+.pnl-dropup[data-open="true"] { display: block; }
+
+/* === Lower Dashboard Section: Heatmap + Movers | Top News === */
+.lower-grid {
+  margin-top: 10px;
+  grid-template-columns: 65fr 35fr;
+}
+.heatmap-split {
+  display: grid;
+  grid-template-columns: 58fr 42fr;
+  border-top: 1px solid var(--border-default);
+}
+.heatmap-split > .sector-heatmap-grid { padding: 12px 16px 16px; }
+.sector-movers-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-left: 1px solid var(--border-default);
+}
+.sector-movers-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px 8px;
+  font-family: var(--font-heading);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sector-movers-list {
+  flex: 1;
+  max-height: 258px;
+  display: flex;
+  flex-direction: column;
+}
+.sector-movers-list .dash-row { padding: 8px 16px; }
+.sector-heatmap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 72px;
+  gap: 2px;
+}
+.sector-tile {
+  border-radius: 2px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  border: 0;
+  color: var(--text-primary);
+  text-align: left;
+  font: inherit;
+  transition: filter 0.14s ease, box-shadow 0.14s ease;
+}
+.sector-tile:hover { filter: brightness(1.15); }
+.sector-tile.is-selected {
+  box-shadow: inset 0 0 0 2px var(--text-primary);
+}
+.sector-tile-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.sector-tile-name { font-family: var(--font-heading); font-weight: 600; font-size: 13px; flex-shrink: 0; }
+.sector-tile-index { font-size: 11px; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sector-tile-pct { font-size: 15px; font-weight: 600; }
+.sector-tile[data-heat="pos-3"] { background: var(--heat-pos-3); }
+.sector-tile[data-heat="pos-2"] { background: var(--heat-pos-2); }
+.sector-tile[data-heat="pos-1"] { background: var(--heat-pos-1); }
+.sector-tile[data-heat="neutral"] { background: var(--heat-neutral); }
+.sector-tile[data-heat="neg-1"] { background: var(--heat-neg-1); }
+.sector-tile[data-heat="neg-2"] { background: var(--heat-neg-2); }
+.sector-tile[data-heat="neg-3"] { background: var(--heat-neg-3); }
+.sector-tile--xl { grid-column: span 2; }
+.sector-tile--tall { grid-row: span 2; }
+
+/* News Item */
+.news-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.news-item:hover { background: var(--bg-elevated); border-color: var(--border-default); }
+.news-item + .news-item { border-top: 1px solid var(--border-default); border-radius: 0; }
+.news-item + .news-item:hover { border-radius: var(--radius-sm); }
+
+/* === Global Footer === */
+.ui-footer {
+  margin-top: 28px;
+  border-top: 1px solid var(--border-default);
+  padding: 18px 0 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ui-footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ui-footer-links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ui-footer-links a:hover { color: var(--text-primary); }
+
+/* === Global Unrealized P&L Bar ===
+   Fixed to the bottom of the viewport on every shell page; the page
+   scrolls underneath it. The positions list drops UP from the bar. */
+:root { --pnl-bar-h: 48px; }
+body.has-pnl-bar { padding-bottom: var(--pnl-bar-h); }
+.pnl-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--z-pnl-bar);
+  /* dark glass: page content scrolls visibly behind the bar */
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border-top: 1px solid var(--glass-border);
+}
+.pnl-bar-inner {
+  position: relative;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 0 18px;
+}
+.pnl-bar-row {
+  height: var(--pnl-bar-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 10px;
+}
+.pnl-bar-left,
+.pnl-bar-right { display: flex; align-items: center; gap: 14px; min-width: 0; }
+/* Positions drawer: grows straight out of the bar (no gap). It shares the
+   bar's top line, so only its top corners are rounded. */
+.pnl-bar .pnl-dropup {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: calc(100% + 1px); /* sits on the bar's top border */
+  margin: 0;
+  padding: 6px 6px 0;
+  background: var(--bg-canvas); /* same black as the page */
+  border: 1px solid var(--border-panel);
+  border-bottom: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.5);
+}
+/* Positions list: fixed rows, shows exactly 3, the rest scroll
+   (sticky header + 3 × row height). */
+.pnl-bar { --pnl-th-h: 36px; --pnl-row-h: 44px; }
+.pnl-positions-scroll {
+  max-height: calc(var(--pnl-th-h) + var(--pnl-row-h) * 3);
+  overflow-y: auto;
+  overscroll-behavior: contain; /* touch/trackpad: never chain scroll to the page */
+  border: 0;
+  border-radius: 0;
+}
+/* Positions toggle: arrow only; flips down while the panel is open */
+.pnl-toggle svg { transition: transform 0.18s ease; }
+.pnl-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.pnl-bar .pnl-dropup { overscroll-behavior: contain; }
+.pnl-bar .ui-table th {
+  height: var(--pnl-th-h);
+  padding-top: 0;
+  padding-bottom: 0;
+  background: var(--bg-canvas);
+  z-index: 1;
+}
+.pnl-bar .ui-table td {
+  height: var(--pnl-row-h);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.pnl-bar .ui-table tbody tr:hover td { background: var(--bg-muted); }
+
+/* Toasts sit above the fixed P&L bar */
+body.has-pnl-bar .ui-toast-container { bottom: calc(var(--pnl-bar-h) + 16px); }
+
+/* Docked quick tools inside P&L bar below 1200px (replaces floating overlay) */
+.pnl-quick-actions {
+  display: none;
+  align-items: center;
+  gap: 6px;
+}
+.pnl-quick-actions .ui-btn {
+  height: var(--ctl-h-sm);
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: var(--ctl-radius);
+}
+.pnl-quick-actions .ui-btn[aria-expanded="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand-primary);
+  color: var(--text-primary);
+}
+.pnl-quick-short { display: none; }
+.pnl-label-short { display: none; }
+
+/* ==========================================================
+   OPEN LAYOUT (Dashboard) — no boxes.
+   Panels sit directly on the black page (TradingView Markets style).
+   Structure comes from whitespace, section headers with a hairline
+   underneath, and hairline dividers between rows. Watchlist and News
+   read as sidebars via a single vertical hairline.
+   One horizontal inset (--dash-inset) aligns every title, row and footer.
+   ========================================================== */
+.bento-wrapper { --dash-inset: 10px; --dash-gap: 28px; } /* sheet width math reads --dash-gap */
+.bento-grid { row-gap: 32px; }
+.dash-surface { column-gap: 28px; }
+
+.bento-grid > .ui-card,
+.dash-surface > .ui-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+/* Section header: title + link, hairline underneath */
+.bento-grid .panel-head,
+.dash-surface .panel-head {
+  min-height: 44px;
+  padding: 0 var(--dash-inset, 10px);
+  border-bottom: 1px solid var(--border-default);
+}
+.bento-grid .panel-title,
+.dash-surface .panel-title { font-size: 15px; }
+
+/* Rows: hairline between rows; the first row sits right under the header line */
+.bento-grid .dash-row,
+.dash-surface .dash-row { padding: 11px var(--dash-inset, 10px); border-radius: 6px; }
+.dash-list > .dash-row:first-child { border-top: 0; }
+.dash-row:hover { border-top-color: transparent; }
+.dash-row:hover + .dash-row { border-top-color: transparent; }
+
+/* Divider closing the first row (minichart + options): both panels
+   stretch to the same row height, so the two lines meet at one level. */
+.bento-minichart,
+.bento-options-trade { padding-bottom: 16px; }
+
+/* One unbroken line across Col 1 + Col 2 (it also crosses the column gap),
+   sitting in the middle of the row gap between the two bento rows. */
+.bento-row-divider {
+  grid-column: 1 / span 2;
+  grid-row: 2;
+  align-self: start;
+  height: 1px;
+  margin-top: -16px; /* half of the 32px row gap */
+  background: var(--border-default);
+  pointer-events: none;
+}
+@media (max-width: 1199px) {
+  .bento-row-divider { display: none; }
+  .bento-minichart { border-bottom: 1px solid var(--border-default) !important; }
+}
+
+/* Minichart: chart and footer share the same inset, footer gets a hairline */
+.bento-minichart .ui-card-content,
+.minichart-card-content { padding: 12px 0 10px; }
+.bento-minichart .ui-card-footer { padding: 10px var(--dash-inset, 10px); }
+.minichart-stats { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; }
+.minichart-stat-val { color: var(--text-primary); }
+.cap-popover { width: 152px; right: 0; top: calc(100% + 4px); }
+.oc-atm-badge { margin-left: 6px; padding: 1px 6px; font-size: 10px; vertical-align: middle; }
+
+/* Watchlist column reads as a right sidebar */
+.bento-watchlist {
+  border-left: 1px solid var(--border-default) !important;
+  padding-left: 18px;
+}
+.bento-watchlist .ui-separator { display: none; }
+.bento-watchlist .panel-head + .ui-scroll,
+.bento-watchlist .movers-controls-bar + .ui-scroll { padding: 6px 0 4px; }
+.bento-watchlist .wl-half-scroll + .ui-separator + .panel-head { margin-top: 18px; }
+.bento-watchlist .movers-controls-bar { padding: 12px var(--dash-inset, 10px) 6px; }
+.bento-watchlist .market-row { padding: 8px var(--dash-inset, 10px); }
+
+/* Scroll lists contain their absolutely-positioned children (e.g. .sr-only
+   labels); otherwise those escape the clip and stretch the page height. */
+.ui-scroll, .dash-row { position: relative; }
+
+/* Screen-reader-only text */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+/* Minichart index picker: quiet, text-like select */
+.minichart-select {
+  width: auto;
+  min-width: 0;
+  padding-right: 26px;
+  font-weight: 600;
+  background-color: transparent;
+}
+
+
+/* Watchlist stars: shown on row hover/focus; a starred symbol keeps a filled star */
+.wl-star-btn { color: var(--text-muted); opacity: 0; transition: opacity 0.14s ease, color 0.14s ease; }
+.market-row:hover .wl-star-btn,
+.wl-star-btn:focus-visible { opacity: 1; }
+.wl-star-btn.is-starred { opacity: 1; color: var(--text-primary); }
+.wl-star-btn.is-starred svg { fill: currentColor; }
+.is-saved > svg { fill: currentColor; }
+@media (hover: none) { .wl-star-btn { opacity: 1; } }
+
+/* One row height across every dashboard list (multi-line rows may grow) */
+.bento-grid .dash-row,
+.dash-surface .dash-row {
+  min-height: 52px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.dash-row-meta { font-size: 12px; }
+.dash-row-sub { font-size: 12px; }
+
+/* News rows: headline first on the left, meta underneath, score beside the headline */
+.news-row {
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.news-main { min-width: 0; flex: 1; }
+.news-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  margin-bottom: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.news-ticker { color: var(--text-secondary); font-weight: 500; }
+.news-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex: none;
+}
+.news-dot[data-tone="up"] { background: var(--market-green); }
+.news-dot[data-tone="down"] { background: var(--market-red); }
+.news-dot[data-tone="watch"] { background: var(--status-warning); }
+.news-title {
+  font-family: var(--font-heading);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+.news-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.news-score-val {
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .news-row { align-items: flex-start; gap: 10px; }
+  .news-score { flex-direction: column; align-items: flex-end; gap: 4px; }
+}
+
+/* Ticker tape auto-scrolls right to left (base marquee above); pauses on hover.
+   Respect users who ask the OS for reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .ticker-tape-bar { overflow-x: auto; scrollbar-width: none; }
+  .ticker-tape-track { animation: none; }
+}
+
+/* Dashboard heatmap: even 3 × 3 tiles; movers list matches its height */
+#dashboardHeatmap { grid-auto-rows: 80px; }
+#dashboardHeatmap .sector-tile--xl,
+#dashboardHeatmap .sector-tile--tall { grid-column: auto; grid-row: auto; }
+.sector-movers-list {
+  max-height: 252px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent);
+  mask-image: linear-gradient(to bottom, #000 82%, transparent);
+}
+
+/* === One grid for the whole page ===
+   The lower section reuses the top grid's column math, so its vertical
+   edges sit exactly under the top columns:
+   - News sidebar starts where the Watchlist sidebar starts (Col 3)
+   - Sector movers start where Options/Mutual Funds start (Col 2) */
+.lower-grid {
+  column-gap: var(--dash-gap, 28px);
+  grid-template-columns: calc((100% - var(--dash-gap, 28px) * 2) * 0.70 + var(--dash-gap, 28px)) minmax(0, 1fr);
+}
+.heatmap-split {
+  grid-template-columns: 42fr 28fr;
+  column-gap: var(--dash-gap, 28px);
+}
+.heatmap-split > .sector-heatmap-grid { padding-right: 0; }
+.sector-movers-pane { border-left: 0; padding-left: 0; }
+/* the page-level 28px gap lives on .page-shell/.dash-surface; mirror the var here */
+.dash-surface { --dash-gap: 28px; }
+
+/* Rows inside flex-column lists must keep their height and scroll,
+   never shrink to squeeze into the list's fixed height. */
+.dash-list > *,
+.sector-movers-list > *,
+.ui-scroll > .market-row { flex-shrink: 0; }
+
+/* === Lists show whole rows only (never a half-cut row) === */
+.bento-watchlist { --mr-row: 38px; --mr-head: 28px; }
+.bento-watchlist .market-row { height: var(--mr-row); min-height: 0; }
+.bento-watchlist .wl-half-scroll {
+  flex: none;
+  height: calc(var(--mr-head) + var(--mr-row) * 5);   /* header + 5 whole rows */
+  padding: 0 !important;
+  min-height: 0;
+  max-height: none;
+}
+.bento-watchlist .movers-half-scroll {
+  flex: none;
+  height: calc(var(--mr-head) + var(--mr-row) * 7);   /* header + 7 whole rows */
+  padding: 0 !important;
+  min-height: 0;
+  max-height: none;
+}
+.sector-movers-list .dash-row { height: 52px; min-height: 0; }
+.sector-movers-list {
+  flex: none;
+  height: calc(52px * 5);          /* 5 rows */
+  max-height: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* Scroll lists render cleanly inside panels without Chromium mask-image paint bugs */
+#dashboardNewsList {
+  flex: 1 1 0;
+  height: calc(52px * 5 + 36px);
+  max-height: 310px;
+}
+
+/* Lower section: heatmap + movers, news as a right sidebar */
+.lower-grid { margin-top: 32px; }
+.heatmap-split { border-top: 0; }
+.heatmap-split > .sector-heatmap-grid { padding: 14px 18px 0 0; }
+.sector-movers-pane { padding-left: 8px; }
+.sector-movers-head { padding: 14px var(--dash-inset, 10px) 6px; }
+.sector-movers-list .dash-row { padding: 9px var(--dash-inset, 10px); }
+.lower-grid > section.ui-card {
+  border-left: 1px solid var(--border-default) !important;
+  padding-left: 18px;
+}
+
+/* ==========================================================
+   POLISH: ONE CONTROL SCALE
+   Audit found 12 different control heights (18–36px), 4 radii and
+   2 different "active" styles. Everything now snaps to:
+     header controls 32px · in-panel controls 28px · radius 6px
+     one active style (raised grey + light text) · avatars 24px
+   ========================================================== */
+
+/* Header: search, bell, account all 32px */
+.global-header .ui-command-input-wrap {
+  height: var(--ctl-h-md);
+  padding: 0 10px;
+  background: transparent;
+  border-color: var(--border-strong);
+  border-radius: var(--ctl-radius);
+}
+.global-header .ui-btn--icon,
+#userProfileBtn { height: var(--ctl-h-md); padding: 0 10px; }
+.global-header .ui-btn--icon { width: var(--ctl-h-md); padding: 0; }
+
+/* In-panel controls: 28px, radius 6 */
+.minichart-select,
+.cap-pill-btn,
+.panel-link,
+.ui-toggle-group {
+  height: var(--ctl-h-sm);
+  border-radius: var(--ctl-radius);
+}
+.panel-link { padding: 0 2px; }
+
+/* Segmented control (1D/1W/1M/1Y): 28px track, 22px segments */
+.ui-toggle-group { padding: 2px; align-items: stretch; }
+.ui-toggle-group .ui-toggle-btn {
+  height: auto;
+  padding: 0 10px;
+  border-radius: var(--ctl-radius-inner);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Gainers / Losers / Volume: same look as the segmented control (was blue pills) */
+.movers-pill {
+  height: var(--ctl-h-sm);
+  padding: 0 12px;
+  border-radius: var(--ctl-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.movers-pill:hover { color: var(--text-primary); border-color: transparent; background: var(--bg-muted); }
+.movers-pill.is-active {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+/* Cap filter: reads as a select (outline, 28px), not a pill */
+.cap-pill-btn {
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.cap-pill-btn:hover { background: var(--bg-muted); border-color: var(--border-strong); }
+
+/* P&L bar arrow: 28px square like other in-panel controls */
+.pnl-toggle { width: var(--ctl-h-sm); height: var(--ctl-h-sm); border-radius: var(--ctl-radius); }
+
+/* Avatars: one size (watchlist was 26, header 24) */
+.ticker-avatar { width: var(--avatar-size); height: var(--avatar-size); font-size: 11px; }
+
+/* Heatmap tiles: align with the section title (were 10px further left) */
+.heatmap-split > .sector-heatmap-grid { padding-left: var(--dash-inset, 10px); }
+.sector-movers-head { min-height: 44px; padding-top: 0; padding-bottom: 0; }
+.sector-tile { border-radius: 4px; }
+
+/* Scrolling lists: hide scrollbar chrome cleanly without CSS mask-image compositor blanking */
+.bento-watchlist .ui-scroll,
+.sector-movers-list,
+#dashboardNewsList {
+  scrollbar-width: none;
+  transform: translateZ(0);
+}
+.bento-watchlist .ui-scroll { overscroll-behavior: contain; }   /* the pinned panel keeps its own scroll */
+.sector-movers-list, #dashboardNewsList { overscroll-behavior: auto; }   /* page lists pass the wheel on to the page */
+.bento-watchlist .ui-scroll::-webkit-scrollbar,
+.sector-movers-list::-webkit-scrollbar,
+#dashboardNewsList::-webkit-scrollbar { display: none; }
+
+/* === Weight scale (B8) ===
+   600 only for what the eye should find first: symbols, section titles,
+   the headline prices. Everything else 500 or 400. */
+.dash-row-value,
+.ticker-avatar,
+.sector-tile-name,
+.sector-tile-pct,
+.dash-row-title,
+.pnl-quick-short,
+.pnl-quick-long { font-weight: 500; }
+.dash-row-title .dash-row-sym,
+.dash-row-sym { font-weight: 600; }
+
+/* Letter box on multi-line rows (Options): box aligns with the first line */
+.dash-row-left--top { align-items: flex-start; }
+.dash-row-left--top > .ticker-avatar { margin-top: 1px; }
+.dash-row-main--fill { flex: 1 1 auto; min-width: 0; }
+
+/* Inline numbers inside text (strikes, ratios, scores) use the number font (B4) */
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Header market status (A1): green dot when open, amber + muted text when closed */
+.market-status-time {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  padding-left: 6px;
+  margin-left: 2px;
+  border-left: 1px solid var(--border-strong);
+}
+.market-status-pill[data-state="closed"] { color: var(--text-muted); }
+.market-status-pill[data-state="closed"] .market-status-dot { background: var(--status-warning); }
+
+/* Positions: SL / TP column, row actions, empty state (A2, A3) */
+.pnl-sltp { white-space: nowrap; }
+.pnl-sltp-sep { margin: 0 4px; color: var(--text-muted); }
+.pnl-actions { text-align: right; white-space: nowrap; }
+.pnl-actions .ui-btn + .ui-btn { margin-left: 6px; }
+.pnl-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.pnl-empty .ui-btn { gap: 6px; }
+
+/* Edit SL/TP dialog */
+.pnl-edit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pnl-edit-hint { font-size: 11px; color: var(--text-muted); }
+.pnl-edit-error {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--market-red-border);
+  border-radius: var(--ctl-radius);
+  background: var(--market-red-soft);
+  color: var(--market-red);
+  font-size: 12px;
+}
+
+/* Expiry reminder in Options Signals (A7) */
+.expiry-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--dash-inset, 10px);
+  border-bottom: 1px solid var(--border-default);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.expiry-note-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex: none;
+}
+.expiry-note[data-urgency="today"] .expiry-note-dot { background: var(--market-red); }
+.expiry-note[data-urgency="today"] .expiry-note-when { color: var(--market-red); }
+.expiry-note[data-urgency="soon"] .expiry-note-dot { background: var(--status-warning); }
+.expiry-note[data-urgency="soon"] .expiry-note-when { color: var(--status-warning); }
+.expiry-note-when { font-weight: 500; color: var(--text-primary); }
+
+/* Pages whose side rail stays visible to 768px (Overview): the docked
+   Trade / Chain buttons in the P&L bar are only needed below that. */
+@media (min-width: 768px) {
+  body.has-side-rail .pnl-quick-actions { display: none; }
+}
+
+/* === Watchlist / Top Movers table (TradingView style) ===
+   Columns: Symbol · Last · Chg · Chg% · star. Header sticks while scrolling. */
+.bento-watchlist { --mr-cols: minmax(0, 1fr) 68px 54px 58px 16px; }
+.mr-head,
+.bento-watchlist .market-row {
+  display: grid;
+  grid-template-columns: var(--mr-cols);
+  align-items: center;
+  column-gap: 5px;
+  padding: 0 var(--dash-inset, 10px);
+}
+.mr-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: var(--mr-head);
+  background: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-default);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.mr-cell-sym { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.mr-sym-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.mr-num {
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.mr-head .mr-num { font-family: var(--font-heading); font-size: 12px; }
+.mr-last { color: var(--text-primary); font-weight: 500; }
+/* A hairline under every ticker row (Watchlist + Gainers / Losers / Volume) */
+.bento-watchlist .market-row { border-bottom: 1px solid var(--border-default); }
+.bento-watchlist .market-row .wl-star-btn { width: 16px; height: 16px; padding: 0; justify-self: end; }
+
+/* === Fixed right tool strip: show it and make room for it ===
+   rail-lg pages (Dashboard) show it from 1200px, rail-md pages (Overview,
+   Chart) from 768px. Below that, Trade / Chain dock inside the P&L bar. */
+@media (min-width: 1200px) {
+  body.rail-lg .ui-rail { display: flex; }
+  body.rail-lg .page-shell {
+    max-width: calc(1520px + var(--rail-w));
+    padding-right: calc(18px + var(--rail-w));
+  }
+}
+@media (min-width: 768px) {
+  body.rail-md .ui-rail { display: flex; }
+  body.rail-md .page-shell {
+    max-width: calc(1520px + var(--rail-w));
+    padding-right: calc(18px + var(--rail-w));
+  }
+}
+
+/* === Floating glass nav pill (appears once the nav tab row scrolls away) === */
+.nav-pill {
+  position: fixed;
+  top: 67px;                         /* set by JS: 10px under the pinned header */
+  left: var(--pill-center, 50%);   /* centred over the main column on the dashboard */
+  z-index: 85;                       /* under the header (90), over page content and the P&L bar */
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Dark glass: near-black tint + light blur (same material as the P&L bar) */
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -8px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+}
+.nav-pill::-webkit-scrollbar { display: none; }
+.nav-pill[data-visible="true"] {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+.nav-pill-item {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-heading);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.nav-pill-item:hover { color: var(--text-primary); background: rgba(255, 255, 255, 0.08); }
+.nav-pill-item:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
+.nav-pill-item.is-active { background: var(--text-primary); color: var(--text-inverse); }
+@media (max-width: 767px) {
+  .nav-pill-item { height: 30px; padding: 0 12px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill { transition: none; }
+}
+
+/* ==========================================================
+   DASHBOARD LAYOUT: main column + pinned side panel
+   Left: charts, ideas, heatmap + sector movers, then News below.
+   Right (>= 1200px): Watchlist + Top Movers stay pinned in view while the
+   page scrolls (TradingView-style). A resize handle between the two lists
+   lets you decide how much room each gets. Below 1200px the panel simply
+   sits in the page flow.
+   ========================================================== */
+.dash-main { min-width: 0; }
+/* Panel headers in the side panel match the other panels (44px row, 15px title, same inset) */
+.dash-side .panel-head { min-height: 44px; padding: 0 var(--dash-inset, 10px); }
+.dash-side .panel-title { font-size: 15px; }
+
+/* Open layout: the pinned panel is not a boxed card */
+.dash-side > .ui-card { border: 0; border-radius: 0; background: transparent; overflow: visible; }
+
+/* News sits BELOW the heatmap + sector movers as one full-width section */
+.lower-grid { grid-template-columns: 1fr; row-gap: 32px; margin-top: 32px; }
+.lower-grid > section.ui-card { border-left: 0 !important; padding-left: 0; }
+#dashboardNewsList.news-grid {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  max-height: none;
+  overflow: visible;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* shadcn/ui Resizable handle (horizontal): 1px line, 24x4 grip, 4px hit area */
+.resize-handle {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 100%;
+  height: 1px;
+  margin: 10px 0;
+  background: var(--border-default);
+  cursor: row-resize;
+  touch-action: none;
+  outline: none;
+}
+.resize-handle::after {            /* generous invisible hit area */
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 14px;
+  transform: translateY(-50%);
+}
+.resize-grip {
+  z-index: 10;
+  display: flex;
+  flex-shrink: 0;
+  width: 24px;
+  height: 4px;
+  border-radius: 10px;
+  background: var(--border-strong);
+  transition: background-color 0.15s ease;
+}
+.resize-handle:hover .resize-grip,
+.resize-handle[data-separator="active"] .resize-grip { background: var(--text-muted); }
+.resize-handle:focus-visible { box-shadow: 0 0 0 1px var(--brand-primary); }
+body.is-resizing { cursor: row-resize; user-select: none; }
+body.is-resizing * { cursor: row-resize !important; }
+
+@media (min-width: 1200px) {
+  .bento-wrapper {
+    --side-w: clamp(320px, 27vw, 390px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--side-w);
+    column-gap: var(--dash-gap);
+    align-items: start;
+  }
+  /* The right column is an empty spacer in the grid; the panel is FIXED on screen,
+     so it cannot move at all while the page scrolls. Its top lines up with the
+     other panels (under the Home / Market row) and its bottom edge sits right
+     on top of the Unrealized P&L bar line. left/width are set from the spacer
+     by script (see placeSidePanel in dashboard-page.js). */
+  .dash-side-spacer { display: block; min-height: 1px; }
+  .dash-side {
+    position: fixed;
+    top: var(--panel-top);          /* same line as the other panels (just under the Home / Market row) */
+    bottom: var(--pnl-bar-h);
+    z-index: 66;
+    display: flex;
+    flex-direction: column;
+    padding-left: 18px;
+    border-left: 1px solid var(--border-default);
+    background: var(--bg-canvas);
+  }
+  .dash-side > .bento-watchlist {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;   /* the split can push Top Movers' tabs out of view */
+    border-left: 0 !important;
+    padding-left: 0 !important;
+  }
+  /* Lists fill the panel; the handle decides the Watchlist share */
+  .dash-side .bento-watchlist .wl-half-scroll {
+    flex: none;
+    /* default: five rows, but never taller than the list itself (no empty gap under a short watchlist) */
+    height: var(--wl-list-h, min(var(--wl-content-h, 999px), calc(var(--mr-head) + var(--mr-row) * 5)));
+  }
+  .dash-side .bento-watchlist .movers-half-scroll {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+  /* Quick Trade / Option Chain sheet covers the pinned panel */
+  .bento-wrapper .ui-sheet {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    left: 18px;
+    width: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-panel);
+  }
+}
+
+/* Footer inside the main column: no extra page padding of its own */
+.dash-main .page-shell { padding: 0; max-width: none; margin: 0; }
+.dash-main .ui-footer { margin-top: 32px; }
+
+@media (max-width: 1199px) {
+  .dash-side-spacer { display: none; }
+  #app-shell-footer { order: 4; }
+  .resize-handle { display: none; }
+  /* Single column: grid, then Watchlist/Top Movers, then heatmap + news */
+  .bento-wrapper { flex-direction: column; gap: 28px; }
+  .dash-main { display: contents; }
+  .bento-grid { flex: none; order: 1; }
+  .dash-side { order: 2; }
+  .lower-grid { order: 3; margin-top: 0; }
+}
+
+/* === Tool panels (Calendar, Alerts) inside the right slide-over sheet === */
+.tool-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 6px;
+  font-family: var(--font-heading);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.tool-empty { padding: 14px 2px; font-size: 13px; color: var(--text-muted); }
+.cal-day {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border-default);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.cal-day.is-today { color: var(--text-primary); }
+.cal-rel { font-weight: 500; color: var(--text-muted); }
+.cal-row,
+.alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-default);
+  color: var(--text-primary);
+}
+a.cal-row:hover { background: var(--bg-muted); }
+.cal-main { min-width: 0; }
+.cal-title { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.cal-title a:hover { text-decoration: underline; }
+.cal-detail { margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+.alert-row.is-done { opacity: 0.7; }
+.alert-form { display: flex; flex-direction: column; gap: 12px; }
+.alert-op { width: 100%; }
+.alert-op .ui-toggle-btn { flex: 1; }
+.alert-now { font-size: 12px; color: var(--text-muted); }
+.alert-submit { width: 100%; gap: 6px; }
+
+/* Tablet (768-1199): the tool strip stays visible, so the slide-over sheet opens beside it */
+@media (min-width: 768px) and (max-width: 1199px) {
+  body .bento-wrapper .ui-sheet { right: var(--rail-w); }
+}
+
+/* === Responsive Breakpoints === */
+/* Standard Laptop (1200px - 1380px): keep full ticker names visible alongside sparklines */
+@media (max-width: 1380px) and (min-width: 1200px) {
+  .bento-wrapper { --dash-gap: 20px; }
+  .bento-watchlist { padding-left: 14px; }
+  .bento-watchlist { --mr-cols: minmax(0, 1fr) 70px 56px 18px; }
+  .bento-watchlist .mr-chg { display: none; }          /* narrow column: drop absolute Chg, keep Last + Chg% */
+}
+
+@media (max-width: 1199px) {
+  .bento-grid {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto;
+    row-gap: 24px;
+  }
+  .bento-minichart { grid-column: 1 / span 2; grid-row: auto; border-bottom: 1px solid var(--border-default) !important; padding-bottom: 14px; }
+  .bento-stock-rec { grid-column: 1; grid-row: auto; border-bottom: 1px solid var(--border-default); padding-bottom: 12px; }
+  .bento-options-trade { grid-column: 2; grid-row: auto; border-bottom: 1px solid var(--border-default); padding-bottom: 12px; }
+  .bento-mf-rec { grid-column: 1 / span 2; grid-row: auto; border-bottom: 1px solid var(--border-default); padding-bottom: 14px; }
+  #mfRecList {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--dash-gap, 28px);
+  }
+  #mfRecList > .dash-row:nth-child(2) { border-top: 0; }
+  /* Watchlist + Top Movers pair cleanly side-by-side without dead voids */
+  .bento-watchlist {
+    grid-column: 1 / span 2;
+    grid-row: auto;
+    border-left: 0 !important;
+    padding-left: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto 1fr;
+    column-gap: var(--dash-gap, 28px);
+    align-items: start;
+  }
+  .bento-watchlist .wl-panel-head { grid-column: 1; grid-row: 1; }
+  .bento-watchlist .wl-half-scroll { grid-column: 1; grid-row: 2 / span 2; margin-top: 0; height: calc(var(--mr-head) + var(--mr-row) * 7 + 46px); }
+  .bento-watchlist .movers-panel-head { grid-column: 2; grid-row: 1; margin-top: 0 !important; }
+  .bento-watchlist .movers-controls-bar { grid-column: 2; grid-row: 2; }
+  .bento-watchlist .movers-half-scroll { grid-column: 2; grid-row: 3; }
+  .bento-watchlist .wl-half-scroll + .ui-separator + .panel-head { margin-top: 0; }
+
+  .lower-grid { grid-template-columns: 1fr; }
+
+  /* Rail gives its width back to the grid; quick actions dock cleanly inside P&L bar */
+  .pnl-quick-actions { display: inline-flex; }
+  .page-shell { padding-bottom: 36px; }
+  .pnl-bar .pnl-dropup { left: 12px; right: 12px; }
+  .bento-wrapper .ui-sheet {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: var(--pnl-bar-h);
+    width: min(380px, 100vw);
+    z-index: var(--z-dialog);
+    border-radius: 0;
+    border-width: 0 0 0 1px;
+    transform: translateX(100%);
+  }
+  .bento-wrapper .ui-sheet[data-open="true"] { transform: translateX(0); }
+
+  /* News drops below the heatmap: no sidebar line */
+  .lower-grid > section.ui-card { border-left: 0 !important; padding-left: 0; }
+  #dashboardNewsList { height: auto; max-height: 320px; }
+}
+
+@media (max-width: 767px) {
+  .page-shell { padding: 0 12px 32px; }
+  /* Fixed P&L bar: keep compact label + value + Trade + Chain + toggle on one row */
+  .pnl-bar-inner { padding: 0 12px; }
+  .pnl-bar-row { padding: 0; gap: 8px; }
+  .pnl-bar-left, .pnl-bar-right { gap: 8px; }
+  .pnl-bar .pnl-meta,
+  .pnl-bar .ui-switch-label { display: none; }
+  .pnl-bar .pnl-dropup { left: 8px; right: 8px; }
+  .pnl-quick-actions .ui-btn { height: 28px; padding: 0 8px; gap: 4px; font-size: 11px; }
+  .pnl-quick-long { display: none; }
+  .pnl-quick-short { display: inline; }
+
+  .global-header-inner { padding: 0 12px; gap: 8px; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .header-actions { gap: 6px; }
+  .brand-logo-desktop { display: none; }
+  .brand-logo-mobile { display: block; }
+  .market-status-pill { display: none; }
+  .ui-kbd { display: none; }
+  .ui-command .ui-command-list {
+    position: fixed;
+    top: 60px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+    max-height: 60vh;
+  }
+  .primary-nav-inner {
+    padding: 0 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  }
+  .primary-nav-inner::-webkit-scrollbar { display: none; }
+
+  .bento-grid { grid-template-columns: 1fr; row-gap: 24px; }
+  #mfRecList { display: flex; flex-direction: column; }
+  /* Minichart header: price row first, range toggle wraps below it */
+  .bento-minichart .panel-head { flex-wrap: wrap; row-gap: 8px; padding-top: 12px; padding-bottom: 4px; }
+  .bento-minichart .minichart-head-left { flex-wrap: wrap; row-gap: 4px; }
+  .bento-minichart,
+  .bento-stock-rec,
+  .bento-options-trade,
+  .bento-mf-rec,
+  .bento-watchlist { grid-column: 1; }
+  .bento-watchlist { display: flex; flex-direction: column; }
+  .bento-watchlist .wl-half-scroll + .ui-separator + .panel-head { margin-top: 18px; }
+  .bento-watchlist .wl-half-scroll,
+  .bento-watchlist .movers-half-scroll { height: calc(var(--mr-head) + var(--mr-row) * 5); }
+
+  .ui-rail { display: none; }
+
+  .bento-wrapper .ui-sheet,
+  .ui-sheet {
+    position: fixed;
+    inset: 0 0 var(--pnl-bar-h) auto;
+    right: 0;
+    width: 100vw;
+    z-index: var(--z-dialog);
+    border-radius: 0;
+    transform: translateX(100%);
+  }
+
+  .heatmap-split { grid-template-columns: 1fr; }
+  .sector-movers-pane { border-left: 0; border-top: 1px solid var(--border-default); padding-left: 0; margin-top: 14px; }
+  .heatmap-split > .sector-heatmap-grid { padding: 12px 0 0; }
+  #dashboardHeatmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #dashboardHeatmap .sector-tile--xl { grid-column: span 2; }
+  #dashboardHeatmap .sector-tile--tall { grid-row: span 1; }
+}
+
+@media (max-width: 480px) {
+  .pnl-label-full { display: none; }
+  .pnl-label-short { display: inline; }
+  .pnl-value { font-size: 14px; }
+}
+
+/* === Ticker Overview (open dashboard layout) ===
+   Same rules as the Dashboard: no card fills, hairline dividers only. The page
+   body is .dash-main; Watchlist + Top Movers come from the shared side panel. */
+.ov-head {
+  display: flex; align-items: center; gap: 16px 24px; flex-wrap: wrap;
+  padding: 4px 0 14px;
+}
+.ov-head-main { min-width: 0; flex: 1 1 220px; }
+.ov-title-row { display: flex; align-items: baseline; gap: 10px; }
+.ov-symbol { font-size: 24px; font-weight: 700; letter-spacing: .01em; line-height: 1.15; }
+.ov-sector { font-size: 12px; color: var(--text-muted); }
+.ov-name { margin-top: 2px; font-size: 13px; color: var(--text-secondary); }
+.ov-quote { display: flex; align-items: baseline; gap: 10px; }
+.ov-price { font-size: 24px; font-weight: 700; }
+.ov-change { font-size: 14px; font-weight: 600; }
+.ov-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ov-section { padding: 16px 0 0; }
+.ov-section + .ov-section { border-top: 1px solid var(--border-default); }
+.ov-section .panel-head { padding: 0 0 10px; min-height: 0; }
+.ov-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ov-ohlc { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; font-size: 12px; color: var(--text-secondary); }
+.ov-ohlc b { font-weight: 600; margin-left: 4px; color: var(--text-primary); }
+.ov-ohlc b.ui-text-green { color: var(--market-green); } .ov-ohlc b.ui-text-red { color: var(--market-red); }
+.ov-ohlc-sep { width: 1px; height: 12px; background: var(--border-default); align-self: center; margin: 0 4px; }
+.ov-keystats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+.ov-keystats strong, .ov-chart-foot strong { color: var(--text-primary); font-weight: 600; margin-left: 4px; }
+.ov-chart { height: 320px; }
+.ov-chart-foot {
+  display: flex; gap: 18px; flex-wrap: wrap; padding: 10px 0 16px;
+  font-size: 12px; color: var(--text-muted);
+}
+.ov-split {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border-top: 1px solid var(--border-default);
+}
+.ov-split > .ov-section { border-top: 0; }
+.ov-split > .ov-section:first-child { padding-right: 24px; }
+.ov-split > .ov-section + .ov-section { border-left: 1px solid var(--border-default); padding-left: 24px; }
+.ov-rec-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.ov-rec-conf { font-size: 13px; font-weight: 600; }
+.ov-rec-bar { margin-bottom: 14px; }
+.ov-news-scroll { max-height: 230px; }
+.ov-news-item { cursor: pointer; padding: 10px 0; border-radius: 0; }
+.ov-news-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-size: 11px; color: var(--text-muted); }
+.ov-news-title { font-size: 13px; font-weight: 600; line-height: 1.4; }
+/* Key/value strips: hairline-separated cells, no boxes */
+.ov-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.ov-stats > div { padding: 12px 16px 12px 0; border-top: 1px solid var(--border-default); }
+.ov-stats span { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+.ov-stats strong { font-size: 16px; font-weight: 700; }
+.ov-stats--3 { grid-template-columns: repeat(3, 1fr); }
+/* the page being viewed, highlighted inside the shared watchlist */
+.market-row.is-current { background: var(--bg-elevated); }
+@media (max-width: 1023px) {
+  .ov-split { grid-template-columns: 1fr; }
+  .ov-split > .ov-section:first-child { padding-right: 0; }
+  .ov-split > .ov-section + .ov-section { border-left: 0; padding-left: 0; border-top: 1px solid var(--border-default); }
+  .ov-chart { height: 260px; }
+}
+
+
+/* === Optional side panel (pages with data-rail-watchlist): Chart, Overview ===
+   The Watchlist + Top Movers panel is hidden until the rail button is pressed. */
+/* Side panel hidden until the rail button is pressed */
+@media (min-width: 1200px) {
+  .bento-wrapper[data-side="closed"] { grid-template-columns: minmax(0, 1fr); }
+  .bento-wrapper[data-side="closed"] .dash-side-spacer,
+  .bento-wrapper[data-side="closed"] .dash-side { display: none; }
+}
+@media (max-width: 1199px) {
+  /* below 1200 the panel is a drawer beside the rail, like the sheet */
+  .bento-wrapper[data-side] .dash-side-spacer { display: none; }
+  .bento-wrapper[data-side] .dash-side {
+    position: fixed; order: 0;
+    top: var(--panel-top); bottom: var(--pnl-bar-h);
+    right: var(--rail-w); left: auto; width: min(340px, calc(100vw - var(--rail-w)));
+    z-index: 66; display: none; flex-direction: column;
+    padding-left: 12px; border-left: 1px solid var(--border-default); background: var(--bg-canvas);
+  }
+  .bento-wrapper[data-side="open"] .dash-side { display: flex; }
+}
+
+/* Slide-over sheet (Trade / Option Chain / Calendar / Alerts): fixed, docked
+   against the tool strip so it can never slide under it or off the screen. */
+body[data-rail-watchlist] .bento-wrapper > .ui-sheet {
+  position: fixed;
+  top: var(--panel-top); bottom: var(--pnl-bar-h);
+  right: var(--rail-w); left: auto;
+  width: min(340px, calc(100vw - var(--rail-w)));
+  z-index: 67;
+  border-radius: 0; border-width: 0 0 0 1px; border-color: var(--border-default);
+  box-shadow: none; background: var(--bg-canvas);
+  transform: translateX(calc(100% + 60px)); opacity: 0; visibility: hidden; pointer-events: none;
+}
+body[data-rail-watchlist] .bento-wrapper > .ui-sheet[data-open="true"] { transform: none; opacity: 1; visibility: visible; pointer-events: auto; }
+/* With the Watchlist + Top Movers panel open, the Trade / Option Chain / Calendar / Alerts sheet opens directly ON TOP of
+   it: same left edge, same width, same height (script publishes the panel's box as --sheet-left / --sheet-w). */
+@media (min-width: 1200px) {
+  body[data-rail-watchlist] .bento-wrapper[data-side="open"] > .ui-sheet { left: var(--sheet-left, auto); right: auto; width: var(--sheet-w, min(340px, calc(100vw - var(--rail-w)))); }
+}
+
+
+/* Vertical resize handle between chart and Watchlist (mirrors the horizontal one in the panel) */
+.side-vhandle {
+  position: fixed; top: var(--panel-top); bottom: var(--pnl-bar-h);
+  width: 12px; display: none; align-items: center; justify-content: center;
+  z-index: 67; cursor: col-resize; touch-action: none; outline: none;
+}
+.side-vgrip { width: 4px; height: 24px; border-radius: 10px; background: var(--border-strong); transition: background-color .15s ease; }
+.side-vhandle:hover .side-vgrip, .side-vhandle[data-separator="active"] .side-vgrip { background: var(--text-muted); }
+.side-vhandle:focus-visible { box-shadow: 0 0 0 1px var(--brand-primary); }
+body.is-resizing-v { cursor: col-resize; user-select: none; }
+body.is-resizing-v * { cursor: col-resize !important; }
+
+@media (max-width: 767px) {
+  /* no tool strip on phones: drawers use the full width above the P&L bar */
+  .bento-wrapper[data-side] .dash-side { right: 0; width: 100vw; }
+  body[data-rail-watchlist] .bento-wrapper > .ui-sheet { right: 0; width: 100vw; }
+}
+
+/* Ticker tape: hairline separator between neighbouring tickers (centred in the 24px gap) */
+.ticker-tape-item { position: relative; }
+.ticker-tape-item::after {
+  content: ""; position: absolute; right: -13px; top: 50%; width: 1px; height: 14px;
+  transform: translateY(-50%); background: var(--border-default, rgba(255,255,255,0.14)); pointer-events: none;
+}
+
+/* === Positions drop-up: black glass ===
+   Pure black tint + strong blur (no white sheen, so it reads black, not grey). The bar's own glass lives on a ::before
+   layer so the drop-up (a child of the bar) is not inside a backdrop-filter ancestor and can blur the page behind it. */
+.pnl-bar { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-top: 0; }
+.pnl-bar::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: rgba(0, 0, 0, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+/* while the drop-up is open it sits flush on the bar: the seam line disappears so the two read as one piece */
+.pnl-bar:has(.pnl-dropup[data-open="true"])::before { border-top-color: transparent; }
+.pnl-bar-inner { z-index: 1; }
+.pnl-bar .pnl-dropup {
+  bottom: 100%;                       /* no gap: it grows straight out of the bar */
+  padding: 6px 6px 0;
+  background: rgba(0, 0, 0, 0.62);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.1); border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.6);
+}
+.pnl-bar .ui-table th, .ch-positions .ui-table th { background: rgba(0, 0, 0, 0.4); backdrop-filter: blur(6px); }
+.pnl-bar .ui-table td, .ch-positions .ui-table td { border-bottom-color: rgba(255, 255, 255, 0.06); }
+.pnl-bar .ui-table tbody tr:hover td, .ch-positions .ui-table tbody tr:hover td { background: rgba(255, 255, 255, 0.05); }
+.pnl-bar .ui-table-wrap, .ch-positions .ui-table-wrap { background: transparent; border-color: transparent; }
+.pnl-bar .pnl-dropup .ui-btn--outline { background: transparent; border-color: rgba(255, 255, 255, 0.18); }
+.pnl-bar .pnl-dropup .ui-btn--outline:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+
+/* A page without the bottom P&L bar (the chart page) gets its height back */
+body.no-pnl-bar { --pnl-bar-h: 0px; }
+body.no-pnl-bar .pnl-bar { display: none; }
+

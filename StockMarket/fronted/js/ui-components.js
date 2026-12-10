@@ -1,0 +1,1137 @@
+/* ==========================================================
+   LEVERAGE — SHARED UI SHELL & SHADCN COMPONENT CONTROLLERS
+   Header, Global Command Search, Back Bar, Popovers, Dialogs,
+   Right Sheet Drawer, Tabs, Accordions & Sonner Toasts.
+   ========================================================== */
+(function (global) {
+  var NAV_ITEMS = [
+    { id: 'home', label: 'HOME', href: 'index.html' },
+    { id: 'stocks', label: 'STOCKS', href: 'stocks.html' },
+    { id: 'market', label: 'MARKET', href: 'market.html' },
+    { id: 'options', label: 'OPTIONS', href: 'options.html' },
+    { id: 'mf', label: 'MF', href: 'mf.html' },
+    { id: 'portfolio', label: 'PORTFOLIO', href: 'portfolio.html' },
+    { id: 'news', label: 'NEWS', href: 'news.html' }
+  ];
+
+  function icon(name, size) {
+    return global.LEVERAGE_ICONS ? global.LEVERAGE_ICONS.svg(name, size || 16) : '';
+  }
+
+  function fmtNum(n, decimals) {
+    if (n === null || n === undefined || isNaN(n)) return '--';
+    return Number(n).toLocaleString('en-IN', {
+      minimumFractionDigits: decimals !== undefined ? decimals : 2,
+      maximumFractionDigits: decimals !== undefined ? decimals : 2
+    });
+  }
+
+  /* === Back Navigation === */
+  global.leverageGoBack = function () {
+    // Go to the page you actually came from; only fall back to Home when this tab has no earlier page
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      window.location.href = 'index.html';
+    }
+  };
+
+  /* === Sonner-Style Toast === */
+  function ensureToastContainer() {
+    var c = document.getElementById('uiToastContainer');
+    if (!c) {
+      c = document.createElement('div');
+      c.id = 'uiToastContainer';
+      c.className = 'ui-toast-container';
+      document.body.appendChild(c);
+    }
+    return c;
+  }
+
+  function toast(title, desc, type) {
+    var c = ensureToastContainer();
+    var iconName = type === 'error' ? 'alert-triangle' : type === 'info' ? 'info' : 'check-circle-2';
+    var iconColor = type === 'error' ? 'var(--market-red)' : type === 'info' ? 'var(--brand-highlight)' : 'var(--market-green)';
+    var el = document.createElement('div');
+    el.className = 'ui-toast';
+    el.innerHTML =
+      '<span style="color:' + iconColor + ';margin-top:1px;">' + icon(iconName, 17) + '</span>' +
+      '<div style="flex:1;">' +
+        '<div class="ui-toast-title">' + title + '</div>' +
+        (desc ? '<div class="ui-toast-desc">' + desc + '</div>' : '') +
+      '</div>' +
+      '<button class="ui-btn ui-btn--ghost ui-btn--icon-sm" aria-label="Dismiss">' + icon('x', 14) + '</button>';
+    el.querySelector('button').addEventListener('click', function () { el.remove(); });
+    c.appendChild(el);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, 3800);
+  }
+
+  /* === Dialogs (4px Light Blur Backdrop) === */
+  function openDialog(id) {
+    var bd = document.getElementById(id);
+    if (!bd) return;
+    bd.setAttribute('data-open', 'true');
+  }
+  function closeDialog(id) {
+    var bd = document.getElementById(id);
+    if (!bd) return;
+    bd.setAttribute('data-open', 'false');
+  }
+
+  /* === Tabs Controller === */
+  function initTabs(root) {
+    (root || document).querySelectorAll('[data-tabs]').forEach(function (group) {
+      var triggers = group.querySelectorAll('[data-tab-target]');
+      var panels = group.querySelectorAll('[data-tab-panel]');
+      triggers.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-tab-target');
+          triggers.forEach(function (t) {
+            var active = t === btn;
+            t.classList.toggle('is-active', active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          panels.forEach(function (p) {
+            p.classList.toggle('is-active', p.getAttribute('data-tab-panel') === target);
+          });
+        });
+      });
+    });
+  }
+
+  /* === Accordions === */
+  function initAccordions(root) {
+    (root || document).querySelectorAll('.ui-accordion-trigger').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var item = btn.closest('.ui-accordion-item');
+        if (!item) return;
+        var open = item.getAttribute('data-open') === 'true';
+        item.setAttribute('data-open', open ? 'false' : 'true');
+      });
+    });
+  }
+
+  /* === Input OTP Controller (shadcn/ui input-otp) === */
+  function initOTP(root, onComplete) {
+    (root || document).querySelectorAll('.ui-otp').forEach(function (otp) {
+      var slots = Array.prototype.slice.call(otp.querySelectorAll('.ui-otp-slot'));
+      function getValue() { return slots.map(function (s) { return s.value; }).join(''); }
+      function setInvalid(flag) {
+        slots.forEach(function (s) { s.setAttribute('aria-invalid', flag ? 'true' : 'false'); });
+      }
+      slots.forEach(function (slot, idx) {
+        slot.addEventListener('input', function () {
+          setInvalid(false);
+          var val = slot.value.replace(/[^0-9a-zA-Z]/g, '');
+          if (val.length > 1) {
+            for (var k = 0; k < val.length && (idx + k) < slots.length; k++) {
+              slots[idx + k].value = val[k];
+            }
+            var nextIdx = Math.min(idx + val.length, slots.length - 1);
+            slots[nextIdx].focus();
+          } else {
+            slot.value = val;
+            if (slot.value && idx < slots.length - 1) slots[idx + 1].focus();
+          }
+          var full = getValue();
+          if (full.length === slots.length && onComplete) onComplete(full, otp, setInvalid);
+        });
+        slot.addEventListener('keydown', function (e) {
+          if (e.key === 'Backspace' && !slot.value && idx > 0) {
+            slots[idx - 1].value = '';
+            slots[idx - 1].focus();
+          } else if (e.key === 'ArrowLeft' && idx > 0) {
+            slots[idx - 1].focus();
+          } else if (e.key === 'ArrowRight' && idx < slots.length - 1) {
+            slots[idx + 1].focus();
+          }
+        });
+        slot.addEventListener('paste', function (e) {
+          var txt = (e.clipboardData || window.clipboardData).getData('text').replace(/\s+/g, '');
+          if (!txt) return;
+          e.preventDefault();
+          setInvalid(false);
+          for (var i = 0; i < slots.length; i++) slots[i].value = txt[i] || '';
+          var focusIdx = Math.min(txt.length, slots.length - 1);
+          slots[focusIdx].focus();
+          var full = getValue();
+          if (full.length === slots.length && onComplete) onComplete(full, otp, setInvalid);
+        });
+      });
+      otp.getOtpValue = getValue;
+      otp.setOtpInvalid = setInvalid;
+    });
+  }
+
+  /* === Auth Modal (login-03 & signup-01 + OTP over 4px Light Blur) === */
+  function renderAuthModal() {
+    if (document.getElementById('authDialogBackdrop')) return;
+    var wrap = document.createElement('div');
+    wrap.innerHTML =
+      '<div class="ui-dialog-backdrop" id="authDialogBackdrop" data-open="false">' +
+        '<div class="ui-dialog" style="width:min(410px,94vw);" role="dialog" aria-modal="true">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
+            '<img src="assets/Leverage_Horizontal_White.svg" alt="LEVERAGE" style="height:22px;width:auto;" />' +
+            '<button class="ui-btn ui-btn--ghost ui-btn--icon-sm" id="closeAuthDialogBtn" aria-label="Close">' + icon('x', 16) + '</button>' +
+          '</div>' +
+          '<div id="authViewLogin">' +
+            '<div style="text-align:center;margin-bottom:14px;">' +
+              '<h3 class="ui-dialog-title">Welcome back</h3>' +
+              '<p class="ui-dialog-desc">Login with your Apple or Google account</p>' +
+            '</div>' +
+            '<div style="display:flex;flex-direction:column;gap:8px;">' +
+              '<button type="button" class="ui-btn ui-btn--outline social-auth-btn" style="width:100%;">Login with Apple</button>' +
+              '<button type="button" class="ui-btn ui-btn--outline social-auth-btn" style="width:100%;">Login with Google</button>' +
+            '</div>' +
+            '<div class="ui-auth-divider"><span>Or continue with</span></div>' +
+            '<form id="loginForm" style="display:flex;flex-direction:column;gap:12px;">' +
+              '<div class="ui-field"><label class="ui-label">Email</label><input class="ui-input" type="email" id="loginEmail" placeholder="m@example.com" autocomplete="email" required /></div>' +
+              '<div class="ui-field">' +
+                '<div style="display:flex;justify-content:space-between;align-items:center;"><label class="ui-label">Password</label><button type="button" id="authForgotBtn" style="background:none;border:none;color:var(--text-secondary);font-size:11px;cursor:pointer;padding:0;">Forgot your password?</button></div>' +
+                '<input class="ui-input" type="password" id="loginPass" placeholder="Password" autocomplete="current-password" required />' +
+              '</div>' +
+              '<button type="submit" class="ui-btn ui-btn--white" style="width:100%;margin-top:4px;">Login</button>' +
+              '<p style="text-align:center;font-size:12px;color:var(--text-secondary);margin:4px 0 0;">Don\'t have an account? <button type="button" id="switchToSignupBtn" style="background:none;border:none;color:var(--text-primary);text-decoration:underline;cursor:pointer;font-size:12px;padding:0;">Sign up</button></p>' +
+            '</form>' +
+          '</div>' +
+          '<div id="authViewSignup" hidden>' +
+            '<div style="margin-bottom:14px;">' +
+              '<h3 class="ui-dialog-title">Create an account</h3>' +
+              '<p class="ui-dialog-desc">Enter your information below to create your account</p>' +
+            '</div>' +
+            '<form id="signupForm" style="display:flex;flex-direction:column;gap:11px;">' +
+              '<div class="ui-field"><label class="ui-label">Full Name</label><input class="ui-input" type="text" id="signupName" placeholder="John Doe" required /></div>' +
+              '<div class="ui-field"><label class="ui-label">Email</label><input class="ui-input" type="email" id="signupEmail" placeholder="m@example.com" required /><span style="font-size:11px;color:var(--text-muted);">We\'ll use this to contact you. We will not share your email.</span></div>' +
+              '<div class="ui-field"><label class="ui-label">Password</label><input class="ui-input" type="password" id="signupPass" minlength="8" required /><span style="font-size:11px;color:var(--text-muted);">Must be at least 8 characters long.</span></div>' +
+              '<div class="ui-field"><label class="ui-label">Confirm Password</label><input class="ui-input" type="password" id="signupConfirm" minlength="8" required /><span style="font-size:11px;color:var(--text-muted);">Please confirm your password.</span></div>' +
+              '<button type="submit" class="ui-btn ui-btn--white" style="width:100%;margin-top:2px;">Create Account</button>' +
+              '<button type="button" class="ui-btn ui-btn--outline social-auth-btn" style="width:100%;">Sign up with Google</button>' +
+              '<p style="text-align:center;font-size:12px;color:var(--text-secondary);margin:4px 0 0;">Already have an account? <button type="button" id="switchToLoginBtn" style="background:none;border:none;color:var(--text-primary);text-decoration:underline;cursor:pointer;font-size:12px;padding:0;">Sign in</button></p>' +
+            '</form>' +
+          '</div>' +
+          '<div id="authViewOtp" hidden>' +
+            '<div style="text-align:center;margin-bottom:16px;">' +
+              '<h3 class="ui-dialog-title">Verify your email</h3>' +
+              '<p class="ui-dialog-desc" id="otpTargetDesc">Enter the 6-digit OTP code sent to your email (Demo: any 6 digits)</p>' +
+            '</div>' +
+            '<div style="display:flex;justify-content:center;margin:14px 0;">' +
+              '<div class="ui-otp" id="modalOtpInput">' +
+                '<div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" aria-label="Digit 1" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" aria-label="Digit 2" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" aria-label="Digit 3" /></div>' +
+                '<span class="ui-otp-sep">-</span>' +
+                '<div class="ui-otp-group"><input class="ui-otp-slot" maxlength="1" inputmode="numeric" aria-label="Digit 4" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" aria-label="Digit 5" /><input class="ui-otp-slot" maxlength="1" inputmode="numeric" aria-label="Digit 6" /></div>' +
+              '</div>' +
+            '</div>' +
+            '<button type="button" class="ui-btn ui-btn--white" id="verifyModalOtpBtn" style="width:100%;margin-top:8px;">Verify &amp; Continue</button>' +
+            '<button type="button" class="ui-btn ui-btn--ghost" id="backFromOtpBtn" style="width:100%;margin-top:6px;">Back to Sign In</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(wrap.firstChild);
+
+    var vLogin = document.getElementById('authViewLogin');
+    var vSignup = document.getElementById('authViewSignup');
+    var vOtp = document.getElementById('authViewOtp');
+    var pendingAuthUser = { name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech' };
+
+    function showAuthView(which) {
+      vLogin.hidden = which !== 'login';
+      vSignup.hidden = which !== 'signup';
+      vOtp.hidden = which !== 'otp';
+    }
+
+    initOTP(document.getElementById('authDialogBackdrop'));
+    document.getElementById('switchToSignupBtn').addEventListener('click', function () { showAuthView('signup'); });
+    document.getElementById('switchToLoginBtn').addEventListener('click', function () { showAuthView('login'); });
+    document.getElementById('backFromOtpBtn').addEventListener('click', function () { showAuthView('login'); });
+    document.getElementById('authForgotBtn').addEventListener('click', function () {
+      document.getElementById('otpTargetDesc').textContent = 'Enter 6-digit recovery OTP sent to ' + (document.getElementById('loginEmail').value || 'your email');
+      showAuthView('otp');
+    });
+
+    document.getElementById('closeAuthDialogBtn').addEventListener('click', function () {
+      closeDialog('authDialogBackdrop');
+      showAuthView('login');
+    });
+    document.getElementById('authDialogBackdrop').addEventListener('click', function (e) {
+      if (e.target.id === 'authDialogBackdrop') { closeDialog('authDialogBackdrop'); showAuthView('login'); }
+    });
+    document.querySelectorAll('#authDialogBackdrop .social-auth-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech', loggedIn: true });
+        closeDialog('authDialogBackdrop');
+        updateAuthHeaderUI();
+        toast('Signed in', 'Authenticated via social SSO (demo).', 'success');
+      });
+    });
+    document.getElementById('loginForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var email = document.getElementById('loginEmail').value || 'sohan@leveragx.tech';
+      if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: 'Sohan Chaudhari', email: email, loggedIn: true });
+      closeDialog('authDialogBackdrop');
+      updateAuthHeaderUI();
+      toast('Signed in', 'Welcome back to LEVERAGE Paper Intelligence.', 'success');
+    });
+    document.getElementById('signupForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var p1 = document.getElementById('signupPass').value;
+      var p2 = document.getElementById('signupConfirm').value;
+      if (p1 !== p2) {
+        toast('Password Mismatch', 'Confirm password must match password.', 'error');
+        return;
+      }
+      pendingAuthUser = {
+        name: document.getElementById('signupName').value || 'Trader',
+        email: document.getElementById('signupEmail').value || 'trader@leveragx.tech'
+      };
+      document.getElementById('otpTargetDesc').textContent = 'Enter the 6-digit verification code sent to ' + pendingAuthUser.email;
+      showAuthView('otp');
+    });
+    document.getElementById('verifyModalOtpBtn').addEventListener('click', function () {
+      var otpEl = document.getElementById('modalOtpInput');
+      var code = otpEl.getOtpValue ? otpEl.getOtpValue() : '';
+      if (code.length < 6) {
+        if (otpEl.setOtpInvalid) otpEl.setOtpInvalid(true);
+        toast('Invalid OTP', 'Please enter all 6 digits.', 'error');
+        return;
+      }
+      if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: pendingAuthUser.name, email: pendingAuthUser.email, loggedIn: true });
+      closeDialog('authDialogBackdrop');
+      showAuthView('login');
+      updateAuthHeaderUI();
+      toast('Verified & Signed In', '₹10,00,000 paper workspace active.', 'success');
+    });
+  }
+
+  function updateAuthHeaderUI() {
+    var btn = document.getElementById('userProfileBtn');
+    if (!btn || !global.LEVERAGE_DATA) return;
+    var u = global.LEVERAGE_DATA.getUser();
+    var bal = global.LEVERAGE_DATA.getBalance();
+    if (u && u.loggedIn) {
+      var initials = (u.name || 'SC').split(' ').map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase();
+      btn.innerHTML =
+        '<span class="ui-mono" style="font-size:12px;color:var(--text-secondary);margin-right:4px;">₹' + fmtNum(bal, 0) + '</span>' +
+        '<span class="user-avatar">' + initials + '</span>';
+    } else {
+      btn.innerHTML = icon('user', 16) + '<span style="font-size:12px;">Sign In</span>';
+    }
+    // Pages call this after any order/close, so keep the fixed P&L bar in step too.
+    renderPnlBar();
+  }
+
+  /* === Global Command Search === */
+  function initGlobalSearch() {
+    var root = document.getElementById('globalSearch');
+    if (!root || !global.LEVERAGE_DATA) return;
+    var input = root.querySelector('.ui-command-input');
+    var list = root.querySelector('.ui-command-list');
+    var selectedIdx = -1;
+
+    function renderResults(query) {
+      var q = (query || '').trim().toLowerCase();
+      var items = global.LEVERAGE_DATA.searchAll(q);
+      if (!items.length) {
+        list.innerHTML = '<div class="ui-command-empty">No matching symbols, indices, or mutual funds.</div>';
+        list.hidden = false;
+        return;
+      }
+      var groups = { Index: [], Stock: [], 'Mutual Fund': [] };
+      items.forEach(function (it) { (groups[it.kind] || groups.Stock).push(it); });
+      var html = '';
+      Object.keys(groups).forEach(function (gName) {
+        if (!groups[gName].length) return;
+        html += '<div class="ui-command-group"><div class="ui-command-heading">' + gName + '</div>';
+        groups[gName].forEach(function (it) {
+          var cls = it.pct >= 0 ? 'ui-text-green' : 'ui-text-red';
+          var sign = it.pct >= 0 ? '+' : '';
+          html +=
+            '<a class="ui-command-item" href="' + it.href + '">' +
+              '<span><strong>' + it.symbol + '</strong><small>' + it.name + '</small></span>' +
+              '<span class="ui-mono ' + cls + '" style="font-size:12px;">₹' + fmtNum(it.price) + ' (' + sign + it.pct.toFixed(2) + '%)</span>' +
+            '</a>';
+        });
+        html += '</div>';
+      });
+      list.innerHTML = html;
+      list.hidden = false;
+      selectedIdx = -1;
+    }
+
+    function syncSearchPlaceholder() {
+      input.placeholder = window.innerWidth <= 767 ? 'Search tickers...' : 'Search stocks, indices, mutual funds...';
+    }
+    syncSearchPlaceholder();
+    window.addEventListener('resize', syncSearchPlaceholder);
+
+    input.addEventListener('focus', function () { renderResults(input.value); });
+    input.addEventListener('input', function () { renderResults(input.value); });
+    input.addEventListener('keydown', function (e) {
+      var rows = list.querySelectorAll('.ui-command-item');
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selectedIdx = Math.min(selectedIdx + 1, rows.length - 1);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selectedIdx = Math.max(selectedIdx - 1, 0);
+      } else if (e.key === 'Enter' && selectedIdx >= 0 && rows[selectedIdx]) {
+        e.preventDefault();
+        window.location.href = rows[selectedIdx].getAttribute('href');
+        return;
+      } else if (e.key === 'Escape') {
+        closeSearch();
+        return;
+      } else {
+        return;
+      }
+      rows.forEach(function (r, idx) { r.classList.toggle('is-selected', idx === selectedIdx); });
+      if (rows[selectedIdx]) rows[selectedIdx].scrollIntoView({ block: 'nearest' });
+    });
+
+    /* Clicking anywhere outside (or Esc) fully dismisses the search: results close, the box loses focus and is emptied,
+       so it never lingers in a half-selected state. */
+    function closeSearch() {
+      list.hidden = true;
+      selectedIdx = -1;
+      input.value = '';
+      input.blur();
+    }
+    document.addEventListener('pointerdown', function (e) {
+      if (!root.contains(e.target) && (!list.hidden || document.activeElement === input)) closeSearch();
+    }, true);
+    list.addEventListener('mousedown', function (e) { if (e.target.closest('.ui-command-item')) e.stopPropagation(); });
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        input.focus({ preventScroll: true });
+        renderResults(input.value);
+      }
+    });
+  }
+
+  /* === Ticker Tape Builder === */
+  function renderTickerTape() {
+    var track = document.getElementById('tickerTapeTrack');
+    if (!track || !global.LEVERAGE_DATA) return;
+    var items = global.LEVERAGE_DATA.getTapeItems();
+    var buildChunk = function () {
+      return items.map(function (it) {
+        var pos = it.pct >= 0;
+        var cls = pos ? 'ui-text-green' : 'ui-text-red';
+        var arrow = pos ? '▲' : '▼';
+        return (
+          '<a class="ticker-tape-item" href="overview.html?ticker=' + encodeURIComponent(it.symbol) + '">' +
+            '<span class="ticker-tape-sym">' + it.symbol + '</span>' +
+            '<span class="ui-mono" style="color:var(--text-secondary);">' + fmtNum(it.price) + '</span>' +
+            '<span class="ui-mono ' + cls + '" style="font-size:11px;">' + arrow + ' ' + (pos ? '+' : '') + it.pct.toFixed(2) + '%</span>' +
+          '</a>'
+        );
+      }).join('');
+    };
+    // Two identical copies so the right-to-left marquee loops seamlessly (0% -> -50%).
+    var chunk = buildChunk();
+    track.innerHTML = chunk + chunk;
+  }
+
+  /* === Reusable Right Slide-Over Sheet Controller === */
+  function initRightSheet(options) {
+    var sheet = document.getElementById('rightActionSheet');
+    if (!sheet) return;
+    var triggers = document.querySelectorAll('[data-sheet-trigger]');
+    var closeBtn = sheet.querySelector('[data-sheet-close]');
+    var activePanel = null;
+
+    function openSheet(panel) {
+      activePanel = panel;
+      sheet.setAttribute('data-panel', panel);
+      sheet.setAttribute('data-open', 'true');
+      sheet.setAttribute('aria-hidden', 'false');
+      triggers.forEach(function (t) {
+        t.setAttribute('aria-expanded', t.getAttribute('data-sheet-trigger') === panel ? 'true' : 'false');
+      });
+      if (options && options.onPanelChange) options.onPanelChange(panel, sheet);
+    }
+
+    function closeSheet() {
+      activePanel = null;
+      sheet.setAttribute('data-open', 'false');
+      sheet.setAttribute('aria-hidden', 'true');
+      triggers.forEach(function (t) { t.setAttribute('aria-expanded', 'false'); });
+    }
+
+    triggers.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var panel = btn.getAttribute('data-sheet-trigger');
+        if (sheet.getAttribute('data-open') === 'true' && activePanel === panel) {
+          closeSheet();
+        } else {
+          openSheet(panel);
+        }
+      });
+    });
+
+    if (closeBtn) closeBtn.addEventListener('click', closeSheet);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && sheet.getAttribute('data-open') === 'true') closeSheet();
+    });
+
+    return { open: openSheet, close: closeSheet };
+  }
+
+  /* === Wheel guard for pinned panels ===
+     Over an open slide-over sheet, the pinned side panel, the tool strip, the P&L bar or an open
+     dialog, the mouse wheel scrolls only what is under the pointer. If nothing there can scroll
+     further, the wheel does nothing instead of moving the page behind it. */
+  var GUARD_SEL = '.ui-sheet[data-open="true"], .dash-side, .ui-rail, .pnl-bar, .ch-positions[data-open="true"], .ui-dialog-backdrop[data-open="true"]';
+  function canScroll(el, dy) {
+    var cs = getComputedStyle(el);
+    if (!/(auto|scroll)/.test(cs.overflowY) || el.scrollHeight <= el.clientHeight + 1) return false;
+    return dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1;
+  }
+  document.addEventListener('wheel', function (e) {
+    if (e.ctrlKey || !e.target.closest) return;
+    var root = e.target.closest(GUARD_SEL);
+    if (!root) return;
+    for (var el = e.target; el && el !== document.body; el = el.parentElement) {
+      if (canScroll(el, e.deltaY)) return;           // something under the pointer can scroll: let it
+      if (el === root) break;
+    }
+    e.preventDefault();
+  }, { passive: false });
+
+  /* === Global Shell Mount === */
+  function initShell(cfg) {
+    cfg = cfg || {};
+    var topRoot = document.getElementById('app-shell-top');
+    var footerRoot = document.getElementById('app-shell-footer');
+
+    if (topRoot) {
+      var navHtml = NAV_ITEMS.map(function (n) {
+        var active = n.id === cfg.activeNav ? ' is-active' : '';
+        return '<a class="ui-tab-trigger' + active + '" href="' + n.href + '">' + n.label + '</a>';
+      }).join('');
+
+      var backBarHtml = '';
+      if (cfg.showBack) {
+        var crumbNav = '';
+        if (cfg.breadcrumbs && cfg.breadcrumbs.length) {
+          var crumbs = cfg.breadcrumbs.map(function (c, i, arr) {
+            if (i === arr.length - 1) return '<span class="ui-breadcrumb-current">' + c.label + '</span>';
+            return '<a href="' + c.href + '">' + c.label + '</a><span class="ui-breadcrumb-sep">/</span>';
+          }).join('');
+          crumbNav = '<nav class="ui-breadcrumb" aria-label="Breadcrumb">' + crumbs + '</nav>';
+        }
+        backBarHtml =
+          '<div class="page-shell" style="padding-bottom:0;">' +
+            '<div class="ui-back-bar">' +
+              '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onclick="leverageGoBack()">' +
+                icon('arrow-left', 14) + '<span>Back</span>' +
+              '</button>' +
+              crumbNav +
+            '</div>' +
+          '</div>';
+      }
+
+      topRoot.innerHTML =
+        '<header class="global-header">' +
+          '<div class="global-header-inner">' +
+            '<a class="brand-link" href="index.html" aria-label="LEVERAGE Home">' +
+              '<img class="brand-logo-desktop" src="assets/Leverage_Horizontal_White.svg" alt="LEVERAGE" />' +
+              '<img class="brand-logo-mobile" src="assets/Leverage_Icon_White.svg" alt="LEVERAGE" />' +
+            '</a>' +
+            '<div class="header-search-slot">' +
+              '<div class="ui-command" id="globalSearch">' +
+                '<div class="ui-command-input-wrap">' +
+                  '<span style="color:var(--text-muted);display:inline-flex;">' + icon('search', 16) + '</span>' +
+                  '<input type="text" class="ui-command-input" placeholder="Search stocks, indices, mutual funds..." autocomplete="off" />' +
+                  '<kbd class="ui-kbd">Ctrl K</kbd>' +
+                '</div>' +
+                '<div class="ui-command-list ui-scroll" hidden></div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="header-actions">' +
+              '<span class="market-status-pill" id="marketStatusPill" data-state="open" role="status" aria-live="polite">' +
+                '<span class="market-status-dot" aria-hidden="true"></span>' +
+                '<span id="marketStatusText">NSE LIVE</span>' +
+                '<span class="market-status-time ui-mono" id="marketStatusTime"></span>' +
+              '</span>' +
+              '<div class="ui-popover-wrap">' +
+                '<button class="ui-btn ui-btn--ghost ui-btn--icon" id="bellBtn" aria-label="Notifications" style="position:relative;">' +
+                  icon('bell', 18) + '<span class="bell-dot" id="bellDot"></span>' +
+                '</button>' +
+                '<div class="ui-popover" id="bellPopover" data-open="false">' +
+                  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
+                    '<strong style="font-size:13px;">Alerts &amp; Signals</strong>' +
+                    '<button class="ui-btn ui-btn--ghost ui-btn--sm" id="markReadBtn" style="font-size:11px;">Mark read</button>' +
+                  '</div>' +
+                  '<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
+                    '<div class="ui-alert ui-alert--success" style="padding:8px 10px;"><span class="ui-alert-icon">' + icon('check-circle-2', 15) + '</span><div><div class="ui-alert-title">INFY Target Hit</div><div class="ui-alert-desc">Crossed ₹1,920 (+2.4%)</div></div></div>' +
+                    '<div class="ui-alert ui-alert--amber" style="padding:8px 10px;"><span class="ui-alert-icon">' + icon('alert-triangle', 15) + '</span><div><div class="ui-alert-title">NIFTY Weekly Expiry</div><div class="ui-alert-desc">24,700 CE OI surge +38%</div></div></div>' +
+                    '<div class="ui-alert" style="padding:8px 10px;"><span class="ui-alert-icon">' + icon('info', 15) + '</span><div><div class="ui-alert-title">AI Stock Pick Updated</div><div class="ui-alert-desc">TCS Momentum Score: 88/100</div></div></div>' +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+              '<div class="ui-popover-wrap">' +
+                '<button class="ui-btn ui-btn--secondary ui-btn--sm" id="userProfileBtn" aria-label="Account"></button>' +
+                '<div class="ui-popover ui-dropdown" id="userPopover" data-open="false">' +
+                  '<div style="padding:8px 10px;border-bottom:1px solid var(--border-default);margin-bottom:4px;">' +
+                    '<div style="font-weight:600;font-size:13px;" id="userMenuName">Sohan Chaudhari</div>' +
+                    '<div style="font-size:11px;color:var(--text-muted);" id="userMenuEmail">sohan@leveragx.tech</div>' +
+                  '</div>' +
+                  '<a class="ui-dropdown-item" href="portfolio.html">Portfolio &amp; Positions</a>' +
+                  '<a class="ui-dropdown-item" href="options.html">Options Analytics</a>' +
+                  '<a class="ui-dropdown-item" href="mf.html">Mutual Fund Insights</a>' +
+                  '<a class="ui-dropdown-item" href="login.html">Login Page (Full View)</a>' +
+                  '<a class="ui-dropdown-item" href="register.html">Sign Up Page (Full View)</a>' +
+                  '<button class="ui-dropdown-item" id="openAuthModalFromMenu">Auth Modal (Blur Overlay)</button>' +
+                  '<button class="ui-dropdown-item ui-text-red" id="logoutBtn">' + '<span>Sign Out</span>' + icon('log-out', 14) + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</header>' +
+        '<div class="ticker-tape-bar" aria-label="Market Ticker Tape">' +
+          '<div class="ticker-tape-track" id="tickerTapeTrack"></div>' +
+        '</div>' +
+        '<nav class="primary-nav-bar" aria-label="Primary Navigation">' +
+          '<div class="primary-nav-inner">' +
+            '<div class="ui-tabs-list ui-tabs-list--line">' + navHtml + '</div>' +
+          '</div>' +
+        '</nav>' +
+        backBarHtml;
+    }
+
+    if (footerRoot) {
+      footerRoot.innerHTML =
+        '<div class="page-shell" style="padding-top:0;">' +
+          '<footer class="ui-footer">' +
+            '<div class="ui-footer-inner">' +
+              '<span><strong>LEVERAGE</strong> &mdash; Institutional Stock Market Intelligence Platform</span>' +
+              '<nav class="ui-footer-links">' +
+                '<a href="index.html">Dashboard</a>' +
+                '<a href="stocks.html">Stocks</a>' +
+                '<a href="market.html">Heatmap</a>' +
+                '<a href="options.html">Options</a>' +
+                '<a href="mf.html">Mutual Funds</a>' +
+                '<a href="portfolio.html">Portfolio</a>' +
+                '<a href="news.html">News</a>' +
+              '</nav>' +
+              '<span>Simulated Paper Data &middot; Not SEBI Registered Investment Advice</span>' +
+            '</div>' +
+          '</footer>' +
+        '</div>';
+    }
+
+    renderAuthModal();
+    renderRail();
+    bindAlertToasts();
+    initMarketStatus();
+    initPageChrome(cfg);
+    initPnlBar(cfg);
+    updateAuthHeaderUI();
+    renderTickerTape();
+    initGlobalSearch();
+    initTabs(document);
+    initAccordions(document);
+
+    // Popovers (Bell + User)
+    var bellBtn = document.getElementById('bellBtn');
+    var bellPop = document.getElementById('bellPopover');
+    var userBtn = document.getElementById('userProfileBtn');
+    var userPop = document.getElementById('userPopover');
+
+    if (bellBtn && bellPop) {
+      bellBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var open = bellPop.getAttribute('data-open') === 'true';
+        bellPop.setAttribute('data-open', open ? 'false' : 'true');
+        if (userPop) userPop.setAttribute('data-open', 'false');
+      });
+    }
+    var markRead = document.getElementById('markReadBtn');
+    if (markRead) {
+      markRead.addEventListener('click', function () {
+        var dot = document.getElementById('bellDot');
+        if (dot) dot.style.display = 'none';
+        toast('Notifications cleared', 'All alerts marked as read.', 'info');
+      });
+    }
+
+    if (userBtn && userPop) {
+      userBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var u = global.LEVERAGE_DATA ? global.LEVERAGE_DATA.getUser() : { loggedIn: true };
+        if (!u || !u.loggedIn) {
+          openDialog('authDialogBackdrop');
+          return;
+        }
+        document.getElementById('userMenuName').textContent = u.name;
+        document.getElementById('userMenuEmail').textContent = u.email;
+        var open = userPop.getAttribute('data-open') === 'true';
+        userPop.setAttribute('data-open', open ? 'false' : 'true');
+        if (bellPop) bellPop.setAttribute('data-open', 'false');
+      });
+    }
+
+    var openAuthFromMenu = document.getElementById('openAuthModalFromMenu');
+    if (openAuthFromMenu) {
+      openAuthFromMenu.addEventListener('click', function () {
+        if (userPop) userPop.setAttribute('data-open', 'false');
+        openDialog('authDialogBackdrop');
+      });
+    }
+
+    var logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', function () {
+        if (global.LEVERAGE_DATA) global.LEVERAGE_DATA.setUser({ name: 'Guest', email: '', loggedIn: false });
+        if (userPop) userPop.setAttribute('data-open', 'false');
+        updateAuthHeaderUI();
+        toast('Signed out', 'Click Sign In anytime to unlock your workspace.', 'info');
+      });
+    }
+
+    document.addEventListener('click', function (e) {
+      if (bellPop && !bellPop.contains(e.target) && e.target !== bellBtn) bellPop.setAttribute('data-open', 'false');
+      if (userPop && !userPop.contains(e.target) && e.target !== userBtn) userPop.setAttribute('data-open', 'false');
+    });
+
+    if (global.LEVERAGE_ICONS) global.LEVERAGE_ICONS.hydrate(document);
+  }
+
+  /* === Right tool strip: one source of truth for its buttons ===
+     Pages only include an empty <aside class="ui-rail">; the buttons are built here so
+     every page shows the same tools in the same order.
+       top group    : Calendar, Alerts          (market information)
+       bottom group : Paper Trade, Option Chain (trading)                              */
+  var RAIL_TOOLS = {
+    top: [
+      { panel: 'calendar', label: 'Calendar', icon: 'calendar' },
+      { panel: 'alerts', label: 'Alerts', icon: 'alarm-clock' }
+    ],
+    bottom: [
+      { panel: 'trade', label: 'Paper Trade', icon: 'arrow-left-right' },
+      { panel: 'option-chain', label: 'Option Chain', icon: 'layers' }
+    ]
+  };
+  function renderRail() {
+    var rail = document.querySelector('.ui-rail');
+    if (!rail || rail.children.length) return;
+    rail.setAttribute('aria-label', 'Quick tools');
+    function group(list) {
+      return '<div class="ui-rail-group">' + list.map(function (t) {
+        return '<button type="button" class="ui-rail-btn" data-sheet-trigger="' + t.panel + '" data-tooltip-left="' + t.label + '" aria-label="' + t.label + '" aria-expanded="false" aria-controls="rightActionSheet">' + icon(t.icon, 18) + '</button>';
+      }).join('') + '</div>';
+    }
+    var top = group(RAIL_TOOLS.top);
+    if (document.body.hasAttribute('data-rail-watchlist')) {
+      // Chart page: one button shows / hides the Watchlist + Top Movers panel
+      top = top.replace('<div class="ui-rail-group">', '<div class="ui-rail-group"><button type="button" class="ui-rail-btn" data-rail-watchlist data-tooltip-left="Watchlist and Top Movers" data-tooltip-wrap aria-label="Watchlist and Top Movers" aria-pressed="false">' + icon('panel-right', 18) + '</button>');
+    }
+    rail.innerHTML = top + group(RAIL_TOOLS.bottom);
+  }
+
+  /* Price alerts fire from the demo data layer; show them as a toast on every page. */
+  var alertToastBound = false;
+  function bindAlertToasts() {
+    var D = global.LEVERAGE_DATA;
+    if (alertToastBound || !D || !D.onAlert) return;
+    alertToastBound = true;
+    D.onAlert(function (rec) {
+      toast('Price alert', rec.symbol + ' crossed ' + (rec.op === 'above' ? 'above ' : 'below ') + '₹' + fmtNum(rec.price) + ' · now ₹' + fmtNum(rec.hit), 'info');
+      document.dispatchEvent(new CustomEvent('leverage:alert-fired', { detail: rec }));
+    });
+  }
+
+  /* === Scroll chrome: right strip edge + floating nav pill ===
+     1. Right tool strip: starts on the line under the ticker tape, which is
+        pinned under the header, so the strip never covers the running tape.
+     2. Nav pill: once the nav tab row has scrolled out of view, a floating
+        glass pill with the same links appears under the pinned header. */
+  var NAV_PILL_LABELS = { home: 'Home', stocks: 'Stocks', market: 'Market', options: 'Options', mf: 'MF', portfolio: 'Portfolio', news: 'News' };
+
+  function buildNavPill(activeId) {
+    var pill = document.createElement('nav');
+    pill.className = 'nav-pill';
+    pill.id = 'navPill';
+    pill.setAttribute('aria-label', 'Quick navigation');
+    pill.setAttribute('data-visible', 'false');
+    pill.innerHTML = NAV_ITEMS.map(function (n) {
+      var on = n.id === activeId;
+      return '<a class="nav-pill-item' + (on ? ' is-active' : '') + '" href="' + n.href + '"' + (on ? ' aria-current="page"' : '') + ' tabindex="-1">' +
+        (NAV_PILL_LABELS[n.id] || n.label) + '</a>';
+    }).join('');
+    document.body.appendChild(pill);
+    return pill;
+  }
+
+  function initPageChrome(cfg) {
+    var header = document.querySelector('.global-header');
+    if (!header) return;
+    var tape = document.querySelector('.ticker-tape-bar');
+    var nav = document.querySelector('.primary-nav-bar');
+    var pill = buildNavPill((cfg || {}).activeNav);
+    var queued = false;
+
+    function sync() {
+      queued = false;
+      var headerBottom = header.getBoundingClientRect().bottom;
+      // The ticker tape is pinned under the header, so the pinned stack ends at the tape's bottom line.
+      var stackBottom = tape ? Math.max(headerBottom, tape.getBoundingClientRect().bottom) : headerBottom;
+      var navBottom = nav ? nav.getBoundingClientRect().bottom : stackBottom;
+
+      // 1. right strip top edge: always the line under the (pinned) ticker tape
+      document.documentElement.style.setProperty('--rail-top', Math.max(0, Math.round(stackBottom)) + 'px');
+
+      // 1b. dashboard side panel top: 8px under the Home / Market line while that row is
+      //     visible, then 12px under the pinned ticker tape once the row has scrolled away.
+      //     It glides up in step with the row for the first moment of scrolling, then stays put.
+      document.documentElement.style.setProperty('--panel-top', Math.round(Math.max(stackBottom + 12, navBottom + 8)) + 'px');
+
+      // 2. nav pill: visible once the nav row is hidden behind the pinned header + tape
+      var show = !!nav && navBottom <= stackBottom + 1;
+      var was = pill.getAttribute('data-visible') === 'true';
+      if (show !== was) {
+        pill.setAttribute('data-visible', show ? 'true' : 'false');
+        pill.querySelectorAll('a').forEach(function (a) { a.tabIndex = show ? 0 : -1; });
+      }
+      pill.style.top = Math.round(stackBottom + 10) + 'px';
+    }
+    function queue() { if (!queued) { queued = true; requestAnimationFrame(sync); } }
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    window.addEventListener('load', queue);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
+    sync();
+  }
+
+  /* === Header market status (A1): NSE LIVE / MARKET CLOSED + IST clock === */
+  function renderMarketStatus() {
+    var D = global.LEVERAGE_DATA;
+    var pill = document.getElementById('marketStatusPill');
+    if (!pill || !D || !D.getMarketStatus) return;
+    var st = D.getMarketStatus();
+    pill.setAttribute('data-state', st.open ? 'open' : 'closed');
+    pill.title = st.open ? 'NSE cash market open (09:15–15:30 IST)' : 'NSE cash market closed · opens 09:15 IST on weekdays';
+    document.getElementById('marketStatusText').textContent = st.open ? 'NSE LIVE' : 'MARKET CLOSED';
+    document.getElementById('marketStatusTime').textContent = st.time + ' IST';
+  }
+  function initMarketStatus() {
+    renderMarketStatus();
+    setInterval(renderMarketStatus, 15000); // clock shows minutes; 15s keeps it accurate
+  }
+
+  /* === Global Unrealized P&L Bar (fixed to the bottom of every shell page) ===
+     Page content scrolls underneath it. "Positions" opens a drop-up list
+     with Close actions; closing asks for confirmation first. */
+  var pnlPendingCloseId = null;
+
+  function renderPnlBar() {
+    var D = global.LEVERAGE_DATA;
+    var bar = document.getElementById('globalPnlBar');
+    if (!bar || !D) return;
+    var total = D.getTotalUnrealizedPnl();
+    var positions = D.getPositions();
+    var up = total >= 0;
+
+    var valEl = document.getElementById('globalPnlValue');
+    valEl.textContent = (up ? '+₹' : '-₹') + fmtNum(Math.abs(total));
+    valEl.className = 'ui-mono pnl-value ' + (positions.length ? (up ? 'ui-text-green' : 'ui-text-red') : '');
+    document.getElementById('globalPnlCount').innerHTML =
+      '<span class="num">' + positions.length + '</span>' + (positions.length === 1 ? ' open position' : ' open positions');
+
+    var list = document.getElementById('globalPnlList');
+    fillPositionsList(list, positions);
+    /* pages with their own positions panel (the chart page) mirror the same table + figures */
+    document.querySelectorAll('[data-pnl-mirror]').forEach(function (el) { fillPositionsList(el, positions); });
+    document.querySelectorAll('[data-pnl-mirror-value]').forEach(function (el) {
+      el.textContent = (up ? '+₹' : '-₹') + fmtNum(Math.abs(total));
+      el.className = 'ui-mono pnl-value ' + (positions.length ? (up ? 'ui-text-green' : 'ui-text-red') : '');
+    });
+    document.querySelectorAll('[data-pnl-mirror-count]').forEach(function (el) { el.textContent = String(positions.length); });
+  }
+
+  /* Fills one container with the positions table (or the empty state) and wires Edit SL/TP + Close. */
+  function fillPositionsList(list, positions) {
+    var D = global.LEVERAGE_DATA;
+    if (!list || !D) return;
+    if (!positions.length) {
+      list.innerHTML =
+        '<div class="pnl-empty">' +
+          '<span>No active paper trades</span>' +
+          '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm pnl-empty-trade-btn">' +
+            'Open trade panel' + icon('arrow-right', 14) +
+          '</button>' +
+        '</div>';
+      list.querySelector('.pnl-empty-trade-btn').addEventListener('click', function () {
+        setPnlDropup(false);
+        // Use this page's Quick Trade sheet when it has one; otherwise go to the chart's trade panel.
+        var trigger = document.querySelector('[data-sheet-trigger="trade"]:not(.pnl-bar *)') ||
+                      document.querySelector('[data-sheet-trigger="trade"]');
+        if (trigger) trigger.click();
+        else window.location.href = 'chart.html';
+      });
+      return;
+    }
+    list.innerHTML =
+      '<div class="ui-table-wrap ui-scroll pnl-positions-scroll">' +
+        '<table class="ui-table">' +
+          '<thead><tr><th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Entry</th><th class="is-num">CMP</th><th class="is-num">SL / TP</th><th class="is-num">P&amp;L</th><th style="text-align:right;"><span class="sr-only">Actions</span></th></tr></thead>' +
+          '<tbody>' +
+          positions.map(function (p) {
+            var info = D.getPositionPnl(p);
+            var pUp = info.pnl >= 0;
+            return (
+              '<tr>' +
+                '<td><a href="overview.html?ticker=' + encodeURIComponent(p.symbol) + '"><strong>' + p.symbol + '</strong></a></td>' +
+                '<td><span class="ui-signal" data-tone="' + (p.side === 'LONG' ? 'up' : 'down') + '">' + (p.side === 'LONG' ? 'Long' : 'Short') + '</span></td>' +
+                '<td class="is-num">' + p.qty + '</td>' +
+                '<td class="is-num">₹' + fmtNum(p.entry) + '</td>' +
+                '<td class="is-num">₹' + fmtNum(info.cmp) + '</td>' +
+                '<td class="is-num pnl-sltp">' +
+                  '<span class="ui-text-red">' + (p.sl ? fmtNum(p.sl) : '—') + '</span>' +
+                  '<span class="pnl-sltp-sep">/</span>' +
+                  '<span class="ui-text-green">' + (p.tp ? fmtNum(p.tp) : '—') + '</span>' +
+                '</td>' +
+                '<td class="is-num ' + (pUp ? 'ui-text-green' : 'ui-text-red') + '">' + (pUp ? '+₹' : '-₹') + fmtNum(Math.abs(info.pnl)) + '</td>' +
+                '<td class="pnl-actions">' +
+                  '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-pnl-edit="' + p.id + '" aria-label="Edit stop-loss and target for ' + p.symbol + '">Edit SL/TP</button>' +
+                  '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-pnl-close="' + p.id + '">Close</button>' +
+                '</td>' +
+              '</tr>'
+            );
+          }).join('') +
+          '</tbody>' +
+        '</table>' +
+      '</div>';
+
+    list.querySelectorAll('[data-pnl-edit]').forEach(function (btn) {
+      btn.addEventListener('click', function () { openEditLevels(btn.getAttribute('data-pnl-edit')); });
+    });
+    list.querySelectorAll('[data-pnl-close]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        pnlPendingCloseId = btn.getAttribute('data-pnl-close');
+        var pos = D.getPositions().find(function (x) { return x.id === pnlPendingCloseId; });
+        document.getElementById('globalPnlCloseDesc').textContent = pos
+          ? 'Exit ' + pos.qty + ' qty of ' + pos.symbol + ' (' + pos.side + ') at the current simulated price.'
+          : 'Confirm position exit.';
+        openDialog('globalPnlCloseBackdrop');
+      });
+    });
+  }
+
+  /* A2: Edit SL/TP dialog */
+  var pnlEditId = null;
+  function openEditLevels(posId) {
+    var D = global.LEVERAGE_DATA;
+    var pos = D.getPositions().find(function (x) { return x.id === posId; });
+    if (!pos) return;
+    pnlEditId = posId;
+    var cmp = D.getPositionPnl(pos).cmp;
+    document.getElementById('pnlEditDesc').innerHTML =
+      pos.symbol + ' · ' + (pos.side === 'LONG' ? 'Long' : 'Short') + ' · <span class="num">' + pos.qty + '</span> qty · CMP <span class="num">₹' + fmtNum(cmp) + '</span>';
+    document.getElementById('pnlEditSL').value = pos.sl != null ? pos.sl : '';
+    document.getElementById('pnlEditTP').value = pos.tp != null ? pos.tp : '';
+    document.getElementById('pnlEditHintSL').textContent = pos.side === 'LONG' ? 'Below CMP' : 'Above CMP';
+    document.getElementById('pnlEditHintTP').textContent = pos.side === 'LONG' ? 'Above CMP' : 'Below CMP';
+    var err = document.getElementById('pnlEditError');
+    err.hidden = true;
+    err.textContent = '';
+    openDialog('pnlEditBackdrop');
+    setTimeout(function () { document.getElementById('pnlEditSL').focus(); }, 30);
+  }
+  function closeEditLevels() {
+    pnlEditId = null;
+    closeDialog('pnlEditBackdrop');
+  }
+  function saveEditLevels(e) {
+    if (e) e.preventDefault();
+    if (!pnlEditId) return;
+    var D = global.LEVERAGE_DATA;
+    var res = D.updatePositionLevels(pnlEditId, document.getElementById('pnlEditSL').value, document.getElementById('pnlEditTP').value);
+    var err = document.getElementById('pnlEditError');
+    if (!res.ok) {
+      err.textContent = res.error;
+      err.hidden = false;
+      return;
+    }
+    closeEditLevels();
+    renderPnlBar();
+    toast('SL/TP updated', res.position.symbol + ': SL ₹' + fmtNum(res.position.sl) + ' · TP ₹' + fmtNum(res.position.tp), 'success');
+  }
+
+  function setPnlDropup(open) {
+    var drop = document.getElementById('globalPnlDropup');
+    var btn = document.getElementById('globalPnlToggle');
+    if (!drop || !btn) return;
+    drop.setAttribute('data-open', open ? 'true' : 'false');
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.setAttribute('aria-label', open ? 'Hide open positions' : 'Show open positions');
+  }
+
+  function initPnlBar(cfg) {
+    var D = global.LEVERAGE_DATA;
+    if (!D || document.getElementById('globalPnlBar')) return;
+    cfg = cfg || {};
+
+    var quickActionsHtml = cfg.showQuickActions
+      ? '<div class="pnl-quick-actions">' +
+          '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-sheet-trigger="trade" aria-expanded="false" aria-controls="rightActionSheet">' +
+            icon('arrow-left-right', 13) + '<span>Trade</span>' +
+          '</button>' +
+          '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-sheet-trigger="option-chain" aria-expanded="false" aria-controls="rightActionSheet">' +
+            icon('layers', 13) + '<span class="pnl-quick-long">Option Chain</span><span class="pnl-quick-short">Chain</span>' +
+          '</button>' +
+        '</div>'
+      : '';
+
+    var bar = document.createElement('div');
+    bar.className = 'pnl-bar';
+    bar.id = 'globalPnlBar';
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Unrealized profit and loss');
+    bar.innerHTML =
+      '<div class="pnl-bar-inner">' +
+        '<div class="pnl-dropup" id="globalPnlDropup" data-open="false"><div id="globalPnlList"></div></div>' +
+        '<div class="pnl-bar-row">' +
+          '<div class="pnl-bar-left">' +
+            '<span class="pnl-label"><span class="pnl-label-full">Unrealized P&amp;L</span><span class="pnl-label-short">P&amp;L</span></span>' +
+            '<span class="ui-mono pnl-value" id="globalPnlValue">--</span>' +
+            '<span class="pnl-meta" id="globalPnlCount">0 open positions</span>' +
+          '</div>' +
+          '<div class="pnl-bar-right">' +
+            quickActionsHtml +
+            '<label class="ui-switch" data-tooltip="Auto-execute SL/TP triggers on simulated ticks">' +
+              '<input type="checkbox" id="globalAutoExecute" />' +
+              '<span class="ui-switch-track"></span>' +
+              '<span class="ui-switch-label">Auto-Execute</span>' +
+            '</label>' +
+            '<button type="button" class="ui-btn ui-btn--outline ui-btn--icon-sm pnl-toggle" id="globalPnlToggle" aria-expanded="false" aria-controls="globalPnlDropup" aria-label="Show open positions" data-tooltip="Open positions">' +
+              icon('chevron-up', 16) +
+            '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(bar);
+    /* hidePnlBar: the page shows positions in its own panel (chart page); the bar stays in the DOM only so the Edit / Close dialogs and the live updates keep working */
+    document.body.classList.add(cfg.hidePnlBar ? 'no-pnl-bar' : 'has-pnl-bar');
+
+    var dlg = document.createElement('div');
+    dlg.className = 'ui-dialog-backdrop';
+    dlg.id = 'globalPnlCloseBackdrop';
+    dlg.setAttribute('data-open', 'false');
+    dlg.innerHTML =
+      '<div class="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="globalPnlCloseTitle">' +
+        '<div class="ui-dialog-header"><div>' +
+          '<h3 class="ui-dialog-title" id="globalPnlCloseTitle">Close paper position?</h3>' +
+          '<p class="ui-dialog-desc" id="globalPnlCloseDesc">Confirm exit at current simulated market price.</p>' +
+        '</div></div>' +
+        '<div class="ui-dialog-footer">' +
+          '<button type="button" class="ui-btn ui-btn--outline" id="globalPnlCloseCancel">Cancel</button>' +
+          '<button type="button" class="ui-btn ui-btn--destructive" id="globalPnlCloseConfirm">Close position</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(dlg);
+
+    var editDlg = document.createElement('div');
+    editDlg.className = 'ui-dialog-backdrop';
+    editDlg.id = 'pnlEditBackdrop';
+    editDlg.setAttribute('data-open', 'false');
+    editDlg.innerHTML =
+      '<form class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="pnlEditTitle" id="pnlEditForm" novalidate>' +
+        '<div class="ui-dialog-header"><div>' +
+          '<h3 class="ui-dialog-title" id="pnlEditTitle">Edit stop-loss &amp; target</h3>' +
+          '<p class="ui-dialog-desc" id="pnlEditDesc"></p>' +
+        '</div></div>' +
+        '<div class="pnl-edit-grid">' +
+          '<div class="ui-field"><label class="ui-label" for="pnlEditSL">Stop-loss (₹)</label>' +
+            '<input class="ui-input ui-mono" type="number" step="0.05" min="0" id="pnlEditSL" inputmode="decimal" />' +
+            '<span class="pnl-edit-hint" id="pnlEditHintSL"></span></div>' +
+          '<div class="ui-field"><label class="ui-label" for="pnlEditTP">Target (₹)</label>' +
+            '<input class="ui-input ui-mono" type="number" step="0.05" min="0" id="pnlEditTP" inputmode="decimal" />' +
+            '<span class="pnl-edit-hint" id="pnlEditHintTP"></span></div>' +
+        '</div>' +
+        '<p class="pnl-edit-error" id="pnlEditError" role="alert" hidden></p>' +
+        '<div class="ui-dialog-footer">' +
+          '<button type="button" class="ui-btn ui-btn--outline" id="pnlEditCancel">Cancel</button>' +
+          '<button type="submit" class="ui-btn ui-btn--primary">Save</button>' +
+        '</div>' +
+      '</form>';
+    document.body.appendChild(editDlg);
+    document.getElementById('pnlEditForm').addEventListener('submit', saveEditLevels);
+    document.getElementById('pnlEditCancel').addEventListener('click', closeEditLevels);
+    editDlg.addEventListener('click', function (e) { if (e.target === editDlg) closeEditLevels(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && editDlg.getAttribute('data-open') === 'true') closeEditLevels();
+    });
+
+    var auto = document.getElementById('globalAutoExecute');
+    auto.checked = D.getAutoExecute();
+    auto.addEventListener('change', function () {
+      D.setAutoExecute(auto.checked);
+      toast('Auto-Execute ' + (auto.checked ? 'enabled' : 'paused'), 'SL/TP monitoring updated.', 'info');
+    });
+
+    document.getElementById('globalPnlToggle').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var drop = document.getElementById('globalPnlDropup');
+      setPnlDropup(drop.getAttribute('data-open') !== 'true');
+    });
+
+    // Scrolling over the open positions panel must never scroll the page
+    // behind it: route the wheel to the positions list (if it can scroll)
+    // and swallow the rest. Covers the 1–3 position case where the list
+    // itself has nothing to scroll.
+    var dropEl = document.getElementById('globalPnlDropup');
+    bar.addEventListener('wheel', function (e) {
+      if (dropEl.getAttribute('data-open') !== 'true') return;
+      if (!dropEl.contains(e.target)) return;
+      e.preventDefault();
+      var list = dropEl.querySelector('.pnl-positions-scroll');
+      var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * list.clientHeight : e.deltaY;
+      if (list && list.scrollHeight > list.clientHeight) list.scrollTop += dy;
+    }, { passive: false });
+    document.addEventListener('click', function (e) {
+      if (!bar.contains(e.target) && !dlg.contains(e.target) && !editDlg.contains(e.target)) setPnlDropup(false);
+    });
+    document.addEventListener('keydown', function (e) {
+      // Escape closes only the top layer: an open dialog first, then the drop-up.
+      if (e.key !== 'Escape') return;
+      if (dlg.getAttribute('data-open') === 'true' || editDlg.getAttribute('data-open') === 'true') return;
+      setPnlDropup(false);
+    });
+
+    document.getElementById('globalPnlCloseCancel').addEventListener('click', function () {
+      pnlPendingCloseId = null;
+      closeDialog('globalPnlCloseBackdrop');
+    });
+    dlg.addEventListener('click', function (e) {
+      if (e.target === dlg) { pnlPendingCloseId = null; closeDialog('globalPnlCloseBackdrop'); }
+    });
+    document.getElementById('globalPnlCloseConfirm').addEventListener('click', function () {
+      if (!pnlPendingCloseId) return;
+      var res = D.closePosition(pnlPendingCloseId);
+      pnlPendingCloseId = null;
+      closeDialog('globalPnlCloseBackdrop');
+      updateAuthHeaderUI();
+      if (res) toast('Position closed', 'Realized P&L: ' + (res.pnl >= 0 ? '+₹' : '-₹') + fmtNum(Math.abs(res.pnl)), res.pnl >= 0 ? 'success' : 'info');
+    });
+
+    renderPnlBar();
+    D.onTick(renderPnlBar);
+  }
+
+  global.LEVERAGE_UI = {
+    refreshPnlBar: renderPnlBar,
+    initShell: initShell,
+    initTabs: initTabs,
+    initAccordions: initAccordions,
+    initOTP: initOTP,
+    initRightSheet: initRightSheet,
+    openDialog: openDialog,
+    closeDialog: closeDialog,
+    toast: toast,
+    fmtNum: fmtNum,
+    updateAuthHeaderUI: updateAuthHeaderUI,
+    renderTickerTape: renderTickerTape
+  };
+})(window);
