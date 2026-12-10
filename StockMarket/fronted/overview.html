@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261211h" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261211h" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261211h" />
-  <link rel="stylesheet" href="css/layout.css?v=20261211h" />
-  <script src="js/lightweight-charts.js?v=20261211h"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261211i" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261211i" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261211i" />
+  <link rel="stylesheet" href="css/layout.css?v=20261211i" />
+  <script src="js/lightweight-charts.js?v=20261211i"></script>
 </head>
 <body class="rail-md has-side-rail" data-rail-watchlist>
   <div id="app-shell-top"></div>
@@ -176,16 +176,16 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=20261211h"></script>
-  <script src="js/config.js?v=20261211h"></script>
-  <script src="js/api.js?v=20261211h"></script>
-  <script src="js/mock-data.js?v=20261211h"></script>
-  <script src="js/data-service.js?v=20261211h"></script>
-  <script src="js/live-feed.js?v=20261211h"></script>
-  <script src="js/ui-components.js?v=20261211h"></script>
-  <script src="js/tool-panels.js?v=20261211h"></script>
-  <script src="js/side-panel.js?v=20261211h"></script>
-  <script src="js/chart-helpers.js?v=20261211h"></script>
+  <script src="js/icons.js?v=20261211i"></script>
+  <script src="js/config.js?v=20261211i"></script>
+  <script src="js/api.js?v=20261211i"></script>
+  <script src="js/mock-data.js?v=20261211i"></script>
+  <script src="js/data-service.js?v=20261211i"></script>
+  <script src="js/live-feed.js?v=20261211i"></script>
+  <script src="js/ui-components.js?v=20261211i"></script>
+  <script src="js/tool-panels.js?v=20261211i"></script>
+  <script src="js/side-panel.js?v=20261211i"></script>
+  <script src="js/chart-helpers.js?v=20261211i"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
@@ -396,9 +396,7 @@
       });
 
       document.getElementById('ovWatchBtn').addEventListener('click', function () {
-        var added = D.toggleWatchlist(inst.symbol);
-        renderHeader(); sidePanel.refresh();
-        UI.toast(added ? 'Added to Watchlist' : 'Removed', inst.symbol + ' updated.', 'info');
+        UI.watchlistClick(document.getElementById('ovWatchBtn'), inst.symbol, function () { renderHeader(); sidePanel.refresh(); });
       });
       document.getElementById('ovTradeBtn').addEventListener('click', function () {
         sheetTicker = inst.symbol;

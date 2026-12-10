@@ -1176,7 +1176,122 @@
     D.onTick(renderPnlBar);
   }
 
+  /* === Watchlist folder picker ===
+     Every "add to watchlist" control calls watchlistClick(button, symbol, onChange).
+       - no folders yet  -> plain toggle (star / un-star), exactly as before
+       - one or more     -> a small "Save to" menu next to the button: the main Watchlist plus each folder the user made,
+                            each a checkbox, so a stock can go straight into the folder it belongs in (and out again). */
+  var wlPicker = null;
+  function wlEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function closeFolderPicker() {
+    if (!wlPicker) return;
+    wlPicker.cleanup();
+    if (wlPicker.el.parentNode) wlPicker.el.parentNode.removeChild(wlPicker.el);
+    wlPicker = null;
+  }
+  function openFolderPicker(anchor, symbol, onChange) {
+    var DS = global.LEVERAGE_DATA;
+    var sym = String(symbol || '').toUpperCase();
+    if (!DS || !sym) return;
+    closeFolderPicker();
+    var el = document.createElement('div');
+    el.className = 'wl-picker';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Save ' + sym + ' to a watchlist folder');
+    document.body.appendChild(el);
+    var busy = false;
+
+    function row(kind, id, label, on, extra) {
+      return '<button type="button" class="wl-picker-row' + (on ? ' is-on' : '') + (extra || '') + '" role="menuitemcheckbox" aria-checked="' + on + '" data-kind="' + kind + '" data-id="' + wlEsc(id) + '"' + (busy ? ' disabled' : '') + '>' +
+        '<span class="wl-picker-box">' + (on ? icon('check', 12) : '') + '</span>' +
+        '<span class="wl-picker-name">' + wlEsc(label) + '</span>' +
+      '</button>';
+    }
+    function render() {
+      var folders = (DS.getFolders && DS.getFolders()) || [];
+      var inWl = DS.getWatchlist().indexOf(sym) >= 0;
+      el.innerHTML =
+        '<div class="wl-picker-head">Save <b>' + wlEsc(sym) + '</b> to</div>' +
+        '<div class="wl-picker-list" role="menu">' +
+          row('all', 'all', 'Watchlist (all)', inWl) +
+          (folders.length ? '<div class="wl-picker-sep"></div>' : '') +
+          folders.map(function (f) { return row('folder', f.id, f.name, f.tickers.indexOf(sym) >= 0); }).join('') +
+        '</div>' +
+        '<div class="wl-picker-foot">Folders are made on the <a href="watchlist.html">Watchlist page</a>.</div>';
+    }
+    function done() {
+      busy = false;
+      render();
+      if (onChange) onChange(sym, DS.getWatchlist().indexOf(sym) >= 0);
+    }
+    function onClick(e) {
+      var b = e.target.closest && e.target.closest('.wl-picker-row');
+      if (!b || busy) return;
+      var kind = b.getAttribute('data-kind'), id = b.getAttribute('data-id');
+      var folders = (DS.getFolders && DS.getFolders()) || [];
+      if (kind === 'all') {
+        var added = DS.toggleWatchlist(sym);
+        toast(added ? 'Added to Watchlist' : 'Removed from Watchlist', wlEsc(sym) + (added ? ' is now on your watchlist.' : ' is off your watchlist and out of every folder.'), 'info');
+        done();
+        return;
+      }
+      var f = folders.find(function (x) { return String(x.id) === String(id); });
+      if (!f) return;
+      var had = f.tickers.indexOf(sym) >= 0;
+      busy = true; render();
+      var p = had ? DS.removeFromFolder(f.id, sym) : DS.addToFolder(f.id, sym);
+      p.then(function (res) {
+        if (res && res.ok === false) toast('Could not update the folder', wlEsc(res.error || 'Please try again.'), 'error');
+        else toast(had ? 'Removed from folder' : 'Saved to folder', wlEsc(sym) + (had ? ' is out of "' : ' is in "') + wlEsc(f.name) + '".', 'info');
+        done();
+      });
+    }
+    function onDoc(e) { if (!el.contains(e.target) && !(anchor && anchor.contains(e.target))) closeFolderPicker(); }
+    function onKey(e) { if (e.key === 'Escape') { closeFolderPicker(); if (anchor && anchor.focus) anchor.focus(); } }
+    function place() {
+      var r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+      var left = Math.min(Math.max(8, r.right - w), global.innerWidth - w - 8);
+      var top = r.bottom + 6;
+      if (top + h > global.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+      el.style.left = Math.round(left) + 'px';
+      el.style.top = Math.round(top) + 'px';
+    }
+    el.addEventListener('click', onClick);
+    setTimeout(function () { document.addEventListener('mousedown', onDoc, true); }, 0);
+    document.addEventListener('keydown', onKey, true);
+    global.addEventListener('resize', closeFolderPicker);
+    global.addEventListener('scroll', closeFolderPicker, true);
+    wlPicker = { el: el, cleanup: function () {
+      el.removeEventListener('click', onClick);
+      document.removeEventListener('mousedown', onDoc, true);
+      document.removeEventListener('keydown', onKey, true);
+      global.removeEventListener('resize', closeFolderPicker);
+      global.removeEventListener('scroll', closeFolderPicker, true);
+    } };
+    render();
+    place();
+    var first = el.querySelector('.wl-picker-row'); if (first) first.focus();
+  }
+  function watchlistClick(anchor, symbol, onChange) {
+    var DS = global.LEVERAGE_DATA;
+    var sym = String(symbol || '').toUpperCase();
+    if (!DS || !sym) return;
+    var folders = (DS.getFolders && DS.getFolders()) || [];
+    if (folders.length) {                                     // the user has folders: let them choose where it goes
+      if (wlPicker && wlPicker.anchor === anchor) { closeFolderPicker(); return; }
+      openFolderPicker(anchor, sym, onChange);
+      if (wlPicker) wlPicker.anchor = anchor;
+      return;
+    }
+    var added = DS.toggleWatchlist(sym);                      // no folders: plain star / un-star
+    toast(added ? 'Added to Watchlist' : 'Removed from Watchlist', wlEsc(sym) + (added ? ' is now pinned.' : ' removed.'), 'info');
+    if (onChange) onChange(sym, added);
+  }
+
   global.LEVERAGE_UI = {
+    watchlistClick: watchlistClick,
+    openFolderPicker: openFolderPicker,
+    closeFolderPicker: closeFolderPicker,
     refreshPnlBar: renderPnlBar,
     initShell: initShell,
     initTabs: initTabs,

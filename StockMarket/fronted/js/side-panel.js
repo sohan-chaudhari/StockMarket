@@ -173,10 +173,10 @@
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
         var sym = btn.getAttribute('data-star');
-        var added = D.toggleWatchlist(sym);
-        UI.toast(added ? 'Added to Watchlist' : 'Removed from Watchlist', sym + (added ? ' is now pinned.' : ' removed.'), 'info');
-        refresh();
-        if (onWatchlistChange) onWatchlistChange(sym, added);
+        UI.watchlistClick(btn, sym, function (s2, added) {          // folders exist -> "Save to" menu, else a plain star
+          refresh();
+          if (onWatchlistChange) onWatchlistChange(s2, added);
+        });
       });
     });
   }

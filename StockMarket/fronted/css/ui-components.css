@@ -1015,3 +1015,27 @@
 .ui-sheet-body.ui-scroll::-webkit-scrollbar-thumb { background: transparent; }
 .ui-sheet-body.ui-scroll:hover::-webkit-scrollbar-thumb { background: var(--border-strong); }
 .page-shell .ui-sheet .ui-scroll, .page-shell .ui-sheet-body, .page-shell .ui-dialog .ui-scroll, .page-shell .ui-popover, .dash-side .ui-scroll { overscroll-behavior: contain; }
+
+/* === Watchlist folder picker ("Save to") === */
+.wl-picker {
+  position: fixed; z-index: var(--z-popover, 120); width: 232px; padding: 6px;
+  background: var(--bg-popover); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+}
+.wl-picker-head { padding: 6px 10px 6px; font-size: 12px; color: var(--text-muted); font-family: var(--font-heading); }
+.wl-picker-head b { color: var(--text-primary); font-weight: 600; }
+.wl-picker-list { max-height: 260px; overflow-y: auto; }
+.wl-picker-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: none; background: transparent;
+  color: var(--text-primary); font-family: var(--font-heading); font-size: 13px; text-align: left; border-radius: var(--radius-sm); cursor: pointer;
+}
+.wl-picker-row:hover:not(:disabled), .wl-picker-row:focus-visible { background: var(--bg-elevated); outline: none; }
+.wl-picker-row:disabled { opacity: 0.6; cursor: default; }
+.wl-picker-box {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px;
+  border: 1px solid var(--border-strong); border-radius: 4px; color: var(--bg-popover);
+}
+.wl-picker-row.is-on .wl-picker-box { background: var(--text-primary); border-color: var(--text-primary); }
+.wl-picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-picker-sep { height: 1px; margin: 4px 6px; background: var(--border-subtle, var(--border-strong)); opacity: 0.6; }
+.wl-picker-foot { padding: 6px 10px 4px; font-size: 11px; color: var(--text-muted); }
+.wl-picker-foot a { color: var(--text-secondary); text-decoration: underline; }
