@@ -58,7 +58,10 @@ RETENTION_POLICY = {
     #   mechanism was introduced for this chain.
     "version": 6,
     "retention_policy": [
-        {"source_tf": "5m",  "target_tf": "15m", "after_trading_sessions": 60,  "batch_size": 100},
+        # volume_tolerance: an already-existing 15m candle (typically the broker-built one for the core tickers) within 2% of the
+        # volume summed from the 5m rows is kept as authoritative; one outside 2% is never overwritten and its 5m rows are kept
+        # for manual review (see RetentionRule.volume_tolerance in retention_service.py).
+        {"source_tf": "5m",  "target_tf": "15m", "after_trading_sessions": 60,  "batch_size": 100, "volume_tolerance": 0.02},
         {"source_tf": "15m", "target_tf": "30m", "after_trading_sessions": 120, "batch_size": 100},
         {"source_tf": "30m", "target_tf": "1h",  "after_trading_sessions": 180, "batch_size": 100},
         {"source_tf": "1h",  "target_tf": "4h",  "after_trading_sessions": 365, "batch_size": 100},

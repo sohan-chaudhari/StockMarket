@@ -46,6 +46,12 @@ class RetentionRule:
     after_days: int = 0
     after_trading_sessions: Optional[int] = None
     batch_size: int = 200
+    # Relative volume tolerance for an ALREADY-EXISTING target candle (0 = exact match required, the original B-1 guard).
+    # With a tolerance (e.g. 0.02), an existing target whose volume is within that fraction of the volume summed from the
+    # source rows is treated as authoritative (typically the broker-built candle): it is kept and its source rows are
+    # deleted. An existing target OUTSIDE the tolerance is never overwritten and its source rows are KEPT for manual
+    # review, while the rest of the ticker is still converted.
+    volume_tolerance: float = 0.0
 
 
 class RetentionService:
@@ -57,6 +63,7 @@ class RetentionService:
         self._last_run: Optional[datetime] = None
         self._rows_converted = 0
         self._errors = 0
+        self._kept_for_review: Dict[str, int] = {}     # ticker -> buckets left for manual review in the current job
 
     # ── Policy ──────────────────────────────────────────────────────────
     def load_policy(self) -> List[RetentionRule]:
@@ -68,6 +75,7 @@ class RetentionService:
                 after_days=entry.get("after_days", 0),
                 after_trading_sessions=entry.get("after_trading_sessions"),
                 batch_size=entry.get("batch_size", 200),
+                volume_tolerance=float(entry.get("volume_tolerance", 0.0)),
             )
             for entry in cfg.get("retention_policy", [])
         ]
@@ -158,6 +166,7 @@ class RetentionService:
         total_target = 0
         last_ticker = None
         job_type = f"{rule.source_tf}_to_{rule.target_tf}"
+        self._kept_for_review = {}
         try:
             # DB-05: resume from an existing crashed-mid-run job for this
             # rule today instead of always starting fresh. _checkpoint_job()
@@ -250,6 +259,13 @@ class RetentionService:
                     summary += f" (+{len(failed_tickers) - 5} more)"
                 final_status = "PARTIAL"
                 error_msg = f"{len(failed_tickers)} ticker(s) failed: {summary}"
+                if self._kept_for_review:
+                    error_msg += f"; {sum(self._kept_for_review.values())} bucket(s) in {len(self._kept_for_review)} ticker(s) kept for manual review"
+            elif self._kept_for_review:
+                final_status = "PARTIAL"
+                names = ", ".join(sorted(self._kept_for_review)[:5])
+                error_msg = (f"{sum(self._kept_for_review.values())} bucket(s) in {len(self._kept_for_review)} ticker(s) kept for "
+                             f"manual review (existing target volume outside tolerance): {names}")
             else:
                 final_status = "COMPLETED" if total_source > 0 else "SKIPPED"
                 error_msg = None
@@ -275,6 +291,14 @@ class RetentionService:
             return [r[0] for r in rows]
         finally:
             db.close()
+
+    @staticmethod
+    def _within_tolerance(existing_vol, expected_vol, tol: float) -> bool:
+        """True when an existing target's volume is within `tol` (a fraction) of the volume expected from the source rows."""
+        if not tol or tol <= 0:
+            return False
+        a, b = int(existing_vol or 0), int(expected_vol or 0)
+        return abs(a - b) <= tol * max(a, b)
 
     @staticmethod
     def _target_bucket_tail(ts: datetime, source_tf: str, target_tf: str) -> Optional[datetime]:
@@ -435,6 +459,7 @@ class RetentionService:
             # permanently lose data that the target never captured.  Raise so
             # _downgrade logs the ticker as failed and the source rows are rolled
             # back; manual cleanup of the partial candle is required.
+            keep_buckets: set = set()      # tolerance rule only: buckets whose existing target is outside tolerance
             if blocked_by_conflict:
                 for blocked in sorted(blocked_by_conflict):
                     existing = db.query(Candle).filter(
@@ -443,6 +468,13 @@ class RetentionService:
                         Candle.timestamp == blocked,
                     ).first()
                     expected_vol = int(target_by_ts[blocked].get("volume", 0))
+                    if existing is not None and existing.volume == expected_vol:
+                        continue
+                    if existing is not None and self._within_tolerance(existing.volume, expected_vol, rule.volume_tolerance):
+                        continue                    # an authoritative target already covers this bucket
+                    if existing is not None and rule.volume_tolerance > 0:
+                        keep_buckets.add(blocked)   # never overwrite it, never delete its sources: manual review
+                        continue
                     if existing is None or existing.volume != expected_vol:
                         raise ValueError(
                             f"Partial target detected: {rule.target_tf} candle at {blocked} "
@@ -463,10 +495,23 @@ class RetentionService:
                 )
 
             source_ids = [r.id for r in source_rows]
-            db.query(Candle).filter(Candle.id.in_(source_ids)).delete(synchronize_session=False)
+            if keep_buckets:
+                import bisect
+                starts = sorted(target_by_ts.keys())
+                kept_ids = set()
+                for r in source_rows:
+                    i = bisect.bisect_right(starts, r.timestamp) - 1
+                    if i >= 0 and starts[i] in keep_buckets:
+                        kept_ids.add(r.id)
+                source_ids = [i for i in source_ids if i not in kept_ids]
+                self._kept_for_review[ticker] = self._kept_for_review.get(ticker, 0) + len(keep_buckets)
+                print(f"[Retention] Ticker {ticker} ({rule.source_tf}->{rule.target_tf}): kept {len(keep_buckets)} bucket(s) "
+                      f"({len(kept_ids)} source rows) for manual review, e.g. {sorted(keep_buckets)[0]}")
+            if source_ids:
+                db.query(Candle).filter(Candle.id.in_(source_ids)).delete(synchronize_session=False)
             db.commit()
 
-            total_src += len(source_rows)
+            total_src += len(source_ids)
             total_tgt += len(target_ts)
             # Read the cursor from the detached dict data (source_dicts) NOT from
             # the ORM row: after commit() the session expires all objects and the
