@@ -12059,7 +12059,7 @@ async def startup():
                     finally:
                         local_db.close()
                     return o, f
-                ok, fail = await loop.run_in_executor(_bg_executor, _run_sync, missing, today)
+                ok, fail = await loop.run_in_executor(_bg_executor(), _run_sync, missing, today)
                 print(f"[DailySync] Done: {ok} added, {fail} skipped/failed")
             except Exception as e:
                 print(f"[DailySync] Error: {e}")
@@ -12160,7 +12160,7 @@ async def startup():
                     def _run_chunk_pw(_chunk=chunk):
                         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                             return list(pool.map(_pw_worker, _chunk))
-                    await loop.run_in_executor(_bg_executor, _run_chunk_pw)
+                    await loop.run_in_executor(_bg_executor(), _run_chunk_pw)
                     if i + _PREWARM_CHUNK < len(watched_tickers):
                         await asyncio.sleep(0.5)
                 last_run_date = sync_now.date()
@@ -12453,7 +12453,7 @@ async def startup():
                         chunk = missing[i:i + _PREFILL_CHUNK]
                         def _run_chunk(_chunk=chunk):
                             return list(_prefill_pool.map(_fetch_daily, _chunk))
-                        results.extend(await loop.run_in_executor(_bg_executor, _run_chunk))
+                        results.extend(await loop.run_in_executor(_bg_executor(), _run_chunk))
                         if i + _PREFILL_CHUNK < len(missing):
                             await asyncio.sleep(0.5)
                 finally:
