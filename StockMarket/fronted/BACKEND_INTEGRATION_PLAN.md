@@ -25,7 +25,10 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
   portfolio.html redirects guests to login. Limit orders and the Auto-Execute switch are not supported by the server (limit hidden, switch locked on).
 - Phase 9 DONE: news on /api/news/search/<ticker|keyword|market> + market mood (/api/scanx/news/market-sentiment); News page (server-side search, filters), dashboard Top News (refresh 2 min, 10 min after the bell),
   overview ticker news share the same mapper/cache; headlines are HTML-escaped; unknown/empty results show an empty state.
-  Still simulated: option panels, price alerts, calendar, mutual funds. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
+- Phase 10 SKIPPED by the owner (2026-12-10): options (chain, expiries, contracts, signals) and mutual funds are built by a friend and will be dropped in directly.
+  Until then options.html, mf.html, the dashboard 'Options Signals' / 'Mutual Funds' panels and the 'Chain' buttons stay on demo data. When the friend's code arrives it can use the existing layer:
+  LEVERAGE_API (CSRF, retries), LEVERAGE_DATA.quotes/watch (live prices over the one socket), D.swr / D.poll (cache + hidden-tab/market-closed rules), and the backend's /api/options/* routes.
+  Still simulated: option panels, mutual funds, price alerts, calendar. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
   Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 
 ## Ground facts (from the exploration)
