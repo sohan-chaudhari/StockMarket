@@ -62,8 +62,10 @@ RETENTION_POLICY = {
         # volume summed from the 5m rows is kept as authoritative; one outside 2% is never overwritten and its 5m rows are kept
         # for manual review (see RetentionRule.volume_tolerance in retention_service.py).
         {"source_tf": "5m",  "target_tf": "15m", "after_trading_sessions": 60,  "batch_size": 100, "volume_tolerance": 0.02},
-        {"source_tf": "15m", "target_tf": "30m", "after_trading_sessions": 120, "batch_size": 100},
-        {"source_tf": "30m", "target_tf": "1h",  "after_trading_sessions": 180, "batch_size": 100},
+        # keep_higher_existing + volume_tolerance: the existing 30m/1h candle (vendor bar) is authoritative when it holds more volume than
+        # the retention-built sources or is within 2% below it; only an existing candle >2% LOWER is left for manual review.
+        {"source_tf": "15m", "target_tf": "30m", "after_trading_sessions": 120, "batch_size": 100, "volume_tolerance": 0.02, "keep_higher_existing": True},
+        {"source_tf": "30m", "target_tf": "1h",  "after_trading_sessions": 180, "batch_size": 100, "volume_tolerance": 0.02, "keep_higher_existing": True},
         {"source_tf": "1h",  "target_tf": "4h",  "after_trading_sessions": 365, "batch_size": 100},
         {"source_tf": "1D",  "target_tf": "1W",  "after_days": 730,  "batch_size": 100},
         {"source_tf": "1W",  "target_tf": "1M",  "after_days": 1825, "batch_size": 100},

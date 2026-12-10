@@ -155,6 +155,43 @@ class RetentionToleranceTests(unittest.TestCase):
         self.assertEqual(self.svc._kept_for_review, {"TST": 1})
         self.assertEqual(self._count5(self.OLD1), 3)
 
+    def _rule_high(self, tol=0.02):
+        return self.Rule(source_tf="5m", target_tf="15m", after_trading_sessions=60, batch_size=100, volume_tolerance=tol,
+                         keep_higher_existing=True)
+
+    def test_keep_higher_existing_accepts_a_higher_target_and_deletes_its_sources(self):
+        """The planted 10:00 target (315) is 5% ABOVE the 300 summed from the 5m rows: with keep_higher_existing it is authoritative."""
+        self.svc._process_ticker(self.db, self._rule_high(), self.CUTOFF, "TST")
+        self.db.expire_all()
+        base = self.OLD1.replace(hour=9, minute=15)
+        self.assertEqual(self._target(base + timedelta(minutes=45)).volume, 315, "existing candle never overwritten")
+        self.assertEqual(self._count5(self.OLD1), 0, "all five-minute rows of the old session are gone")
+        self.assertEqual(self.svc._kept_for_review, {})
+        self.assertEqual(self._count5(self.NEW), 12, "the newest session is untouched")
+
+    def test_keep_higher_existing_still_sends_a_clearly_lower_target_to_review(self):
+        """An existing target 33% BELOW the sources is possibly partial: never overwritten, its 5m rows stay for review."""
+        self.db.execute(text("UPDATE candles SET volume=200 WHERE ticker='TST' AND timeframe='15m' AND volume=315"))
+        self.db.commit()
+        self.svc._process_ticker(self.db, self._rule_high(), self.CUTOFF, "TST")
+        self.db.expire_all()
+        base = self.OLD1.replace(hour=9, minute=15)
+        self.assertEqual(self._target(base + timedelta(minutes=45)).volume, 200)
+        self.assertEqual(self._count5(self.OLD1), 3)
+        self.assertEqual(self.svc._kept_for_review, {"TST": 1})
+
+    def test_keep_higher_existing_is_off_by_default(self):
+        self.assertFalse(self.Rule(source_tf="5m", target_tf="15m").keep_higher_existing)
+        self.svc._process_ticker(self.db, self._rule(0.02), self.CUTOFF, "TST")   # tolerance only: 315 stays flagged
+        self.assertEqual(self.svc._kept_for_review, {"TST": 1})
+
+    def test_policy_enables_keep_higher_only_for_the_30m_and_15m_steps(self):
+        rules = {(r.source_tf, r.target_tf): r for r in self.svc.load_policy()}
+        self.assertTrue(rules[("15m", "30m")].keep_higher_existing and rules[("30m", "1h")].keep_higher_existing)
+        self.assertEqual(rules[("30m", "1h")].volume_tolerance, 0.02)
+        for k in (("5m", "15m"), ("1h", "4h"), ("1D", "1W"), ("1W", "1M")):
+            self.assertFalse(rules[k].keep_higher_existing, k)
+
     def test_within_tolerance_helper(self):
         w = self.svc._within_tolerance
         self.assertTrue(w(1000, 1010, 0.02))

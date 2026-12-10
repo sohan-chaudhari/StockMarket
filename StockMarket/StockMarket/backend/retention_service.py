@@ -52,6 +52,12 @@ class RetentionRule:
     # deleted. An existing target OUTSIDE the tolerance is never overwritten and its source rows are KEPT for manual
     # review, while the rest of the ticker is still converted.
     volume_tolerance: float = 0.0
+    # When True, an already-existing target candle whose volume is HIGHER than the volume summed from the source rows is
+    # treated as authoritative too (kept, source rows deleted). Used for the 15m->30m and 30m->1h steps, where the existing
+    # candle is the vendor hourly/half-hourly bar and the source rows were built by earlier retention runs without the
+    # opening-auction volume (checked against daily volume: the existing candles sum to within 0.4% of it, the sources 3.9%).
+    # An existing candle LOWER than the sources by more than volume_tolerance is still never overwritten and goes to review.
+    keep_higher_existing: bool = False
 
 
 class RetentionService:
@@ -76,6 +82,7 @@ class RetentionService:
                 after_trading_sessions=entry.get("after_trading_sessions"),
                 batch_size=entry.get("batch_size", 200),
                 volume_tolerance=float(entry.get("volume_tolerance", 0.0)),
+                keep_higher_existing=bool(entry.get("keep_higher_existing", False)),
             )
             for entry in cfg.get("retention_policy", [])
         ]
@@ -472,6 +479,8 @@ class RetentionService:
                         continue
                     if existing is not None and self._within_tolerance(existing.volume, expected_vol, rule.volume_tolerance):
                         continue                    # an authoritative target already covers this bucket
+                    if existing is not None and rule.keep_higher_existing and int(existing.volume or 0) > expected_vol:
+                        continue                    # existing candle holds MORE volume than the sources (e.g. opening auction)
                     if existing is not None and rule.volume_tolerance > 0:
                         keep_buckets.add(blocked)   # never overwrite it, never delete its sources: manual review
                         continue
