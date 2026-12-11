@@ -113,7 +113,7 @@
         }
         if (err.status === 401) emit('leverage:unauthorized', { path: path });
         if (err.status === 429) emit('leverage:ratelimited', { path: path });
-        var retryable = err.status === 0 || err.status >= 500 || err.status === 429;
+        var retryable = err.status === 0 || err.status >= 500;      // not 429: an instant retry only adds to the rate limit it hit
         if (isGet && retryable && n < retries && !(opts.signal && opts.signal.aborted)) {
           return sleep(400 * Math.pow(2, n)).then(function () { return attempt(n + 1); });
         }

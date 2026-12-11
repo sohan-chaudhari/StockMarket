@@ -99,6 +99,16 @@
   --glass-filter: blur(8px) saturate(1.6);
   --glass-border: rgba(255, 255, 255, 0.14);
 
+  /* Black glass (slide-over panels, like the Positions drop-up): a pure black tint + strong blur, so it reads black not grey;
+     white hairlines and translucent controls so nothing sits on it as a solid slab. */
+  --glass-black: rgba(0, 0, 0, 0.62);
+  --glass-black-filter: blur(22px) saturate(1.4);
+  --glass-line: rgba(255, 255, 255, 0.10);          /* panel edge */
+  --glass-hair: rgba(255, 255, 255, 0.07);          /* dividers inside the panel */
+  --glass-fill: rgba(255, 255, 255, 0.05);          /* inputs, chips, resting controls */
+  --glass-fill-hover: rgba(255, 255, 255, 0.09);    /* hover / selected rows, active chips */
+  --glass-pop: rgba(14, 14, 16, 0.74);              /* popovers inside the panel (date picker, search results) */
+
   /* Page chrome sizes */
   --header-h: 57px;        /* sticky header 56px + 1px border */
   --chrome-h: 93px;        /* pinned stack: header 57px + ticker tape 36px */

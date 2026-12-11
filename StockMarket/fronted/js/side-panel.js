@@ -194,6 +194,11 @@
       var r = spacer.getBoundingClientRect();
       side.style.left = Math.round(r.left) + 'px';
       side.style.width = Math.round(r.width) + 'px';
+      /* how far the panel stops short of the tool strip: the Trade / Calendar / ... sheet runs on across that gap */
+      var rail = document.querySelector('.ui-rail'), rr = rail ? rail.getBoundingClientRect() : null;
+      var sr = side.getBoundingClientRect(), edge = sr.width > 0 ? sr.right : r.right;   // the panel's real right edge (rounded box), or the spacer's while it is hidden
+      if (rr && rr.width > 0 && (sr.width > 0 || r.width > 0)) root.style.setProperty('--sheet-rail-gap', Math.min(190, Math.max(0, Math.ceil(rr.left - edge))) + 'px');   // ceil: a sub-pixel overshoot hides under the strip, a shortfall would show as a hairline gap; capped (190) so on huge monitors, where the page is centred far from the strip, the sheet does not stretch absurdly wide
+      else root.style.removeProperty('--sheet-rail-gap');
       /* publish the panel's box so the Trade / Option Chain sheet can open exactly over it */
       var wrapEl = document.querySelector('.bento-wrapper[data-side]');
       if (wrapEl && wrapEl.getAttribute('data-side') === 'open' && r.width > 0) {
@@ -209,6 +214,7 @@
       side.style.left = '';
       side.style.width = '';
       root.style.removeProperty('--sheet-left'); root.style.removeProperty('--sheet-w');
+      root.style.removeProperty('--sheet-rail-gap');
       root.style.removeProperty('--pill-center');
     }
   }

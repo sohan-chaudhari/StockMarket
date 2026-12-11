@@ -193,14 +193,8 @@
     user: { name: 'Sohan Chaudhari', email: 'sohan@leveragx.tech', loggedIn: true },
     balance: 942650.00,
     autoExecute: true,
-    alerts: [
-      { id: 'al-1', symbol: 'RELIANCE', op: 'above', price: 1296.00, active: true, createdAt: 'Today 09:20 IST' },
-      { id: 'al-2', symbol: 'INFY', op: 'above', price: 1950.00, active: true, createdAt: 'Yesterday 15:02 IST' },
-      { id: 'al-3', symbol: 'TCS', op: 'below', price: 4100.00, active: true, createdAt: '05 Dec 11:40 IST' }
-    ],
-    alertHistory: [
-      { id: 'alh-1', symbol: 'HDFCBANK', op: 'above', price: 1780.00, hit: 1781.40, triggeredAt: 'Yesterday 14:05 IST' }
-    ],
+    alerts: [],             // price alerts are per user (see the alerts section): nobody starts with demo ones
+    alertHistory: [],
     watchlist: ['TCS', 'INFY', 'HDFCBANK', 'ICICIBANK', 'RELIANCE', 'LT', 'SUNPHARMA', 'M&M'],
     positions: [
       { id: 'pos-1', symbol: 'INFY', side: 'LONG', qty: 25, entry: 1882.00, sl: 1835.00, tp: 1980.00, time: 'Today 09:42 IST' },
@@ -219,6 +213,7 @@
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
       var parsed = JSON.parse(raw);
+      delete parsed.alerts; delete parsed.alertHistory;     // alerts used to be saved here, shared by everybody and seeded with demo ones: they are per user now
       return Object.assign(JSON.parse(JSON.stringify(DEFAULT_STATE)), parsed);
     } catch (e) {
       return JSON.parse(JSON.stringify(DEFAULT_STATE));
@@ -227,8 +222,13 @@
 
   var state = loadState();
   function saveState() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    try {
+      var keep = Object.assign({}, state);
+      delete keep.alerts; delete keep.alertHistory;          // saved separately, per user
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(keep));
+    } catch (e) {}
   }
+  saveState();                                                // rewrites an old save without the demo alerts it used to carry
 
   function findInstrument(symbol) {
     var s = (symbol || '').toUpperCase();
@@ -249,8 +249,18 @@
   var SESSION_OPEN_MIN = 9 * 60 + 15;   // 09:15
   var SESSION_CLOSE_MIN = 15 * 60 + 30; // 15:30
 
+  /* One clock for the whole app: this device's clock + clockOffsetMs. The offset (server time minus device time) is measured
+     against the backend by data-service.js (live mode); in mock mode it stays 0, i.e. the device clock. The header clock, the
+     session maths and the market status all read it, so they can never disagree. */
+  var clockOffsetMs = 0, clockSynced = false;
+  function nowMs() { return Date.now() + clockOffsetMs; }
+  function setClock(offsetMs, synced) {
+    var changed = offsetMs !== clockOffsetMs || !!synced !== clockSynced;
+    clockOffsetMs = offsetMs; clockSynced = !!synced;
+    if (changed) { try { global.dispatchEvent(new CustomEvent('leverage:clock')); } catch (e) {} }
+  }
   function istWallClockNow() {
-    return new Date(Date.now() + IST_OFFSET_MS); // read with getUTC* = IST clock
+    return new Date(nowMs() + IST_OFFSET_MS); // read with getUTC* = IST clock
   }
   function isWeekday(d) {
     var day = d.getUTCDay();
@@ -427,7 +437,8 @@
     var open = isWeekday(now) && mins >= SESSION_OPEN_MIN && mins < SESSION_CLOSE_MIN;
     var hh = String(now.getUTCHours()).padStart(2, '0');
     var mm = String(now.getUTCMinutes()).padStart(2, '0');
-    return { open: open, time: hh + ':' + mm };
+    var ss = String(now.getUTCSeconds()).padStart(2, '0');
+    return { open: open, time: hh + ':' + mm, timeSec: hh + ':' + mm + ':' + ss };
   }
 
   /* A7: next NIFTY weekly expiry. NSE weekly index options expire on
@@ -509,61 +520,145 @@
   }
 
   /* === Price alerts (paper) ===
-     An alert fires once when the live price crosses its level, moves to the
-     history list and notifies every listener (the shell shows a toast). */
+     An alert fires once when the live price crosses its level, moves to the history list and notifies every listener (the
+     shell shows a toast). There is no alerts API on the backend yet, so alerts live in this browser, in one bucket per
+     signed-in user (and one for guests): a new account starts with none, and nobody sees somebody else's. */
+  var ALERTS_KEY = 'leverage_alerts_v1:';
+  var MAX_ALERTS = 30;
   var alertListeners = [];
-  function istStamp() {
+  var alertsWho = null;                                  // whose bucket state.alerts / state.alertHistory currently are
+  var alertsSeenTs = 0;                                  // triggered alerts older than this have been seen (header bell)
+
+  function istStamp() {                                  // text kept for old records; new ones carry a timestamp (see fmtStamp)
     var now = istWallClockNow();
     return 'Today ' + String(now.getUTCHours()).padStart(2, '0') + ':' + String(now.getUTCMinutes()).padStart(2, '0') + ' IST';
   }
+  /* "Today 09:20 IST" / "Yesterday 15:02 IST" / "5 Dec 11:40 IST" from a timestamp (falls back to the old stored text) */
+  function fmtStamp(ts, legacy) {
+    if (!ts) return legacy || '';
+    var t = new Date(ts + IST_OFFSET_MS), td = dayStartUtc(istWallClockNow());
+    var diff = Math.round((td - Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate())) / 86400000);
+    var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return (diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : t.getUTCDate() + ' ' + MON[t.getUTCMonth()]) + ' ' +
+      String(t.getUTCHours()).padStart(2, '0') + ':' + String(t.getUTCMinutes()).padStart(2, '0') + ' IST';
+  }
+  function isIndex(symbol) {                             // index levels are points, not rupees
+    var s = String(symbol || '').toUpperCase();
+    return INDICES.some(function (x) { return x.symbol === s; });
+  }
+  /* the instrument for exactly this symbol (any listed stock once the live layer is on), or null.
+     The plain findInstrument() above falls back to the first stock, which must never be mistaken for the one asked for. */
+  function alertInstrument(symbol) {
+    var D = global.LEVERAGE_DATA, s = String(symbol || '').toUpperCase();
+    var inst = (D && D.findInstrument ? D.findInstrument : findInstrument)(s);
+    return inst && inst.symbol === s ? inst : null;
+  }
+
+  function alertsOwner() {
+    var D = global.LEVERAGE_DATA, u = D && D.getUser ? D.getUser() : state.user;
+    return u && u.loggedIn ? 'u:' + String(u.id != null ? u.id : (u.email || 'user')).toLowerCase() : 'guest';
+  }
+  function saveAlerts() {
+    if (!alertsWho) return;
+    try { localStorage.setItem(ALERTS_KEY + alertsWho, JSON.stringify({ alerts: state.alerts, history: state.alertHistory, seen: alertsSeenTs })); } catch (e) {}
+  }
+  function loadAlerts(who) {
+    var b = null;
+    try { b = JSON.parse(localStorage.getItem(ALERTS_KEY + who) || 'null'); } catch (e) {}
+    state.alerts = b && Array.isArray(b.alerts) ? b.alerts : [];
+    state.alertHistory = b && Array.isArray(b.history) ? b.history : [];
+    alertsSeenTs = b && Number(b.seen) > 0 ? Number(b.seen) : 0;
+  }
+  function alertsChanged() { try { global.dispatchEvent(new CustomEvent('leverage:alerts')); } catch (e) {} }
+  function syncAlertsOwner() {                           // the signed-in user changed (sign in / out): swap to that user's alerts
+    var who = alertsOwner();
+    if (who === alertsWho) return false;
+    if (alertsWho) saveAlerts();
+    alertsWho = who; loadAlerts(who); alertsChanged();
+    return true;
+  }
+  global.addEventListener('leverage:auth', syncAlertsOwner);
+
   function checkAlerts() {
-    var fired = [];
+    syncAlertsOwner();
+    if (!state.alerts.length) return;
+    var fired = [], now = nowMs();
     state.alerts.forEach(function (a) {
       if (!a.active) return;
-      var inst = findInstrument(a.symbol);
-      if (!inst) return;
+      var inst = alertInstrument(a.symbol);
+      if (!inst || !(inst.price > 0)) return;
       var hit = a.op === 'above' ? inst.price >= a.price : inst.price <= a.price;
       if (!hit) return;
       a.active = false;
-      var rec = { id: 'alh-' + Date.now() + '-' + a.id, symbol: a.symbol, op: a.op, price: a.price, hit: inst.price, triggeredAt: istStamp() };
+      var rec = { id: 'alh-' + now + '-' + a.id, symbol: a.symbol, op: a.op, price: a.price, hit: inst.price, triggeredAt: istStamp(), triggeredTs: now };
       state.alertHistory.unshift(rec);
       fired.push(rec);
     });
     if (!fired.length) return;
     state.alerts = state.alerts.filter(function (a) { return a.active; });
-    state.alertHistory = state.alertHistory.slice(0, 20);
-    saveState();
+    state.alertHistory = state.alertHistory.slice(0, 30);
+    saveAlerts();
+    alertsChanged();
     fired.forEach(function (rec) { alertListeners.forEach(function (fn) { try { fn(rec); } catch (e) {} }); });
   }
   function addAlert(symbol, op, price) {
-    var inst = findInstrument(symbol);
+    syncAlertsOwner();
+    var inst = alertInstrument(symbol);
     price = Number(price);
-    if (!inst || String(symbol).toUpperCase() !== inst.symbol) return { ok: false, error: 'Pick a valid symbol.' };
+    if (!inst) return { ok: false, error: 'Pick a valid symbol.' };
+    if (op !== 'above' && op !== 'below') return { ok: false, error: 'Choose above or below.' };
+    if (!(inst.price > 0)) return { ok: false, error: 'No live price for ' + inst.symbol + ' yet. Try again in a moment.' };
     if (!(price > 0)) return { ok: false, error: 'Enter a price above 0.' };
+    price = Number(price.toFixed(2));
     if (op === 'above' && price <= inst.price) return { ok: false, error: inst.symbol + ' is already above ' + price.toFixed(2) + ' (now ' + inst.price.toFixed(2) + ').' };
     if (op === 'below' && price >= inst.price) return { ok: false, error: inst.symbol + ' is already below ' + price.toFixed(2) + ' (now ' + inst.price.toFixed(2) + ').' };
-    var al = { id: 'al-' + Date.now(), symbol: inst.symbol, op: op, price: Number(price.toFixed(2)), active: true, createdAt: istStamp() };
+    if (state.alerts.length >= MAX_ALERTS) return { ok: false, error: 'You can keep up to ' + MAX_ALERTS + ' active alerts. Delete one to add another.' };
+    if (state.alerts.some(function (a) { return a.symbol === inst.symbol && a.op === op && a.price === price; })) return { ok: false, error: 'You already have this alert.' };
+    var now = nowMs();
+    var al = { id: 'al-' + now + '-' + Math.random().toString(36).slice(2, 6), symbol: inst.symbol, op: op, price: price, active: true, createdAt: istStamp(), createdTs: now };
     state.alerts.unshift(al);
-    saveState();
+    saveAlerts();
+    alertsChanged();
     return { ok: true, alert: al };
   }
   function removeAlert(id) {
+    syncAlertsOwner();
     var n = state.alerts.length;
     state.alerts = state.alerts.filter(function (a) { return a.id !== id; });
-    if (state.alerts.length !== n) saveState();
-    return state.alerts.length !== n;
+    var removed = state.alerts.length !== n;
+    if (removed) { saveAlerts(); alertsChanged(); }
+    return removed;
+  }
+  function clearAlertHistory() {
+    syncAlertsOwner();
+    if (!state.alertHistory.length) return;
+    state.alertHistory = [];
+    saveAlerts();
+    alertsChanged();
+  }
+  function alertsUnread() {                              // triggered alerts the header bell has not shown as read yet
+    syncAlertsOwner();
+    return state.alertHistory.filter(function (h) { return (h.triggeredTs || 0) > alertsSeenTs; }).length;
+  }
+  function markAlertsRead() {
+    syncAlertsOwner();
+    alertsSeenTs = nowMs();
+    saveAlerts();
+    alertsChanged();
   }
 
   /* === Market calendar (demo data, dates relative to today) ===
      F&O expiries follow NSE's Tuesday schedule. Earnings / dividends / IPOs are
      placeholders until the backend is wired. */
-  function getCalendarEvents(daysAhead) {
+  function getCalendarEvents(daysAhead, daysBack) {      // window = [today - daysBack, today + daysAhead]; the month grid asks for whole months
     daysAhead = daysAhead || 21;
+    daysBack = daysBack || 0;
     var today = new Date(dayStartUtc(istWallClockNow()));
+    var start = today.getTime() - daysBack * 86400000;
     var end = today.getTime() + daysAhead * 86400000;
     var ev = [];
     function add(dayMs, type, title, detail, symbol) {
-      if (dayMs < today.getTime() || dayMs > end) return;
+      if (dayMs < start || dayMs > end) return;
       var d = new Date(dayMs);
       ev.push({ dayMs: dayMs, type: type, title: title, detail: detail || '', symbol: symbol || null,
                 key: d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0') });
@@ -578,14 +673,15 @@
       return t;
     }
     // weekly expiries (every Tuesday) + monthly expiry (last Tuesday of the month)
-    for (var i = 0; i <= daysAhead; i++) {
+    for (var i = -daysBack; i <= daysAhead; i++) {
       var t = today.getTime() + i * 86400000, d = new Date(t);
       if (d.getUTCDay() !== 2) continue;
       var next = new Date(t + 7 * 86400000);
       var monthly = next.getUTCMonth() !== d.getUTCMonth();
       add(t, 'expiry', monthly ? 'NIFTY monthly expiry' : 'NIFTY weekly expiry', monthly ? 'Last Tuesday · F&O series rollover' : 'Weekly options · 15:30 IST', 'NIFTY');
     }
-    [['TCS', 2, 'Q3 FY27 results'], ['INFY', 4, 'Q3 FY27 results'], ['HDFCBANK', 6, 'Q3 FY27 results'],
+    [['HCLTECH', 0, 'Q3 FY27 results'], ['AXISBANK', 1, 'Q3 FY27 results'],      // today / next trading day: the current week is never empty
+     ['TCS', 2, 'Q3 FY27 results'], ['INFY', 4, 'Q3 FY27 results'], ['HDFCBANK', 6, 'Q3 FY27 results'],
      ['RELIANCE', 9, 'Q3 FY27 results'], ['ICICIBANK', 11, 'Q3 FY27 results'], ['SUNPHARMA', 13, 'Q3 FY27 results'], ['LT', 16, 'Q3 FY27 results']
     ].forEach(function (r) { add(plusDays(r[1]), 'earnings', r[0] + ' · ' + r[2], 'Board meeting · after market hours', r[0]); });
     add(plusDays(3), 'dividend', 'ITC ex-dividend', '₹7.50 per share · record date next day', 'ITC');
@@ -595,9 +691,12 @@
     add(plusDays(12), 'ipo', 'Sample Tech Ltd lists on NSE', 'Listing at 10:00 IST');
     // fixed exchange holidays
     var y = today.getUTCFullYear();
-    [[y, 11, 25, 'Christmas'], [y + 1, 0, 26, 'Republic Day']].forEach(function (h) {
-      add(Date.UTC(h[0], h[1], h[2]), 'holiday', 'Market closed · ' + h[3], 'NSE & BSE trading holiday');
-    });
+    for (var yy = y - 1; yy <= y + 1; yy++) {
+      [[yy, 0, 26, 'Republic Day'], [yy, 11, 25, 'Christmas']].forEach(function (h) {
+        var hd = Date.UTC(h[0], h[1], h[2]);
+        if (isWeekday(new Date(hd))) add(hd, 'holiday', 'Market closed · ' + h[3], 'NSE & BSE trading holiday');   // a weekend holiday changes nothing
+      });
+    }
     ev.sort(function (a, b) { return a.dayMs - b.dayMs; });
     return ev;
   }
@@ -650,11 +749,18 @@
     getHistory: function () { return state.history; },
     updatePositionLevels: updatePositionLevels,
     getMarketStatus: getMarketStatus,
+    clock: { now: nowMs, offset: function () { return clockOffsetMs; }, synced: function () { return clockSynced; }, set: setClock },
     getNextWeeklyExpiry: getNextWeeklyExpiry,
-    getAlerts: function () { return state.alerts; },
-    getAlertHistory: function () { return state.alertHistory; },
+    getAlerts: function () { syncAlertsOwner(); return state.alerts; },
+    getAlertHistory: function () { syncAlertsOwner(); return state.alertHistory; },
     addAlert: addAlert,
     removeAlert: removeAlert,
+    clearAlertHistory: clearAlertHistory,
+    alertsUnread: alertsUnread,
+    markAlertsRead: markAlertsRead,
+    alertLimit: MAX_ALERTS,
+    fmtStamp: fmtStamp,
+    isIndex: isIndex,
     onAlert: function (fn) { alertListeners.push(fn); },
     getCalendarEvents: getCalendarEvents,
     getAutoExecute: function () { return state.autoExecute; },

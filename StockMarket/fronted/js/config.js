@@ -6,7 +6,7 @@
    ========================================================== */
 (function (global) {
   var KEY = 'leverage_use_mock';
-  var useMock = true;                       // safe default until cutover (plan Phase 12)
+  var useMock = false;                      // live by default since the cutover (2026-12-11); ?mock=1 still switches to demo data, and an unreachable backend falls back to it
 
   try {
     var m = /[?&]mock=([01])(?:&|$)/.exec(global.location.search);

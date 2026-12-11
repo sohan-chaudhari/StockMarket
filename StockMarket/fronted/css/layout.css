@@ -177,15 +177,20 @@
   overflow: hidden;
 }
 
-/* Slide-over sheet covers exactly Col 3 (Watchlist / Top Movers).
+/* Slide-over sheet (Trade / Option Chain / Calendar / Alerts) covers exactly Col 3 (Watchlist / Top Movers).
    Col 3 = (grid width − 2 column gaps) × 30/100. The tool strip is fixed to
-   the screen edge now, so it no longer takes space inside this wrapper. */
+   the screen edge now, so it no longer takes space inside this wrapper.
+   ONE look on every page (Dashboard, Overview, Chart): a flat docked column, not a floating card. It sits against the tool
+   strip with no margin, square corners, no shadow, and only a hairline on its left edge. */
 .bento-wrapper .ui-sheet {
   top: 0;
   right: 0;
   width: calc((100% - var(--dash-gap) * 2) * 0.30);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-panel);
+  border: 0;
+  border-left: 1px solid var(--border-default);
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg-canvas);
 }
 
 /* === Panel header: one height, title only, one link style ===
@@ -1364,16 +1369,17 @@ body.is-resizing * { cursor: row-resize !important; }
     height: auto;
     min-height: 0;
   }
-  /* Quick Trade / Option Chain sheet covers the pinned panel */
+  /* The sheet covers the pinned panel edge to edge (its hairline lands on the panel's own, so there is one line, not two)
+     and runs on to the tool strip, so it sits directly against it (no gap above, beside or behind it).
+     --sheet-rail-gap = distance from the panel to the strip, published by side-panel.js (18px page padding on normal
+     screens, more on very wide ones where the page is centred). The look itself (flat, square) is the base rule above. */
   .bento-wrapper .ui-sheet {
     position: absolute;
     top: 0;
     bottom: 0;
-    right: 0;
-    left: 18px;
+    right: calc(var(--sheet-rail-gap, 18px) * -1);
+    left: -1px;
     width: auto;
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-panel);
   }
 }
 
@@ -1440,6 +1446,95 @@ a.cal-row:hover { background: var(--bg-muted); }
 .alert-op .ui-toggle-btn { flex: 1; }
 .alert-now { font-size: 12px; color: var(--text-muted); }
 .alert-submit { width: 100%; gap: 6px; }
+
+/* --- Stock search (Alerts + Trade panels): one search over the whole market, the picked stock, quick % chips --- */
+.stock-search { position: relative; }
+.stock-results {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 6; max-height: min(320px, 50vh);
+  overflow-y: auto; overscroll-behavior: contain; padding: 6px;
+  background: var(--bg-popover); border: 1px solid var(--border-strong); border-radius: var(--radius-md); box-shadow: var(--shadow-lg);
+}
+.stock-results .ui-command-item { width: 100%; border: 0; background: transparent; color: var(--text-primary); font-family: inherit; text-align: left; border-radius: 8px; }
+.stock-results .ui-command-item:hover, .stock-results .ui-command-item.is-selected { background: var(--bg-elevated); }
+.alert-lead { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+.stock-id { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+.stock-id > div { min-width: 0; }
+.stock-id > div span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alert-quick, .pt-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.alert-quick .movers-pill, .pt-quick .movers-pill { padding: 0 10px; border-color: var(--border-default); font-variant-numeric: tabular-nums; }
+.pt-quick .movers-pill:disabled { opacity: .4; cursor: default; }
+.pt-grid .pt-quick { gap: 4px; margin-top: 2px; }                       /* stop loss / target presets sit under their own box */
+.pt-grid .pt-quick .movers-pill { height: 24px; padding: 0 7px; font-size: 11px; }
+.pt-held { padding: 8px 10px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); font-size: 12px; color: var(--text-secondary); }
+.pt-held b { color: var(--text-primary); }
+.pt-notice { padding: 8px 10px; }
+.alert-hint { min-height: 14px; font-size: 11px; color: var(--text-muted); }
+.alert-hint.is-bad { color: var(--market-red); }
+.alert-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--brand-highlight); font-family: var(--font-heading); font-size: 12px; font-weight: 600; cursor: pointer; }
+.alert-link:hover { text-decoration: underline; }
+
+/* --- Calendar panel: date bar (Today, calendar icon, week arrows, range), type chips, the week's events ---
+   The month picker is a popover that opens from the calendar icon; nothing of it is shown until then. */
+.cal-wrap { position: relative; display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; }
+/* The picker hangs over the list, so the body must not clip it (overflow: visible) - but it must still be exactly as tall as the
+   panel (min-height: 0), otherwise it grows to fit the whole list and the list never gets a height to scroll inside. */
+.ui-sheet-body:has(> .cal-wrap) { overflow: visible; min-height: 0; }
+.cal-bar { display: flex; align-items: center; gap: 6px; flex: none; min-width: 0; }
+.cal-today-btn, .cal-pick-btn {
+  height: var(--ctl-h-md); border: 1px solid var(--border-strong); border-radius: 10px; background: transparent;
+  color: var(--text-primary); font-family: var(--font-heading); font-size: 13px; font-weight: 500; cursor: pointer; flex: none;
+  transition: background-color .14s ease, border-color .14s ease, opacity .14s ease;
+}
+.cal-today-btn { padding: 0 12px; }
+.cal-today-btn:hover:not(:disabled) { background: var(--bg-elevated); }
+.cal-today-btn:disabled { opacity: .45; cursor: default; }
+.cal-pick-btn { display: inline-grid; place-items: center; width: var(--ctl-h-md); padding: 0; margin-right: 2px; border-color: var(--border-default); background: var(--bg-elevated); }
+.cal-pick-btn:hover, .cal-pick-btn[aria-expanded="true"] { border-color: var(--border-strong); }
+.cal-today-btn:focus-visible, .cal-pick-btn:focus-visible, .cal-nav:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 1px; }
+.cal-nav {
+  display: inline-grid; place-items: center; width: var(--ctl-h-sm); height: var(--ctl-h-sm); padding: 0; flex: none;
+  border: 0; border-radius: var(--ctl-radius); background: transparent; color: var(--text-secondary); cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+.cal-nav:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
+.cal-nav:disabled { opacity: .35; cursor: default; }
+.cal-nav--prev svg { transform: rotate(180deg); }
+.cal-range {
+  flex: 1; min-width: 0; padding-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-heading); font-size: 15px; font-weight: 600; color: var(--text-primary);
+}
+
+/* date picker popover */
+.cal-picker {
+  position: absolute; top: calc(var(--ctl-h-md) + 8px); left: 0; z-index: 6; width: min(100%, 320px);
+  padding: 14px 14px 16px; background: var(--bg-popover); border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+}
+.cal-picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.cal-picker-title { font-family: var(--font-heading); font-size: 14px; font-weight: 500; color: var(--text-secondary); }
+.cal-picker-wd, .cal-picker-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-picker-wd { margin-bottom: 6px; padding: 6px 0; border-radius: 8px; background: var(--bg-elevated); }
+.cal-picker-wd span { text-align: center; font-family: var(--font-heading); font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.cal-picker-days { row-gap: 2px; }
+.cal-pd {
+  height: 34px; margin: 0 1px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-primary);
+  font-family: var(--font-heading); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer;
+  transition: background-color .12s ease;
+}
+.cal-pd:hover { background: var(--bg-elevated); }
+.cal-pd:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: -2px; }
+.cal-pd.is-out { color: var(--text-muted); opacity: .55; }
+.cal-pd.in-week { background: var(--border-default); color: var(--text-primary); opacity: 1; }          /* the shown week */
+.cal-pd.in-week.is-edge { background: var(--text-primary); color: var(--text-inverse); }               /* its first and last day */
+.cal-pd.is-today { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* event list */
+.cal-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.cal-day.is-past, .cal-row.is-past { opacity: .5; }
+.cal-tag::before { display: none; }                                /* no coloured dot in the badge: its label says it */
+.cal-chips { gap: 4px; }
+.cal-chips .movers-pill { padding: 0 9px; }
+
 
 /* Tablet (768-1199): the tool strip stays visible, so the slide-over sheet opens beside it */
 @media (min-width: 768px) and (max-width: 1199px) {
@@ -1691,7 +1786,8 @@ body[data-rail-watchlist] .bento-wrapper > .ui-sheet[data-open="true"] { transfo
 /* With the Watchlist + Top Movers panel open, the Trade / Option Chain / Calendar / Alerts sheet opens directly ON TOP of
    it: same left edge, same width, same height (script publishes the panel's box as --sheet-left / --sheet-w). */
 @media (min-width: 1200px) {
-  body[data-rail-watchlist] .bento-wrapper[data-side="open"] > .ui-sheet { left: var(--sheet-left, auto); right: auto; width: var(--sheet-w, min(340px, calc(100vw - var(--rail-w)))); }
+  /* ... and it runs on across the gap between the panel and the tool strip (--sheet-rail-gap), so it touches the strip like on the Dashboard */
+  body[data-rail-watchlist] .bento-wrapper[data-side="open"] > .ui-sheet { left: var(--sheet-left, auto); right: auto; width: calc(var(--sheet-w, min(340px, calc(100vw - var(--rail-w)))) + var(--sheet-rail-gap, 0px)); }
 }
 
 
@@ -1761,3 +1857,81 @@ body.no-pnl-bar .pnl-bar { display: none; }
 .wl-tab { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 10px; border: 1px solid var(--border-default); border-radius: 999px; background: transparent; color: var(--text-secondary); font-family: var(--font-heading); font-size: 12px; font-weight: 600; cursor: pointer; }
 .wl-tab:hover { color: var(--text-primary); background: var(--bg-elevated); }
 .wl-tab.is-active { color: var(--brand-highlight); background: var(--brand-soft); border-color: var(--brand-border); }
+
+
+/* === Slide-over panels (Calendar / Alerts / Trade / Option Chain): black glass ===
+   The same recipe as the Positions drop-up above: a pure black tint + strong blur (so it reads black, not grey) and a faint white
+   edge; the chart / watchlist behind shows softly through. One look on every page (Dashboard, Overview, Chart). Everything inside
+   is translucent too (white-tint fills and hairlines), so no control sits on the glass as a solid slab. */
+.bento-wrapper .ui-sheet,
+body[data-rail-watchlist] .bento-wrapper > .ui-sheet {
+  background: var(--glass-black);
+  -webkit-backdrop-filter: var(--glass-black-filter); backdrop-filter: var(--glass-black-filter);
+  border-color: var(--glass-line);
+}
+.bento-wrapper .ui-sheet .ui-sheet-header { border-bottom-color: var(--glass-hair); }
+.bento-wrapper .ui-sheet .ui-sheet-footer { border-top-color: var(--glass-hair); }
+
+/* fields, segmented controls, chips */
+.bento-wrapper .ui-sheet .ui-input,
+.bento-wrapper .ui-sheet .ui-select,
+.bento-wrapper .ui-sheet .ui-command-input-wrap { background-color: var(--glass-fill); border-color: var(--glass-line); }
+.bento-wrapper .ui-sheet .ui-input:disabled { background-color: transparent; }
+.bento-wrapper .ui-sheet .ui-segment,
+.bento-wrapper .ui-sheet .ui-toggle-group { background: transparent; border-color: var(--glass-line); }
+.bento-wrapper .ui-sheet .ui-segment-btn:hover,
+.bento-wrapper .ui-sheet .ui-toggle-btn:hover { background: var(--glass-fill); }
+.bento-wrapper .ui-sheet .ui-segment-btn.is-on,
+.bento-wrapper .ui-sheet .ui-toggle-btn.is-active { background: var(--glass-fill-hover); }
+.bento-wrapper .ui-sheet .movers-pill { background: transparent; }
+.bento-wrapper .ui-sheet .movers-pill:hover { background: var(--glass-fill); }
+.bento-wrapper .ui-sheet .movers-pill.is-active { background: var(--glass-fill-hover); border-color: var(--glass-line); }
+.bento-wrapper .ui-sheet .alert-quick .movers-pill,
+.bento-wrapper .ui-sheet .pt-quick .movers-pill { border-color: var(--glass-line); }
+.bento-wrapper .ui-sheet .cal-today-btn,
+.bento-wrapper .ui-sheet .cal-pick-btn { border-color: var(--glass-line); }
+.bento-wrapper .ui-sheet .cal-pick-btn { background: var(--glass-fill); }
+.bento-wrapper .ui-sheet .cal-today-btn:hover:not(:disabled),
+.bento-wrapper .ui-sheet .cal-pick-btn:hover,
+.bento-wrapper .ui-sheet .cal-pick-btn[aria-expanded="true"],
+.bento-wrapper .ui-sheet .cal-nav:hover:not(:disabled) { background: var(--glass-fill-hover); }
+
+/* dividers, rows, notices */
+.bento-wrapper .ui-sheet .cal-day,
+.bento-wrapper .ui-sheet .cal-row,
+.bento-wrapper .ui-sheet .alert-row,
+.bento-wrapper .ui-sheet .pt-instrument,
+.bento-wrapper .ui-sheet .pt-summary,
+.bento-wrapper .ui-sheet .pt-summary > div { border-color: var(--glass-hair); }
+.bento-wrapper .ui-sheet a.cal-row:hover { background: var(--glass-fill); }
+.bento-wrapper .ui-sheet .pt-held { border-color: var(--glass-hair); background: var(--glass-fill); }
+.bento-wrapper .ui-sheet .ui-alert { background: var(--glass-fill); border-color: var(--glass-hair); }
+.bento-wrapper .ui-sheet .ui-table-wrap { background: transparent; border-color: var(--glass-hair); }
+.bento-wrapper .ui-sheet .ui-table th { background: transparent; }
+.bento-wrapper .ui-sheet .ui-table td { border-bottom-color: var(--glass-hair); }
+
+/* popovers inside the panel: glass on glass */
+.bento-wrapper .ui-sheet .cal-picker,
+.bento-wrapper .ui-sheet .stock-results {
+  background: var(--glass-pop);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  border-color: var(--glass-line);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 0 var(--glass-hair);
+}
+.bento-wrapper .ui-sheet .cal-picker-wd { background: var(--glass-fill); }
+.bento-wrapper .ui-sheet .cal-pd:hover { background: var(--glass-fill-hover); }
+.bento-wrapper .ui-sheet .cal-pd.in-week { background: var(--glass-fill-hover); }
+.bento-wrapper .ui-sheet .cal-pd.in-week.is-edge { background: var(--text-primary); }
+.bento-wrapper .ui-sheet .stock-results .ui-command-item:hover,
+.bento-wrapper .ui-sheet .stock-results .ui-command-item.is-selected { background: var(--glass-fill-hover); }
+.bento-wrapper .ui-sheet .stock-results .ui-command-heading { color: var(--text-muted); }
+
+/* --- Trade panel: pending limit orders ---
+   The rows reuse .alert-row / .cal-main (above); "Pending orders" is a .tool-section-title. Everything is transparent or a white-tint
+   hairline, so on the black glass nothing sits as a solid slab, and no colour is added (only the green / red of buy / sell). */
+.pt-reserved { margin-left: auto; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.pt-pending { display: flex; flex-direction: column; }
+.pt-pend-kind { margin-left: 2px; padding: 1px 6px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--text-muted); }
+.pt-limit-hint { margin-top: -4px; flex: none; }   /* the panel body is a scrolling flex column: a .pt-hint (it has a min-height) would shrink to 14px and spill onto the next row once this hint wraps to 2-3 lines */
+.bento-wrapper .ui-sheet .pt-pend-kind { border-color: var(--glass-line); }
+.bento-wrapper .ui-sheet .pt-pend .ui-btn--ghost:hover:not(:disabled) { background: var(--glass-fill-hover); }

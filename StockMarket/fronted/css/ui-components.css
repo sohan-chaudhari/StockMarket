@@ -991,8 +991,6 @@
 .pt-quote { text-align: right; flex-shrink: 0; }
 .pt-quote b { display: block; font-size: 15px; }
 .pt-quote span { font-size: 11px; }
-.pt-picks { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.pt-pick { cursor: pointer; background: transparent; border: 0; padding: 2px 6px; }
 .pt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pt-hint { display: block; margin-top: 4px; min-height: 14px; font-size: 11px; color: var(--text-muted); }
 .pt-summary { margin: 0; border-top: 1px solid var(--border-default); }

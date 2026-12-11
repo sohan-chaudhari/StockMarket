@@ -22,13 +22,16 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
   session marker so guests make no /api/auth/me call, 401 -> guest. Password rule = server rule (12+ chars, upper, lower, digit, symbol). Social sign-in is not available (toast).
 - Phase 8 DONE (tested live with the test account on 2026-12-10): watchlist on /api/watchlist (guests: default list kept in the browser), portfolio + positions + P&L bar on /api/portfolio/*,
   paper orders via LEVERAGE_DATA.orders.place/close/setLevels (server price, full cost, NSE hours only, idempotent client_order_id, 3 SL/TP edits), TP/SL fills pushed over /ws/user,
-  portfolio.html redirects guests to login. Limit orders and the Auto-Execute switch are not supported by the server (limit hidden, switch locked on).
+  portfolio.html redirects guests to login. The Auto-Execute switch is not supported by the server (switch locked on).
+  Limit orders (added later, see docs/architecture/ADR-012): the server keeps them (funds reserved, filled by the engine when the price is reached even with every tab closed, expired at 15:30 IST).
+  The Limit button is only offered once `GET /api/trade/pending-orders` answers (an older server would ignore `order_type` and fill at market); it needs Alembic `e7c3a9d1b5f2`, until then the server answers 503 and the button stays hidden.
 - Phase 9 DONE: news on /api/news/search/<ticker|keyword|market> + market mood (/api/scanx/news/market-sentiment); News page (server-side search, filters), dashboard Top News (refresh 2 min, 10 min after the bell),
   overview ticker news share the same mapper/cache; headlines are HTML-escaped; unknown/empty results show an empty state.
 - Phase 10 SKIPPED by the owner (2026-12-10): options (chain, expiries, contracts, signals) and mutual funds are built by a friend and will be dropped in directly.
   Until then options.html, mf.html, the dashboard 'Options Signals' / 'Mutual Funds' panels and the 'Chain' buttons stay on demo data. When the friend's code arrives it can use the existing layer:
   LEVERAGE_API (CSRF, retries), LEVERAGE_DATA.quotes/watch (live prices over the one socket), D.swr / D.poll (cache + hidden-tab/market-closed rules), and the backend's /api/options/* routes.
-  Still simulated: option panels, mutual funds, price alerts, calendar. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
+  Still simulated: option panels, mutual funds, calendar. Unknown symbols show a 'not found' state (e.g. TATAMOTORS was renamed).
+  Price alerts are real but client-side (no backend alerts API yet): one browser bucket per signed-in user (+ guest), searchable over all ~5.8k instruments, checked in the open tab only (js/mock-data.js "Price alerts", js/tool-panels.js "Alerts"). Server-side alerts need a table + /api/alerts + a checker next to the aggregator.
   Static files are cached 1 h by the backend: every js/css reference now carries ?v=<version>; run `python tools/bump-version.py` after changing any js/css file.
 
 ## Ground facts (from the exploration)
@@ -114,6 +117,8 @@ The old `frontend/` folder is NOT connected to the new one; it just stops being 
 - Portfolio + positions panel: `/api/portfolio/summary|open-positions|closed-positions|transactions|history`.
 - Orders: `POST /api/trade/place-order` (ticker, LONG/SHORT, qty, entry, TP, SL, `client_order_id` for idempotency),
   `/close-position`, `/set-limits`; `/ws/user` for execution events -> toasts.
+  Limit orders: the same `place-order` with `order_type: "LIMIT"` + `limit_price`; `GET /api/trade/pending-orders`, `POST /api/trade/cancel-order {order_id}`;
+  `/ws/user` also pushes `order_filled` with `order_type: "LIMIT_ENTRY"` and `order_expired`.
 - Auto-Execute: SL/TP execution is server-side -> replace the local toggle with server truth (or remove).
 - Verify with a TEST account: place, edit SL/TP, close, double-click protection, error messages.
 

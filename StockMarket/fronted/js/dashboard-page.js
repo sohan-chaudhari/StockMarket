@@ -50,8 +50,7 @@
   var selectedSector = 'Banking';
   var activeChartInstance = null;
   var lastBarTime = null;
-  var sheetTradeTicker = 'RELIANCE';
-  var sheetTradeSide = 'BUY';
+  var sheetTradeTicker = null;       // the Trade panel starts with nothing picked: the user searches for the stock (it remembers the last pick while this page is open)
 
   function renderMinichart() {
     var inst = D.findInstrument(currentIndex);
@@ -100,7 +99,7 @@
     var recTitle = document.getElementById('stockRecTitle');
     if (recTitle) recTitle.textContent = hasScores ? 'Stock Recommendations' : 'Top Gainers Today';   // no AI scores from the backend yet
     var midOpt = document.querySelector('#minichartIndexSelect option[value="MIDCAP"]');
-    if (midOpt && D.mode === 'live') midOpt.textContent = 'MIDCAP';
+    if (midOpt && D.mode === 'live') midOpt.textContent = 'MIDCAP SELECT';
     var topRecs = recPool.slice().sort(hasScores
       ? function (a, b) { return (b.aiScore || 0) - (a.aiScore || 0); }
       : function (a, b) { return D.pctChange(b) - D.pctChange(a); }).slice(0, 3);

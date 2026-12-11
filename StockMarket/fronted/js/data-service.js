@@ -184,7 +184,7 @@
       var map = D.INSTRUMENTS = {};
       list.forEach(function (x) {
         var t = String(x.ticker || '').toUpperCase();
-        if (!t || x.exchange === 'INDEX' || INDEX_SYMS.indexOf(t) >= 0) return;   // MIDCAP the stock is a Kotak ETF — indices come from live-prices
+        if (!t || x.exchange === 'INDEX' || INDEX_SYMS.indexOf(t) >= 0) return;   // indices come from live-prices (there MIDCAP = NIFTY MIDCAP SELECT)
         var price = num(x.basePrice), pct = num(x.changePercent != null ? x.changePercent : x.change_pct) || 0;
         map[t] = { symbol: t, name: x.name || t, logo: x.logo || '', exchange: x.exchange || 'NSE',
                    price: price || 0, prevClose: price && pct > -100 ? price / (1 + pct / 100) : price || 0, pct: pct };
@@ -214,7 +214,7 @@
     }
     return D.quotes(list).then(function () {
       var mid = D.INDICES.find(function (x) { return x.symbol === 'MIDCAP'; });
-      if (mid) mid.name = 'NIFTY MIDCAP';
+      if (mid) mid.name = 'NIFTY MIDCAP SELECT';                  // backend MIDCAP = NSE token 99926074 'NIFTY MID SELECT' (not Midcap 100)
     });
   }
 
@@ -720,9 +720,14 @@
     { id: 'Metal', name: 'Metal', ticker: 'NIFTY_METAL', indexName: 'NIFTY METAL', weight: 'md' },
     { id: 'Energy', name: 'Energy', ticker: 'NIFTY_ENERGY', indexName: 'NIFTY ENERGY', weight: 'md' },
     { id: 'Media', name: 'Media', ticker: 'NIFTY_MEDIA', indexName: 'NIFTY MEDIA', weight: 'md' },
-    { id: 'PSU Banks', name: 'PSU Banks', ticker: 'NIFTY_PSU_BANK', indexName: 'NIFTY PSU BANK', weight: 'md' },
+    // The backend's sector groups (sector_data.json) have no 'PSU Banks' / 'Financial Services' group, so these two
+    // tiles carry their own member list (the index's main constituents); the movers are ranked from live quotes.
+    { id: 'PSU Banks', name: 'PSU Banks', ticker: 'NIFTY_PSU_BANK', indexName: 'NIFTY PSU BANK', weight: 'md',
+      members: ['SBIN', 'BANKBARODA', 'PNB', 'CANBK', 'UNIONBANK', 'INDIANB', 'BANKINDIA', 'IOB', 'CENTRALBK', 'UCOBANK', 'MAHABANK', 'PSB'] },
     { id: 'Realty', name: 'Realty', ticker: 'NIFTY_REALTY', indexName: 'NIFTY REALTY', weight: 'md' },
-    { id: 'Fin. Services', name: 'Fin. Services', ticker: 'FINNIFTY', indexName: 'FIN NIFTY', weight: 'md' }
+    { id: 'Fin. Services', name: 'Fin. Services', ticker: 'FINNIFTY', indexName: 'FIN NIFTY', weight: 'md',
+      members: ['HDFCBANK', 'ICICIBANK', 'SBIN', 'AXISBANK', 'KOTAKBANK', 'BAJFINANCE', 'BAJAJFINSV', 'SHRIRAMFIN', 'HDFCLIFE', 'SBILIFE',
+                'CHOLAFIN', 'ICICIGI', 'PFC', 'RECLTD', 'MUTHOOTFIN', 'SBICARD', 'ICICIPRULI', 'HDFCAMC', 'JIOFIN'] }
   ];
   var leaders = null, sectorsSeeded = false, seededConstituents = {};
 
@@ -759,6 +764,21 @@
   D.sectorStocks = function (id) {
     if (D.mode !== 'live') return D.STOCKS.filter(function (s) { return s.sector === id; });
     var entry = (leaders || []).find(function (l) { return String(l.sector).toLowerCase() === String(id).toLowerCase(); });
+    var def = SECTOR_DEFS.find(function (d) { return d.id === id; });
+    if ((!entry || !entry.top5) && def && def.members) {             // no backend group: rank the tile's own members by today's move
+      if (D.setWatch) D.setWatch('sector-stocks', def.members);
+      if (!seededConstituents[id] || !(D.feed && D.feed.isOpen())) {
+        seededConstituents[id] = true;
+        D.swr('sq:' + id, 30000, function () { return D.quotes(def.members); }).catch(function () {});
+      }
+      return def.members.map(function (s) {
+        var inst = stockOf(s);
+        if (!(inst.price > 0) && D.INSTRUMENTS[s]) { inst.price = D.INSTRUMENTS[s].price; inst.prevClose = D.INSTRUMENTS[s].prevClose; }
+        return inst;
+      }).filter(function (inst) { return inst.price > 0; })
+        .sort(function (a, b) { return Math.abs(D.pctChange(b)) - Math.abs(D.pctChange(a)); })
+        .slice(0, 5);
+    }
     if (!entry || !entry.top5) return [];
     var syms = entry.top5.map(function (t) { return t.symbol; });
     if (D.setWatch) D.setWatch('sector-stocks', syms);
@@ -969,8 +989,13 @@
        D.getPositions() / getHistory() / getSummary()  cached from /api/portfolio/*  (refreshed on login, every 30 s while the market is open,
                                                        and instantly when the server pushes an order fill over /ws/user)
        D.orders.place(o) / close(id) / setLevels(id, sl, tp)   -> Promise<{ok, ...}>   (same shape in mock mode)
+       D.orders.place({ type: 'LIMIT', limit })                -> { ok, pending: true, limit, reserved } when it waits for its price,
+                                                                  { ok, limitFilled: true, price } when it was already marketable
+       D.orders.pending() / cancel(id)                         pending limit orders live on the server (funds reserved, filled by the
+                                                                  engine even with every tab closed, expired at 15:30 IST)
+       D.getPendingOrders() / getPendingInfo() / limitOrdersSupported()   cached; 'leverage:orders' fires when the list changes
      The server is the authority: it uses its own market price for entry and exit, deducts the full order value, and only
-     trades while NSE is open. The browser never sets a price.
+     trades while NSE is open. The browser never sets a price (a limit price only decides WHEN the order fills).
      ========================================================== */
   var upSym = function (s) { return String(s || '').toUpperCase(); };
   function toastMsg(title, text, tone) { try { if (global.LEVERAGE_UI) global.LEVERAGE_UI.toast(title, text, tone || 'info'); } catch (e) {} }
@@ -993,8 +1018,13 @@
   D.orders = {
     place: function (o) { return Promise.resolve(D.placeOrder(o)); },
     close: function (id) { var r = D.closePosition(id); return Promise.resolve(r ? { ok: true, pnl: r.pnl } : { ok: false, error: 'Position not found.' }); },
-    setLevels: function (id, sl, tp) { return Promise.resolve(D.updatePositionLevels(id, sl, tp)); }
+    setLevels: function (id, sl, tp) { return Promise.resolve(D.updatePositionLevels(id, sl, tp)); },
+    pending: function () { return Promise.resolve({ ok: true, orders: [] }); },               // demo limit orders fill at once: nothing ever waits
+    cancel: function () { return Promise.resolve({ ok: false, error: 'There are no pending orders in demo mode.' }); }
   };
+  D.getPendingOrders = function () { return []; };
+  D.getPendingInfo = function () { return { max: 0, reserved: 0 }; };
+  D.limitOrdersSupported = function () { return true; };             // the demo engine fills a limit order at its limit price right away
   D.getSummary = function () { return null; };
   D.trading = { hydrate: function () { return Promise.resolve(); }, refresh: function () { return Promise.resolve(); } };
 
@@ -1067,14 +1097,59 @@
       if (u.loggedIn && isFinite(Number(b))) { u.balance = Number(b); fireChange(); }
     }
 
+    /* ---- pending limit orders ----
+       They live on the server (reserved funds, filled by the engine, expired at 15:30 IST), so they fill with every tab closed.
+       limitSupport stays null until the server has answered once: GET /api/trade/pending-orders is also the probe, and the Limit button
+       is only offered when it succeeded (a server without limit orders would ignore order_type and fill at market). */
+    var pendList = [], pendInfo = { max: 20, reserved: 0 }, limitSupport = null;
+    function mapPending(o) {
+      return { id: String(o.id), symbol: upSym(o.ticker), name: o.stock_name || o.ticker, side: o.position_type, qty: o.quantity, limit: o.limit_price,
+               sl: o.stop_loss, tp: o.take_profit, reserved: Number(o.reserved) || 0, time: fmtWhen(o.created_at), expiresAt: o.expires_at };
+    }
+    function fireOrders() { try { global.dispatchEvent(new CustomEvent('leverage:orders', { detail: pendList })); } catch (e) {} }
+    function clearPending() {
+      var had = pendList.length > 0 || limitSupport !== null;
+      pendList.length = 0; pendInfo = { max: 20, reserved: 0 }; limitSupport = null;
+      return had;
+    }
+    D.getPendingOrders = function () { return pendList; };
+    D.getPendingInfo = function () { return pendInfo; };
+    D.limitOrdersSupported = function () { return limitSupport === true && D.getUser().loggedIn; };
+    function loadPending() {
+      if (!D.getUser().loggedIn) { if (clearPending()) fireOrders(); return Promise.resolve({ ok: true, orders: pendList }); }
+      return API.get('/api/trade/pending-orders', null, { retries: 1 }).then(function (r) {
+        var was = limitSupport;
+        if (!r || !Array.isArray(r.orders)) {                         // not our API (an older server answers with a page or an error)
+          limitSupport = false; pendList.length = 0;
+          if (was !== false) fireOrders();
+          return { ok: false, unsupported: true };
+        }
+        limitSupport = true;
+        var next = r.orders.map(mapPending), changed = was !== true || JSON.stringify(next) !== JSON.stringify(pendList);
+        pendList.length = 0; next.forEach(function (o) { pendList.push(o); });
+        pendInfo = { max: Number(r.max_pending) || 20, reserved: Number(r.reserved) || 0 };
+        var warm = warmSymbols(pendList.map(function (o) { return o.symbol; }), 'pending');      // live prices for "how far from filling"
+        if (warm && warm.catch) warm.catch(function () {});
+        if (changed) fireOrders();
+        return { ok: true, orders: pendList };
+      }, function (e) {
+        if (e.status === 404 || e.status === 405) {                  // this server has no limit orders: hide the Limit button
+          var was = limitSupport; limitSupport = false; pendList.length = 0;
+          if (was !== false) fireOrders();
+          return { ok: false, unsupported: true };
+        }
+        return { ok: false, error: D.auth.errorText(e), status: e.status };     // offline / 401 / 5xx: keep what we have
+      });
+    }
+
     var refreshing = null;
     D.trading.refresh = function (full) {
-      if (!D.getUser().loggedIn) { posList.length = 0; histList.length = 0; summary = null; return Promise.resolve(); }
+      if (!D.getUser().loggedIn) { posList.length = 0; histList.length = 0; summary = null; if (clearPending()) fireOrders(); return Promise.resolve(); }
       if (refreshing) return refreshing;
       var jobs = [API.get('/api/portfolio/open-positions', null, { retries: 1 }).then(function (r) {
         posList.length = 0; (r || []).forEach(function (p) { posList.push(mapPos(p)); });
         return warmSymbols(posList.map(function (p) { return p.symbol; }), 'positions');
-      })];
+      }), loadPending()];
       if (full) {
         jobs.push(API.get('/api/portfolio/closed-positions', { page: 1, limit: 50 }, { retries: 1 }).then(function (r) {
           histList.length = 0; (r || []).forEach(function (h) { histList.push(mapHist(h)); });
@@ -1090,7 +1165,7 @@
         return D.wantsFolders && D.wantsFolders() ? D.hydrateFolders() : null;
       });
     };
-    D.trading.onFill = function (d) {                                 // the server closed a position (TP / SL hit): sync balance + lists
+    D.trading.onFill = function (d) {                                 // the server changed something (TP / SL closed a position, a limit order filled or expired): sync balance + lists
       if (d && d.new_balance != null) setBalance(d.new_balance);
       return D.trading.refresh(true);
     };
@@ -1116,17 +1191,39 @@
       place: function (o) {
         if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
         var sym = upSym(o.symbol), inst = D.findInstrument(sym), qty = Math.max(1, parseInt(o.qty || 1, 10));
+        var limit = Number(o.limit), isLimit = String(o.type || '').toUpperCase() === 'LIMIT';
+        if (isLimit && !(limit > 0)) return Promise.resolve({ ok: false, error: 'Enter a limit price above 0.' });
+        if (isLimit && !D.limitOrdersSupported()) return Promise.resolve({ ok: false, error: 'Limit orders are not available right now. Place a market order instead.' });
         var body = { ticker: sym, position_type: o.side === 'SELL' ? 'SHORT' : 'LONG', quantity: qty,
                      entry_price: inst && inst.price > 0 ? inst.price : 1,          // the server ignores this and uses its own market price
                      take_profit: Number(o.tp) > 0 ? Number(o.tp) : null, stop_loss: Number(o.sl) > 0 ? Number(o.sl) : null,
                      client_order_id: o.clientOrderId || uuid() };
+        if (isLimit) { body.order_type = 'LIMIT'; body.limit_price = limit; }       // a market order is sent exactly as before
         return API.post('/api/trade/place-order', body, { retries: 0, timeout: 20000 }).then(function (r) {
           setBalance(r && r.balance);
           return D.trading.refresh(true).then(function () {
-            var p = posList.find(function (x) { return x.id === String(r.position_id); });
-            return { ok: true, price: p ? p.entry : (inst && inst.price) || 0, symbol: sym, qty: qty, duplicate: !!(r && r.is_duplicate), message: r && r.message };
+            var dup = !!(r && r.is_duplicate);
+            if (isLimit && r && r.is_pending) {                          // queued: funds reserved, waiting for the price (it also shows under "Pending orders")
+              return { ok: true, pending: true, limit: limit, reserved: Number(r.reserved) || 0, symbol: sym, qty: qty, duplicate: dup, message: r.message, orderId: r.order_id };
+            }
+            var p = posList.find(function (x) { return x.id === String(r && r.position_id); });
+            return { ok: true, limitFilled: isLimit, price: p ? p.entry : (r && Number(r.execution_price)) || (inst && inst.price) || 0, symbol: sym, qty: qty,
+                     duplicate: dup, message: r && r.message, asMarket: isLimit && !!r && r.order_type !== 'LIMIT' };   // asMarket: a server that does not know limit orders filled it at market
           });
         }, function (e) { return { ok: false, error: D.auth.errorText(e), status: e.status }; });
+      },
+      pending: function () { return loadPending(); },
+      cancel: function (id) {
+        if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
+        return API.post('/api/trade/cancel-order', { order_id: Number(id) }, { retries: 0, timeout: 20000 }).then(function (r) {
+          setBalance(r && (r.balance != null ? r.balance : r.virtual_balance));
+          return D.trading.refresh().then(function () { return { ok: true, refunded: Number(r && r.refunded) || 0 }; });
+        }, function (e) {
+          if (e.status === 404) {                                        // already filled / cancelled / expired: show the list as it is now
+            return D.trading.refresh(true).then(function () { return { ok: false, gone: true, status: 404, error: 'That order is no longer pending: it may have just filled.' }; });
+          }
+          return { ok: false, error: D.auth.errorText(e), status: e.status };
+        });
       },
       close: function (id) {
         if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
@@ -1438,6 +1535,61 @@
       return added;
     };
     folders = loadLocal();                                           // guests / demo mode have their folders immediately
+
+    /* Coming back to a page that was frozen in the back/forward cache (or left open in another tab) restores the OLD folder
+       list without running any boot code, so a folder made on the Watchlist page only showed after F5. Re-read it then. */
+    function resync() { if (D.wantsFolders && D.wantsFolders()) D.hydrateFolders(); }
+    global.addEventListener('pageshow', function (ev) { if (ev.persisted) resync(); });
+    global.document.addEventListener('visibilitychange', function () { if (!global.document.hidden) resync(); });
+    global.addEventListener('storage', function (ev) { if (ev.key === KEY && !remote()) { folders = loadLocal(); emit(); } });   // guest: another tab changed the folders
+  })();
+
+  /* ---- clock: keep this page's clock equal to the backend's ----
+     The header clock ticks every second from D.clock.now() = this device's clock + an offset. The offset is measured against
+     GET /api/time (server UTC, round-trip aware) and re-measured: on load, every 5 minutes, when the tab comes back, when the
+     network returns and when the live socket (re)connects. While the backend is down the clock never stops - it keeps counting
+     from the last offset - and it retries with back-off (2 s .. 30 s), so a backend that is started again later is picked up by
+     itself and the time is exact again without a reload. */
+  (function () {
+    if (D.mode !== 'live' || !D.clock) return;
+    var EVERY = 5 * 60 * 1000, MAX_RTT = 1500, MIN_SHIFT = 300, KEY = 'lv_clock_off';
+    var timer = null, running = null, fails = 0, lastOk = 0;
+    try {                                                              // start from the last known offset so a wrong device clock is not shown for the first moments of each page
+      var saved = JSON.parse(global.localStorage.getItem(KEY) || 'null');
+      if (saved && isFinite(saved.off) && Math.abs(saved.off) < 864e5) D.clock.set(Number(saved.off), false);
+    } catch (e) {}
+    function next(ms) { clearTimeout(timer); timer = setTimeout(sync, ms); }
+    function sync() {
+      if (running) return running;
+      var ctl = new AbortController(), kill = setTimeout(function () { ctl.abort(); }, 5000), t0 = Date.now();
+      running = fetch((CFG.apiBase || '') + '/api/time?_=' + t0, { cache: 'no-store', credentials: 'same-origin', signal: ctl.signal })
+        .then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        })
+        .then(function (j) {
+          var t1 = Date.now(), rtt = t1 - t0;
+          var ms = j && j.server_time_ms != null ? Number(j.server_time_ms) : (j && j.server_time != null ? Number(j.server_time) * 1000 + 500 : NaN);   // old servers only send whole seconds
+          if (!isFinite(ms) || ms <= 0 || rtt > MAX_RTT) throw new Error('unusable time sample');
+          var off = ms - (t0 + rtt / 2);                               // the server stamped its time about half-way through the round trip
+          var cur = D.clock.offset();
+          if (D.clock.synced() && Math.abs(off - cur) < MIN_SHIFT) off = cur;   // ignore jitter: the digits must never stutter
+          D.clock.set(off, true);
+          try { global.localStorage.setItem(KEY, JSON.stringify({ off: off })); } catch (e) {}
+          fails = 0; lastOk = Date.now(); next(EVERY);
+        })
+        .catch(function () {                                           // backend down / slow: keep counting, try again soon
+          fails++; D.clock.set(D.clock.offset(), false); next(Math.min(30000, 2000 * Math.pow(2, fails - 1)));
+        })
+        .then(function () { clearTimeout(kill); running = null; });
+      return running;
+    }
+    D.clock.sync = sync;
+    D.clock.poke = function () { if (fails > 0 || Date.now() - lastOk > 15000) sync(); };   // the live socket just (re)connected
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastOk > 60000) sync(); });
+    global.addEventListener('online', function () { sync(); });
+    global.addEventListener('pageshow', function (ev) { if (ev.persisted) sync(); });
+    sync();
   })();
 
   D.onReady = function (fn) { return D.ready.then(function () { return fn(D); }); };

@@ -80,6 +80,7 @@
     ws.onopen = function () {
       open = true; retry = 0; sent = {};
       log('open');
+      if (D.clock && D.clock.poke) D.clock.poke();            // backend (re)started -> re-measure its time right away
       syncSubscriptions();
       clearInterval(pingTimer);
       pingTimer = setInterval(function () { send({ type: 'ping' }); }, 25000);
@@ -117,11 +118,16 @@
   function startPoll() { if (!pollTimer) { pollOnce(); pollTimer = setInterval(pollOnce, 10000); } }
   function stopPoll() { clearInterval(pollTimer); pollTimer = null; }
 
-  /* ---------- private socket: order fills (TP / SL executed by the server) ---------- */
-  var uws = null, uRetry = 0, uTimer = null, uStopped = false;
+  /* ---------- private socket: order events (TP / SL executed, limit orders filled or expired by the server) ---------- */
+  var uws = null, uRetry = 0, uTimer = null, uStopped = false, uRejectedAt = 0;
   function money(n) { return (n >= 0 ? '+\u20b9' : '-\u20b9') + Math.abs(Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function inr(n) { return '\u20b9' + (Number(n) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function userConnect() {
     if (uws || uStopped || !D.getUser || !D.getUser().loggedIn) return;
+    var sinceReject = Date.now() - uRejectedAt;
+    if (sinceReject < 60000) {                                     // rejected (4001) less than a minute ago: at most one attempt per minute
+      clearTimeout(uTimer); uTimer = setTimeout(userConnect, 60000 - sinceReject); return;
+    }
     try { uws = new WebSocket((global.location.protocol === 'https:' ? 'wss://' : 'ws://') + global.location.host + (CFG.userWsPath || '/ws/user')); }
     catch (e) { uws = null; return; }
     var sock = uws;
@@ -132,15 +138,36 @@
       else if (m.type === 'ping') { try { sock.send(JSON.stringify({ type: 'pong' })); } catch (x) {} }
       else if (m.type === 'order_filled' && m.data) {
         var d = m.data, tp = d.order_type === 'TP';
-        if (global.LEVERAGE_UI) global.LEVERAGE_UI.toast(tp ? 'Take-profit hit' : 'Stop-loss hit',
-          d.ticker + ' closed at \u20b9' + Number(d.execution_price).toFixed(2) + ' \u00b7 P&L ' + money(d.pnl), Number(d.pnl) >= 0 ? 'success' : 'info');
-        D.trading.onFill(d).then(function () { if (global.LEVERAGE_UI && global.LEVERAGE_UI.refreshPnlBar) global.LEVERAGE_UI.refreshPnlBar(); });
+        if (global.LEVERAGE_UI) {
+          if (d.order_type === 'LIMIT_ENTRY') {                      // a resting limit order reached its price: the server opened the position
+            global.LEVERAGE_UI.toast('Limit order filled', (d.position_type === 'SHORT' ? 'Sold ' : 'Bought ') + d.quantity + ' ' + d.ticker +
+              ' @ ' + inr(d.execution_price) + (Number(d.limit_price) > 0 && Number(d.limit_price) !== Number(d.execution_price) ? ' (limit ' + inr(d.limit_price) + ')' : '') + ' \u00b7 paper', 'success');
+          } else {
+            global.LEVERAGE_UI.toast(tp ? 'Take-profit hit' : 'Stop-loss hit',
+              d.ticker + ' closed at \u20b9' + Number(d.execution_price).toFixed(2) + ' \u00b7 P&L ' + money(d.pnl), Number(d.pnl) >= 0 ? 'success' : 'info');
+          }
+        }
+        D.trading.onFill(d).then(function () { if (global.LEVERAGE_UI && global.LEVERAGE_UI.refreshPnlBar) global.LEVERAGE_UI.refreshPnlBar(); });   // positions, pending orders and balance
+      }
+      else if (m.type === 'order_expired' && m.data) {               // a day order reached 15:30 IST unfilled: the server returned its reserve
+        var x = m.data;
+        if (global.LEVERAGE_UI) global.LEVERAGE_UI.toast('Limit order expired', (x.position_type === 'SHORT' ? 'Sell ' : 'Buy ') + x.quantity + ' ' + x.ticker +
+          ' @ ' + inr(x.limit_price) + ' did not fill today \u00b7 ' + inr(x.refunded) + ' returned to your balance', 'info');
+        D.trading.onFill(x).then(function () { if (global.LEVERAGE_UI && global.LEVERAGE_UI.refreshPnlBar) global.LEVERAGE_UI.refreshPnlBar(); });
       }
     };
-    sock.onclose = function () {
+    sock.onclose = function (ev) {
       if (uws === sock) uws = null;
       clearTimeout(uTimer);
-      if (!uStopped && D.getUser().loggedIn) uTimer = setTimeout(userConnect, Math.min(30000, 1000 * Math.pow(2, uRetry++)) + Math.random() * 500);
+      var code = ev && ev.code;
+      if (code === 4001) {                                         // the server rejected the session: re-check it instead of retrying forever
+        uRejectedAt = Date.now();
+        if (D.auth && D.auth.refresh) D.auth.refresh();              // still valid -> reconnect (after the 1-min cooldown); expired -> guest, no retry
+        return;
+      }
+      var wait = code === 1013 ? 300000                              // too many sessions open: try again in 5 min, not in a tight loop
+        : Math.min(30000, 1000 * Math.pow(2, uRetry++)) + Math.random() * 500;
+      if (!uStopped && D.getUser().loggedIn) uTimer = setTimeout(userConnect, wait);
     };
     sock.onerror = function () {};
   }
@@ -149,12 +176,18 @@
     if (D.getUser().loggedIn) { uStopped = false; uRetry = 0; userConnect(); } else userStop();
   });
 
+  /* Every symbol with an active price alert stays subscribed (any listed stock, not only the ones on screen), so an alert
+     fires from live ticks on whatever page is open. */
+  function watchAlerts() { if (D.getAlerts) D.setWatch('alerts', D.getAlerts().map(function (a) { return a.symbol; })); }
+  global.addEventListener('leverage:alerts', watchAlerts);
+
   /* ---------- lifecycle ---------- */
   function start() {
     if (!D.backend.online) return;                 // offline: pages keep what they have
     uStopped = false; userConnect();
     D.setWatch('indices', D.INDICES.map(function (x) { return x.symbol; }));
     D.setWatch('tape', D.tapeStocks().map(function (x) { return x.symbol; }));
+    watchAlerts();
     var v = viewedSymbol(); if (v) D.setWatch('view', [v]);
     closing = false;
     connect();

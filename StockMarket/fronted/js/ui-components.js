@@ -594,7 +594,7 @@
               '<span class="market-status-pill" id="marketStatusPill" data-state="open" role="status" aria-live="polite">' +
                 '<span class="market-status-dot" aria-hidden="true"></span>' +
                 '<span id="marketStatusText">NSE LIVE</span>' +
-                '<span class="market-status-time ui-mono" id="marketStatusTime"></span>' +
+                '<span class="market-status-time ui-mono" id="marketStatusTime" aria-hidden="true"></span>' +
               '</span>' +
               '<div class="ui-popover-wrap">' +
                 '<button class="ui-btn ui-btn--ghost ui-btn--icon" id="bellBtn" aria-label="Notifications" style="position:relative;">' +
@@ -602,14 +602,10 @@
                 '</button>' +
                 '<div class="ui-popover" id="bellPopover" data-open="false">' +
                   '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
-                    '<strong style="font-size:13px;">Alerts &amp; Signals</strong>' +
+                    '<strong style="font-size:13px;">Notifications</strong>' +
                     '<button class="ui-btn ui-btn--ghost ui-btn--sm" id="markReadBtn" style="font-size:11px;">Mark read</button>' +
                   '</div>' +
-                  '<div style="display:flex;flex-direction:column;gap:8px;font-size:12px;">' +
-                    '<div class="ui-alert ui-alert--success" style="padding:8px 10px;"><span class="ui-alert-icon">' + icon('check-circle-2', 15) + '</span><div><div class="ui-alert-title">INFY Target Hit</div><div class="ui-alert-desc">Crossed ₹1,920 (+2.4%)</div></div></div>' +
-                    '<div class="ui-alert ui-alert--amber" style="padding:8px 10px;"><span class="ui-alert-icon">' + icon('alert-triangle', 15) + '</span><div><div class="ui-alert-title">NIFTY Weekly Expiry</div><div class="ui-alert-desc">24,700 CE OI surge +38%</div></div></div>' +
-                    '<div class="ui-alert" style="padding:8px 10px;"><span class="ui-alert-icon">' + icon('info', 15) + '</span><div><div class="ui-alert-title">AI Stock Pick Updated</div><div class="ui-alert-desc">TCS Momentum Score: 88/100</div></div></div>' +
-                  '</div>' +
+                  '<div id="bellList" style="display:flex;flex-direction:column;gap:8px;font-size:12px;"></div>' +
                 '</div>' +
               '</div>' +
               '<div class="ui-popover-wrap">' +
@@ -692,11 +688,12 @@
     var markRead = document.getElementById('markReadBtn');
     if (markRead) {
       markRead.addEventListener('click', function () {
-        var dot = document.getElementById('bellDot');
-        if (dot) dot.style.display = 'none';
+        if (global.LEVERAGE_DATA && global.LEVERAGE_DATA.markAlertsRead) global.LEVERAGE_DATA.markAlertsRead();   // hides the dot (renderBell runs on the change)
         toast('Notifications cleared', 'All alerts marked as read.', 'info');
       });
     }
+    renderBell();
+    global.addEventListener('leverage:alerts', renderBell);
 
     if (userBtn && userPop) {
       userBtn.addEventListener('click', function (e) {
@@ -773,17 +770,33 @@
     rail.innerHTML = top + group(RAIL_TOOLS.bottom);
   }
 
-  /* Price alerts fire from the demo data layer; show them as a toast on every page. */
+  /* Price alerts fire from the data layer; show them as a toast on every page. */
   var alertToastBound = false;
   function bindAlertToasts() {
     var D = global.LEVERAGE_DATA;
     if (alertToastBound || !D || !D.onAlert) return;
     alertToastBound = true;
     D.onAlert(function (rec) {
-      toast('Price alert', rec.symbol + ' crossed ' + (rec.op === 'above' ? 'above ' : 'below ') + '₹' + fmtNum(rec.price) + ' · now ₹' + fmtNum(rec.hit), 'info');
+      var u = D.isIndex && D.isIndex(rec.symbol) ? '' : '₹';                  // index levels are points, not rupees
+      toast('Price alert', rec.symbol + ' crossed ' + (rec.op === 'above' ? 'above ' : 'below ') + u + fmtNum(rec.price) + ' · now ' + u + fmtNum(rec.hit), 'info');
       document.dispatchEvent(new CustomEvent('leverage:alert-fired', { detail: rec }));
     });
   }
+
+  /* The bell lists the signed-in user's own triggered price alerts (nothing until one fires); the dot shows while some are unread. */
+  function renderBell() {
+    var D = global.LEVERAGE_DATA, list = document.getElementById('bellList'), dot = document.getElementById('bellDot');
+    if (!list || !D || !D.getAlertHistory) return;
+    var hist = D.getAlertHistory().slice(0, 6);
+    list.innerHTML = hist.length ? hist.map(function (h) {
+      var u = D.isIndex && D.isIndex(h.symbol) ? '' : '₹';
+      return '<div class="ui-alert ui-alert--success" style="padding:8px 10px;"><span class="ui-alert-icon">' + icon('check-circle-2', 15) + '</span><div>' +
+        '<div class="ui-alert-title">' + escText(h.symbol) + ' crossed ' + (h.op === 'above' ? 'above ' : 'below ') + u + fmtNum(h.price) + '</div>' +
+        '<div class="ui-alert-desc">Hit ' + u + fmtNum(h.hit) + ' · ' + escText(D.fmtStamp ? D.fmtStamp(h.triggeredTs, h.triggeredAt) : (h.triggeredAt || '')) + '</div></div></div>';
+    }).join('') : '<div class="ui-empty" style="padding:14px 4px;"><p>No notifications yet. Price alerts you set show up here when they trigger.</p></div>';
+    if (dot) dot.style.display = D.alertsUnread && D.alertsUnread() ? '' : 'none';
+  }
+  function escText(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   /* === Scroll chrome: right strip edge + floating nav pill ===
      1. Right tool strip: starts on the line under the ticker tape, which is
@@ -853,14 +866,34 @@
     var pill = document.getElementById('marketStatusPill');
     if (!pill || !D || !D.getMarketStatus) return;
     var st = D.getMarketStatus();
-    pill.setAttribute('data-state', st.open ? 'open' : 'closed');
-    pill.title = st.open ? 'NSE cash market open (09:15–15:30 IST)' : 'NSE cash market closed · opens 09:15 IST on weekdays';
-    document.getElementById('marketStatusText').textContent = st.open ? 'NSE LIVE' : 'MARKET CLOSED';
-    document.getElementById('marketStatusTime').textContent = st.time + ' IST';
+    var synced = !!(D.clock && D.clock.synced());
+    /* runs every second: only touch the DOM when something actually changed (the text, tooltip and live-region stay quiet) */
+    var key = (st.open ? 'open' : 'closed') + (synced ? '|srv' : '|dev');
+    if (pill.getAttribute('data-key') !== key) {
+      pill.setAttribute('data-key', key);
+      pill.setAttribute('data-state', st.open ? 'open' : 'closed');
+      pill.title = (st.open ? 'NSE cash market open (09:15–15:30 IST)' : 'NSE cash market closed · opens 09:15 IST on weekdays') +
+        ' · clock: ' + (synced ? 'LEVERAGE server time' : 'this device');
+      document.getElementById('marketStatusText').textContent = st.open ? 'NSE LIVE' : 'MARKET CLOSED';
+    }
+    var t = (st.timeSec || st.time) + ' IST', el = document.getElementById('marketStatusTime');
+    if (el.textContent !== t) el.textContent = t;
   }
+  /* The header clock: HH:MM:SS IST, always running. Each tick re-reads the real time (never counts its own ticks), so a throttled
+     or frozen tab, a sleeping laptop or a stopped-and-restarted backend can not leave it behind; it re-aligns on its own. */
   function initMarketStatus() {
-    renderMarketStatus();
-    setInterval(renderMarketStatus, 15000); // clock shows minutes; 15s keeps it accurate
+    var timer = null;
+    function schedule() {
+      clearTimeout(timer);
+      if (document.hidden) return;                                     // nothing to see: the first tick after the tab returns repaints at once
+      var D = global.LEVERAGE_DATA, ms = D && D.clock ? D.clock.now() : Date.now();
+      timer = setTimeout(tick, 1000 - (ms % 1000) + 8);                // land just after the second turns over
+    }
+    function tick() { renderMarketStatus(); schedule(); }
+    document.addEventListener('visibilitychange', tick);
+    global.addEventListener('pageshow', tick);                         // back from the back/forward cache
+    global.addEventListener('leverage:clock', tick);                   // the offset to the server was (re)measured
+    tick();
   }
 
   /* === Global Unrealized P&L Bar (fixed to the bottom of every shell page) ===
