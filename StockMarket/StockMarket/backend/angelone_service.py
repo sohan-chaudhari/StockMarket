@@ -1062,6 +1062,13 @@ class AngelOneService:
         # Check aliases for common misspellings
         return TICKER_ALIASES.get(t, t)
 
+    def _hardcoded_matches_master(self, token_data: Dict) -> bool:
+        """True when the loaded instrument master lists this hardcoded token under its symbol."""
+        sym = str(token_data.get("symbol", "")).upper()
+        exch = token_data.get("exchange") or "NSE"
+        tok = str(token_data.get("token", ""))
+        return any(r.get("token") == tok for r in self._sym_idx.get((sym, exch), []))
+
     def get_token(self, ticker: str, exchange: str = "NSE") -> Optional[Dict]:
         """
         Get instrument token and trading symbol for a ticker.
@@ -1110,12 +1117,19 @@ class AngelOneService:
         if ticker in INDEX_TOKENS:
             return dict(INDEX_TOKENS[ticker])
         
-        # 2. Try hardcoded tokens (~2400 stocks, works offline)
+        # 2. Try hardcoded tokens (~2400 stocks, works offline).
+        #    Once the broker's instrument master is loaded, a hardcoded entry is trusted only
+        #    if the master still lists that token under that symbol. 126 of 2,372 were stale
+        #    (measured 2026-12-11): stocks moved EQ -> BE (AKI-EQ 14890 -> AKI-BE 14895), and
+        #    some old tokens now belong to another company (AMIRCHAND's token = AEROPLANE-EQ).
+        #    A stale token fetched another instrument's candles (AKI 10 Dec "close" 7.15 vs a
+        #    real 4.91) and got no live ticks. Stale -> fall through to the master lookup below.
         if ticker in _HARDCODED_TOKENS:
             token_data = dict(_HARDCODED_TOKENS[ticker])
             if "exchange" not in token_data:
                 token_data["exchange"] = exchange
-            return token_data
+            if not self._instruments_loaded or self._hardcoded_matches_master(token_data):
+                return token_data
         
         # 3. If instruments not loaded, hardcoded is all we have
         if not self._instruments_loaded:
