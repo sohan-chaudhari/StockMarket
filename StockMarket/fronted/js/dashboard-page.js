@@ -360,6 +360,8 @@
     D.onTick(function () {
       renderExpiryNote();
       UI.updateAuthHeaderUI();
+    });
+    (D.onPriceTick || D.onTick)(function () {                       // index price + mini chart follow every live tick (throttled)
       var inst = D.findInstrument(currentIndex);
       var pct = D.pctChange(inst);
       var pos = pct >= 0;

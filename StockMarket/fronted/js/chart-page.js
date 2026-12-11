@@ -241,10 +241,39 @@
         }
         showMsg('');
         apply(res.candles, res.hasMore);
+        catchUp(token, res, 0);
       }).catch(function () {
         if (token !== loadToken) return;
         showMsg('Could not load chart data. Check your connection and try again.');
       });
+    }
+
+    /* A symbol nobody was subscribed to opens before the server has today's bars: the first answer says "backfilling" and
+       ends at the previous session. Re-read the newest bars after 5 / 10 / 20 / 40 s until today's candles are there, so
+       the gap fills without a reload (the live feed meanwhile only moves the last candle). */
+    var CATCHUP_MS = [5000, 10000, 20000, 40000];
+    function behind(res) {
+      if (!live || !TF[baseTf(tf)] || !TF[baseTf(tf)].intraday) return false;
+      if (res.backfilling) return true;
+      if (!D.getMarketStatus().open) return false;
+      var last = res.candles[res.candles.length - 1], b = baseTf(tf);
+      var lagMax = b === '5m' ? 900 : b === '15m' ? 2100 : 0;         // 30m / 1h rely on the backfilling flag only
+      return !!(last && lagMax && Date.now() / 1000 - last.time > lagMax);
+    }
+    function catchUp(token, res, n) {
+      if (n >= CATCHUP_MS.length || !behind(res)) return;
+      setTimeout(function () {
+        if (token !== loadToken) return;                     // symbol / timeframe changed meanwhile
+        D.refreshChartCandles(symbol, baseTf(tf)).then(function (res2) {
+          if (token !== loadToken || !res2 || !res2.candles.length) return;
+          var oldLast = candles[candles.length - 1], arr = res2.candles, newLast = arr[arr.length - 1];
+          if (newLast && (!oldLast || newLast.time > oldLast.time || arr.length > candles.length)) {
+            if (oldLast && oldLast.time > newLast.time) arr.push(oldLast);   // keep a forming candle the feed opened past the server's last bar
+            apply(arr, res2.hasMore);
+          }
+          catchUp(token, res2, n + 1);
+        }).catch(function () { catchUp(token, res, n + 1); });
+      }, CATCHUP_MS[n]);
     }
 
     /* scroll to the left edge of ANY timeframe -> page in older bars (the store fetches one more page with before=) */
@@ -291,7 +320,7 @@
     /* live tick: move the forming (last) candle with the instrument price */
     function tick() {
       var inst = D.findInstrument(symbol), last = candles[candles.length - 1];
-      if (!last) return;
+      if (!last || !(inst && inst.price > 0)) return;                 // no live price yet: never draw a 0 into the candle
       if (live) {
         var slot = currentSlot();
         if (slot && slot > last.time && inst.price > 0) {      // a new period started: open its candle at the previous close

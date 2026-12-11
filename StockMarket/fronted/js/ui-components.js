@@ -461,10 +461,10 @@
         var cls = pos ? 'ui-text-green' : 'ui-text-red';
         var arrow = pos ? '▲' : '▼';
         return (
-          '<a class="ticker-tape-item" href="overview.html?ticker=' + encodeURIComponent(it.symbol) + '">' +
+          '<a class="ticker-tape-item" data-sym="' + it.symbol + '" href="overview.html?ticker=' + encodeURIComponent(it.symbol) + '">' +
             '<span class="ticker-tape-sym">' + it.symbol + '</span>' +
-            '<span class="ui-mono" style="color:var(--text-secondary);">' + fmtNum(it.price) + '</span>' +
-            '<span class="ui-mono ' + cls + '" style="font-size:11px;">' + arrow + ' ' + (pos ? '+' : '') + it.pct.toFixed(2) + '%</span>' +
+            '<span class="ui-mono tt-price" style="color:var(--text-secondary);">' + fmtNum(it.price) + '</span>' +
+            '<span class="ui-mono tt-pct ' + cls + '" style="font-size:11px;">' + arrow + ' ' + (pos ? '+' : '') + it.pct.toFixed(2) + '%</span>' +
           '</a>'
         );
       }).join('');
@@ -472,6 +472,24 @@
     // Two identical copies so the right-to-left marquee loops seamlessly (0% -> -50%).
     var chunk = buildChunk();
     track.innerHTML = chunk + chunk;
+    tapeKey = items.map(function (it) { return it.symbol; }).join(',');
+    if (!tapeHooked && global.LEVERAGE_DATA.onPriceTick) { tapeHooked = true; global.LEVERAGE_DATA.onPriceTick(updateTickerTape); }
+  }
+  var tapeHooked = false, tapeKey = '';
+  /* Live prices move the tape in place (the marquee keeps scrolling); a changed symbol list rebuilds it. */
+  function updateTickerTape() {
+    var track = document.getElementById('tickerTapeTrack');
+    if (!track) return;
+    var items = global.LEVERAGE_DATA.getTapeItems();
+    if (items.map(function (it) { return it.symbol; }).join(',') !== tapeKey) { renderTickerTape(); return; }
+    items.forEach(function (it) {
+      var pos = it.pct >= 0, price = fmtNum(it.price), pct = (pos ? '▲ +' : '▼ ') + it.pct.toFixed(2) + '%';
+      track.querySelectorAll('.ticker-tape-item[data-sym="' + it.symbol + '"]').forEach(function (a) {
+        var p = a.querySelector('.tt-price'), c = a.querySelector('.tt-pct');
+        if (p && p.textContent !== price) p.textContent = price;
+        if (c && c.textContent !== pct) { c.textContent = pct; c.className = 'ui-mono tt-pct ' + (pos ? 'ui-text-green' : 'ui-text-red'); }
+      });
+    });
   }
 
   /* === Reusable Right Slide-Over Sheet Controller === */

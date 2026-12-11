@@ -319,7 +319,7 @@
     var req = kind === '5m' || kind === '15m' ? API.get('/api/stock-data/intraday/paginated', { ticker: sym, interval: kind, limit: count }, { timeout: 30000 })
       : kind === 'D' ? API.get('/api/stock-data/range/paginated', { ticker: sym, limit: count }, { timeout: 30000 })
       : API.get('/api/stock-data/history-before', { ticker: sym, timeframe: kind === 'W' ? '1W' : '1M', before: 9999999999, limit: count }, { timeout: 30000 });
-    return req.then(function (r) { return { bars: mapRows(kind, r && r.data), hasMore: !!(r && r.has_more) }; });
+    return req.then(function (r) { return { bars: mapRows(kind, r && r.data), hasMore: !!(r && r.has_more), backfilling: !!(r && r.backfill_status === 'backfilling') }; });
   }
   function fetchOlder(sym, kind, firstTime, count) {
     var req = kind === '5m' || kind === '15m' || kind === '30m' || kind === '1h' ? API.get('/api/stock-data/intraday/paginated', { ticker: sym, interval: kind, before: firstTime, limit: count }, { timeout: 30000 })
@@ -389,7 +389,7 @@
       return candLoad(key).then(function (st) {
         if (st && (st.bars.length >= count || !st.hasMore)) return refreshIfStale(sym, kind, st, key);
         return fetchLatest(sym, kind, Math.max(count, st ? st.bars.length : 0)).then(function (r) {
-          CAND[key] = { bars: r.bars, hasMore: r.hasMore, at: Date.now() };
+          CAND[key] = { bars: r.bars, hasMore: r.hasMore, at: Date.now(), backfilling: r.backfilling };   // backfilling: the server is still filling today's gap
           candSaveSoon(key);
           return CAND[key];
         });
@@ -566,7 +566,17 @@
   D.getChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();
     var spec = tfSpec(tf);
-    return need(sym, spec.kind, spec.count).then(function (st) { return chartView(spec, st, sym); });
+    return need(sym, spec.kind, spec.count).then(function (st) { var v = chartView(spec, st, sym); v.backfilling = !!st.backfilling; return v; });
+  };
+  /* fetch the newest bars now (ignores the 20 s refresh timer): the chart page calls it while the server backfills a
+     symbol nobody was subscribed to, so today's candles appear without a reload */
+  D.refreshChartCandles = function (sym, tf) {
+    sym = String(sym || '').toUpperCase();
+    var spec = tfSpec(tf), key = candKey(sym, spec.kind);
+    return candLoad(key).then(function (st) {
+      if (st) { st.at = 0; st.backfilling = false; }
+      return D.getChartCandles(sym, tf);
+    });
   };
   D.getOlderChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();

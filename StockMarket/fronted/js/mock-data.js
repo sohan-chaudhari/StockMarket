@@ -719,7 +719,21 @@
     }
     checkAlerts();
     tickListeners.forEach(function (fn) { try { fn(); } catch (e) {} });
+    if (SIMULATE) firePriceTick();
   }, 2800);
+
+  /* Fast price channel: cheap in-place updates (ticker tape, index price, chart's last candle, watchlist rows).
+     Live mode: live-feed.js calls _priceTick() on every socket tick that changed a price; listeners run at most every
+     PRICE_TICK_MS so ~10 ticks/s never turn into ~10 re-renders/s. Heavy page renders stay on onTick (2.8 s). */
+  var priceListeners = [], PRICE_TICK_MS = 250, priceTimer = null, priceLast = 0;
+  function firePriceTick() {
+    priceTimer = null; priceLast = Date.now();
+    priceListeners.forEach(function (fn) { try { fn(); } catch (e) {} });
+  }
+  function schedulePriceTick() {
+    if (priceTimer) return;
+    priceTimer = setTimeout(firePriceTick, Math.max(0, PRICE_TICK_MS - (Date.now() - priceLast)));
+  }
 
   global.LEVERAGE_DATA = {
     INDICES: INDICES,
@@ -765,6 +779,8 @@
     getCalendarEvents: getCalendarEvents,
     getAutoExecute: function () { return state.autoExecute; },
     setAutoExecute: function (v) { state.autoExecute = !!v; saveState(); },
-    onTick: function (fn) { tickListeners.push(fn); }
+    onTick: function (fn) { tickListeners.push(fn); },
+    onPriceTick: function (fn) { priceListeners.push(fn); },
+    _priceTick: schedulePriceTick
   };
 })(window);

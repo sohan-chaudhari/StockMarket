@@ -67,7 +67,7 @@
       if (sym.charAt(0) === '_') return;
       if (D._applyQuote(sym, data[sym])) n++;
     });
-    if (n) lastTickAt = Date.now();
+    if (n) { lastTickAt = Date.now(); if (D._priceTick) D._priceTick(); }   // fast in-place updates (throttled in mock-data.js)
   }
 
   /* ---------- socket ---------- */
