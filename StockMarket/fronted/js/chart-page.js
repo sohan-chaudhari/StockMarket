@@ -324,6 +324,17 @@
     if (global.ResizeObserver) new ResizeObserver(fit).observe(hostBox);
     global.addEventListener('resize', fit);
 
+    /* time left until the current bar closes, under the last-price tag on the price axis */
+    if (global.LEVERAGE_COUNTDOWN) {
+      global.LEVERAGE_COUNTDOWN.attach({
+        chart: chart, series: candle, host: el,
+        bar: function () { return baseTf(tf); },
+        price: function () { var l = candles[candles.length - 1]; return l ? l.close : null; },
+        up: function () { var l = candles[candles.length - 1]; return !l || l.close >= l.open; },
+        live: function () { return candles.length > 0 && mode === 'candle'; }
+      });
+    }
+
     load();
     return {
       chart: chart,
