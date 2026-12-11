@@ -512,3 +512,18 @@ ews_*.log files
 - Aggregator still ingests stale quotes (coerces old ts to now) → occasional bogus candles; needs a careful guard (reuse `_tick_is_current_session` in `_on_angel_tick`/`process_tick`), ideally alongside the deferred candle/volume repair.
 - DB has corrupt BACKFILL 1D rows (volume 0, e.g. PPAP 2026-10-09 = 338.02 = +36.8%) and a 07:43 daily job that wrote today's rows from stale quotes.
 - Prod is a 1 GB Lightsail instance; a service restart under startup load caused a gunicorn WORKER TIMEOUT + SIGKILL (OOM) and a ~30s `statement_timeout` on the baseline query, then recovered. Consider more RAM / a cheaper baseline query.
+
+## Session 23: New frontend (StockMarket/fronted) connected to the backend - Phases A-G
+
+**Goal:** Make the leverage-dev backend serve and fully connect the new frontend `StockMarket/fronted` (old: `StockMarket/StockMarket/frontend`).
+
+- **A (backups):** `db_backups/stock_data_2026-12-11_pre-frontend-switch.dump` (824 MB, verified), fronted zip, uncommitted-changes patch; record in `db_backups/PHASE_A_RECORD_2026-12-11.md`.
+- **B (serving):** `backend/.env` gets `FRONTEND_DIR` (fronted) + `LOGOS_DIR` (old frontend/logos) so start_all.py / any local start serves the new UI; `.claude/launch.json` backend now points at leverage-dev backend + venv python.
+- **C (data):** PSU Banks / Fin. Services sector tiles had no backend group -> own member lists ranked by live quotes (`data-service.js` SECTOR_DEFS.members); MIDCAP relabelled NIFTY MIDCAP SELECT (token 99926074, not Midcap 100).
+- **D (security):** CSRF added to DELETE /api/watchlist/remove, POST /api/trade/close-position, /set-limits, legacy /api/trade/open + /close; test `tests/test_csrf_write_routes.py`.
+- **E (frontend):** /ws/user stops retry loop on 4001 (re-checks session, 1-min cooldown) and waits 5 min on 1013; api.js no longer retries 429.
+- **F:** removed old-frontend file names from CacheControlMiddleware; only remaining old-folder dependency = logos (LOGOS_DIR).
+- **G (prepared, NOT deployed):** `deployment/nginx_leverage.fronted.conf` + `deployment/NEW_FRONTEND_CUTOVER.md` (steps, checks, rollback).
+- `js/config.js` default is now live data (`useMock=false`); `?mock=1` still shows demo data. Asset versions bumped (v=20261211-0826).
+
+**Open:** trade-history load-more and limit-order work belong to the parallel 'Real limit orders' session (its alembic e7c3a9d1b5f2 must be applied before orders work); AKI showed +45% in movers vs -9.95% in screener (prev-close mismatch between endpoints).
