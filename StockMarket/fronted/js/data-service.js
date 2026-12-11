@@ -1263,7 +1263,9 @@
 
 
   /* ==========================================================
-     PHASE 9 — news (ScanX headlines via /api/news/search/<query>)
+     PHASE 9 — news. Source: the News Sentiment service (port 8003, model-scored headlines with a confidence) through the
+     backend's /api/scanx/news/fast/<ticker|market> proxy; when it is down / slow / empty the backend's own ScanX search
+     (/api/news/search/<query>) is used. Free-text searches (spaces etc.) go straight to /api/news/search.
        D.searchNews(q)      Promise<items>   q = 'market' | a ticker | any keyword (2-min cache, shared by every page)
        D.loadMarketNews()   refreshes D.NEWS_ITEMS in place (dashboard "Top News" + the News page read that array)
        D.marketMood()       Promise<{label, score, summary}>  from /api/scanx/news/market-sentiment
@@ -1278,8 +1280,22 @@
     if (/earnings|results|profit|net loss|quarter|\bq[1-4]\b|revenue|dividend|ebitda|margin/i.test(a.title || '')) return 'Earnings';
     return !ticker || ticker === 'MARKET' ? 'Markets' : 'News';
   }
+  /* feeds send some text already HTML-encoded (&#39; &amp; ...): decode once, escHtml() encodes again for display */
+  function decodeEntities(x) {
+    return String(x == null ? '' : x).replace(/&nbsp;/g, ' ').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  }
+  /* News Sentiment excerpts end in "&nbsp;&nbsp;Publisher": take the publisher, keep the text, drop the entities */
+  function cleanExcerpt(a) {
+    var x = String(a.excerpt || '').replace(/&nbsp;/g, '\u00a0');
+    var m = /^(.*?)\u00a0\u00a0+\s*([^\u00a0]{2,60})\s*$/.exec(x), pub = '';
+    if (m) { x = m[1]; pub = m[2].trim(); }
+    x = decodeEntities(x).replace(/\u00a0/g, ' ').trim();
+    return { text: x, publisher: pub };
+  }
   function mapNews(a, fallbackTicker) {
     var ticker = upSym(a.ticker || fallbackTicker || 'MARKET');
+    var ex = cleanExcerpt(a), src = ex.publisher || a.source || '';
     var raw = a.sentiment && a.sentiment.label ? String(a.sentiment.label) : 'Neutral';
     var label = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
     var sc = a.sentiment && Number(a.sentiment.sentiment_score);
@@ -1287,13 +1303,15 @@
     var when = Date.parse(a.published_at);
     var item = {
       id: 'n-' + hashId(String(a.url || '') + String(a.title || '')),
-      title: escHtml(a.title), ticker: ticker, category: newsCategory(a, ticker), sentiment: label,
+      title: escHtml(decodeEntities(a.title)), ticker: ticker, category: newsCategory(a, ticker), sentiment: label,
       score: isFinite(sc) ? Math.max(0, Math.min(100, Math.round(50 + 50 * sc))) : 50,
       time: ago(a.published_at) || '', ts: isFinite(when) ? when : 0,
-      summary: a.source ? 'via ' + escHtml(a.source) : '',
-      body: '<p>' + escHtml(a.excerpt || a.title).replace(/\s*scanx\.trade\s*$/i, '') + '</p>' +
+      summary: src ? 'via ' + escHtml(src) : '',
+      confidence: a.sentiment && isFinite(Number(a.sentiment.confidence)) ? Number(a.sentiment.confidence) : null,
+      provider: a._provider || '',
+      body: '<p>' + escHtml(ex.text || a.title).replace(/\s*scanx\.trade\s*$/i, '') + '</p>' +
             (url ? '<p><a href="' + escHtml(url) + '" target="_blank" rel="noopener noreferrer">Read the full story \u2197</a></p>' : ''),
-      url: url, source: a.source || ''
+      url: url, source: src
     };
     newsIndex[item.id] = item;
     return item;
@@ -1308,8 +1326,15 @@
       }));
     }
     var key = q || 'market';
+    var tickerLike = /^[A-Za-z0-9&_.\-]{1,20}$/.test(key);
+    var tag = function (prov) { return function (list) { (Array.isArray(list) ? list : []).forEach(function (a) { if (a && typeof a === 'object') a._provider = prov; }); return list; }; };
+    var scanx = function () { return API.get('/api/news/search/' + encodeURIComponent(key), null, { timeout: 25000 }).then(tag('scanx')); };
     return D.swr('news:' + key.toLowerCase(), 120000, function () {
-      return API.get('/api/news/search/' + encodeURIComponent(key), null, { timeout: 25000 });
+      if (!tickerLike) return scanx();
+      var path = '/api/scanx/news/fast/' + encodeURIComponent(key.toLowerCase() === 'market' ? 'market' : key.toUpperCase());
+      return API.get(path, null, { timeout: 15000, retries: 0 }).then(function (list) {
+        return Array.isArray(list) && list.length ? tag('news-sentiment')(list) : scanx();   // service down / empty -> ScanX search
+      }, scanx);
     }).then(function (list) {
       var fb = /^[A-Za-z0-9&_.\-]{1,20}$/.test(key) && key.toLowerCase() !== 'market' ? key : 'MARKET';
       return (Array.isArray(list) ? list : []).map(function (a) { return mapNews(a, fb); })
