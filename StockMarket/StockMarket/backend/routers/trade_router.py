@@ -1,3 +1,5 @@
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 from typing import List
@@ -9,7 +11,19 @@ from rate_limiter import limiter
 
 router = APIRouter()
 
-@router.post("/open", response_model=schemas.PositionResponse, status_code=status.HTTP_201_CREATED)
+
+async def _csrf(request: Request):
+    """Same double-submit check as main.validate_csrf (kept local: main.py imports this module)."""
+    cookie = request.cookies.get("csrf_token", "")
+    header = request.headers.get("x-csrf-token", "")
+    if not cookie or not header:
+        raise HTTPException(status_code=403, detail="CSRF token missing")
+    if not secrets.compare_digest(cookie.encode(), header.encode()):
+        raise HTTPException(status_code=403, detail="CSRF token mismatch")
+    return True
+
+
+@router.post("/open", response_model=schemas.PositionResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(_csrf)])
 @limiter.limit("120/minute")
 def open_position(
     request: Request,
@@ -17,6 +31,14 @@ def open_position(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
+    # This legacy route only opens market orders. A LIMIT request must not silently become a
+    # market fill: limit orders go through /api/trade/place-order.
+    if (getattr(req, "order_type", None) or "MARKET").strip().upper() != "MARKET":
+        raise HTTPException(
+            status_code=400,
+            detail="This endpoint only places market orders; use /api/trade/place-order for limit orders.",
+        )
+
     # Look up stock name from metadata
     stock_name = None
     meta = db.query(models.StockMetadata).filter(
@@ -57,7 +79,7 @@ def open_position(
         
     return schemas.PositionResponse.from_orm(position)
 
-@router.post("/close", response_model=schemas.PositionResponse)
+@router.post("/close", response_model=schemas.PositionResponse, dependencies=[Depends(_csrf)])
 @limiter.limit("120/minute")
 def close_position(
     request: Request,

@@ -463,12 +463,9 @@ class CacheControlMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if path.startswith('/logos/') or path.endswith(('.svg', '.png', '.jpg', '.jpeg', '.gif', '.ico')):
             response.headers['Cache-Control'] = 'public, max-age=86400'
-        elif path in ('/drawings.js', '/drawing-core.js', '/news.js', '/stock-ui.js', '/dashboard.js', '/page-cache.js'):
-            # Under active iteration — always revalidate so edits are picked up
-            # on the very next reload without needing a manual ?v= bump.
-            # Restore to the blanket max-age=3600 below once this stabilizes.
-            response.headers['Cache-Control'] = 'no-cache'
         elif path.endswith(('.js', '.css')):
+            # The served frontend (FRONTEND_DIR = StockMarket/fronted) references every js/css file
+            # with ?v=<version> (tools/bump-version.py), so a 1 h cache never serves stale code.
             response.headers['Cache-Control'] = 'public, max-age=3600'
         elif path.endswith('.html') or path == '/' or path == '':
             # 'private, must-revalidate' lets the browser store the page
@@ -1257,7 +1254,7 @@ async def validate_csrf(request: Request):
 
 
 
-@app.delete("/api/watchlist/remove")
+@app.delete("/api/watchlist/remove", dependencies=[Depends(validate_csrf)])
 
 def remove_from_watchlist(ticker: str, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
 
@@ -1996,6 +1993,14 @@ def place_order(
 
     """Open a new trading position"""
 
+    # A LIMIT order has its own path (fill now if already marketable, otherwise reserve funds
+    # and wait for the price). MARKET -- the default -- continues below exactly as it always did.
+    _order_type = (order.order_type or "MARKET").strip().upper()
+    if _order_type == "LIMIT":
+        return _place_limit_order(order, current_user, db)
+    if _order_type != "MARKET":
+        raise HTTPException(status_code=400, detail=f"order_type must be MARKET or LIMIT, got {order.order_type}")
+
     # Fetch stock name from metadata
 
     stock_meta = db.query(models.StockMetadata).filter(models.StockMetadata.ticker == order.ticker).first()
@@ -2086,6 +2091,176 @@ def place_order(
     _resp = _place_order_response(position, message, amo_order)
     _resp["is_duplicate"] = False
     return _resp
+
+# ── LIMIT orders ────────────────────────────────────────────────────────────────
+# POST /api/trade/place-order with order_type="LIMIT" (+ limit_price), GET
+# /api/trade/pending-orders, POST /api/trade/cancel-order. The engine fills / expires them
+# (execution_engine.py); the money logic is in TradingService (trade_service.py).
+
+def _place_limit_order(order: schemas.PlaceOrderRequest, current_user: models.User, db: Session):
+    """LIMIT branch of /api/trade/place-order.
+
+    Filled at once, at the server's own market price, when that price is already at or better
+    than the limit (the same result as a market order); otherwise the order is queued with
+    limit_price*quantity reserved from the balance until it fills, is cancelled, or the session
+    ends. The price is never taken from the client: only limit_price is, and it can only make an
+    order wait or fill at the server price -- never fill at a better price than the market."""
+    position_type = (order.position_type or "").upper()
+    if position_type not in ("LONG", "SHORT"):
+        raise HTTPException(status_code=400, detail=f"position_type must be LONG or SHORT, got {position_type}")
+    if order.limit_price is None or not math.isfinite(order.limit_price) or order.limit_price <= 0:
+        raise HTTPException(status_code=400, detail="limit_price is required, and must be above zero, for a LIMIT order")
+    # Needs orders.client_order_id (Alembic e7c3a9d1b5f2). Until the database has it the feature is off
+    # (everything else keeps working: the column is not mapped on the ORM class) -- a clear 503, not a 500.
+    if not TradingService.limit_orders_ready(db):
+        raise HTTPException(status_code=503, detail=TradingService.LIMIT_UNAVAILABLE_MESSAGE)
+
+    # Idempotency: a client_order_id names ONE submission attempt. A replay returns what that
+    # attempt created: the position (it filled at once) or the order (queued, or filled later).
+    def _existing_for_key():
+        if not order.client_order_id:
+            return None, None
+        _pos = db.query(models.Position).filter(
+            models.Position.user_id == current_user.user_id,
+            models.Position.client_order_id == order.client_order_id,
+        ).first()
+        if _pos is not None:
+            return _pos, None
+        _ord = db.query(models.Order).filter(
+            models.Order.user_id == current_user.user_id,
+            models.ORDER_CLIENT_ORDER_ID == order.client_order_id,    # a Core column: the ORM class does not map it (see models.py)
+        ).first()
+        return None, _ord
+
+    def _response(pos, ord_, msg, duplicate):
+        if pos is None and ord_ is not None and ord_.position_id:
+            pos = db.query(models.Position).filter(models.Position.id == ord_.position_id).first()
+        _u = db.query(models.User).filter(models.User.user_id == current_user.user_id).first()
+        filled = pos is not None
+        waiting = (not filled) and ord_ is not None and ord_.status in TradingService.LIMIT_WAITING_STATUSES
+        return {
+            "message": msg,
+            "is_amo": False,
+            "order_type": "LIMIT",
+            "position_id": pos.id if pos else None,
+            "order_id": ord_.id if ord_ else None,
+            "status": "FILLED" if filled else (ord_.status if ord_ else None),
+            "filled": filled,
+            "is_pending": waiting,
+            "limit_price": ord_.trigger_price if ord_ else round(order.limit_price, 2),
+            "execution_price": pos.entry_price if pos else None,
+            "reserved": round(ord_.locked_amount or 0.0, 2) if waiting else 0.0,
+            "balance": _u.virtual_balance if _u else 0,
+            "is_duplicate": duplicate,
+        }
+
+    if order.client_order_id:
+        _dup_pos, _dup_ord = _existing_for_key()
+        if _dup_pos is not None or _dup_ord is not None:
+            return _response(_dup_pos, _dup_ord, "Duplicate order ignored (already processed)", True)
+
+    # Limit orders, like market orders, are only accepted while NSE is open. Said up front, so a
+    # closed market is never reported as "no price".
+    from exchange_calendar import nse_calendar
+    _now_ist = database.get_ist_now()
+    if not nse_calendar.is_market_open(_now_ist):
+        raise HTTPException(status_code=400, detail=TradingService._closed_market_message(_now_ist))
+
+    from execution_engine import price_monitor
+    market_price = price_monitor.resolve_execution_price(order.ticker)
+    if market_price is None:
+        raise HTTPException(
+            status_code=409,
+            detail=f"No fresh market price available for {order.ticker}; order not placed.",
+        )
+
+    stock_meta = db.query(models.StockMetadata).filter(models.StockMetadata.ticker == order.ticker).first()
+    stock_name = stock_meta.name if stock_meta else order.ticker
+
+    position, message, queued = TradingService.place_limit_order(
+        db=db,
+        user_id=current_user.user_id,
+        ticker=order.ticker,
+        position_type=position_type,
+        quantity=order.quantity,
+        limit_price=order.limit_price,
+        market_price=market_price,
+        take_profit=order.take_profit,
+        stop_loss=order.stop_loss,
+        stock_name=stock_name,
+        client_order_id=order.client_order_id,
+    )
+
+    if not position and not queued:
+        # Lost a concurrent race for the same client_order_id: return the winner's result.
+        _race_pos, _race_ord = _existing_for_key()
+        if _race_pos is not None or _race_ord is not None:
+            return _response(_race_pos, _race_ord, "Duplicate order ignored (already processed)", True)
+        raise HTTPException(status_code=400, detail=message)
+
+    return _response(position, queued, message, False)
+
+
+@app.get("/api/trade/pending-orders")
+@limiter.limit("120/minute")
+def get_pending_orders(
+    request: Request,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The signed-in user's resting limit orders (still waiting for their price).
+
+    Also what the browser probes to learn whether this server does limit orders at all: it answers 503
+    (the Limit button stays hidden) until the database has orders.client_order_id."""
+    if not TradingService.limit_orders_ready(db):
+        raise HTTPException(status_code=503, detail=TradingService.LIMIT_UNAVAILABLE_MESSAGE)
+    orders = []
+    for o in TradingService.get_pending_limit_orders(db, current_user.user_id):
+        expires_at = TradingService.limit_order_expires_at(o)
+        orders.append({
+            "id": o.id,
+            "ticker": o.ticker,
+            "stock_name": o.stock_name or o.ticker,
+            "position_type": o.position_type,
+            "quantity": o.quantity,
+            "limit_price": o.trigger_price,
+            "take_profit": o.take_profit,
+            "stop_loss": o.stop_loss,
+            "reserved": round(o.locked_amount or 0.0, 2),
+            "status": o.status,
+            "created_at": o.created_at.isoformat() if o.created_at else None,
+            "expires_at": expires_at.isoformat() if expires_at else None,
+        })
+    return {
+        "orders": orders,
+        "count": len(orders),
+        "max_pending": TradingService.MAX_PENDING_LIMIT_ORDERS,
+        "reserved": round(sum(x["reserved"] for x in orders), 2),
+    }
+
+
+@app.post("/api/trade/cancel-order", dependencies=[Depends(validate_csrf)])
+@limiter.limit("120/minute")
+def cancel_order(
+    request: Request,
+    req: schemas.CancelOrderRequest,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Cancel one of the user's pending limit orders and return its reserved funds."""
+    order, refunded, new_balance, message = TradingService.cancel_limit_order(
+        db, current_user.user_id, req.order_id
+    )
+    if order is None:
+        raise HTTPException(status_code=404, detail=message)
+    return {
+        "message": message,
+        "order_id": order.id,
+        "status": order.status,
+        "refunded": refunded,
+        "balance": new_balance,
+        "virtual_balance": new_balance,
+    }
 
 # ==================== USER WEBSOCKET ====================
 
@@ -6144,7 +6319,7 @@ def get_portfolio_summary(db: Session = Depends(get_db), current_user: models.Us
         "losses": total_losses
     }
 
-@app.post("/api/trade/close-position")
+@app.post("/api/trade/close-position", dependencies=[Depends(validate_csrf)])
 def close_position(req: schemas.ClosePositionRequest, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     # Validate closing price against market price BEFORE closing
     pos = db.query(models.Position).filter(
@@ -6187,7 +6362,7 @@ def close_position(req: schemas.ClosePositionRequest, db: Session = Depends(get_
         "virtual_balance": balance
     }
 
-@app.post("/api/trade/set-limits")
+@app.post("/api/trade/set-limits", dependencies=[Depends(validate_csrf)])
 def set_limits(req: schemas.SetLimitsRequest, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     success, msg = TradingService.set_limits(
         db=db, user_id=current_user.user_id,
@@ -9132,9 +9307,14 @@ async def get_screener(
 
 
 @app.get("/api/time")
-def get_server_time():
-    """Return server UTC epoch seconds for TradingView getServerTime."""
-    return {"server_time": int(time.time())}
+async def get_server_time(response: Response):
+    """Server UTC clock. `server_time` = epoch seconds (TradingView getServerTime);
+    `server_time_ms` = the same instant in milliseconds (the header clock of the new frontend uses it).
+    Never cached: nginx would otherwise hand out a 10 s old time, or a stale one while the backend is down."""
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Accel-Expires"] = "0"
+    now = time.time()
+    return {"server_time": int(now), "server_time_ms": int(now * 1000)}
 
 # Removed intentional /sentry-debug ZeroDivisionError — was polluting Sentry with noise
 

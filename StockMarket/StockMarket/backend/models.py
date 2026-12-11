@@ -103,23 +103,12 @@ class IntradayCandle15Min(Base):
         Index('idx_15min_ticker_ts', 'ticker', 'timestamp'),
     )
 
-class IntradayCandle1Min(Base):
-    # DB-09: same rationale as IntradayCandle5Min above.
-    __tablename__ = "deprecated_intraday_candles_1min"
-
-    id = Column(Integer, primary_key=True, index=True)
-    ticker = Column(String, index=True)
-    timestamp = Column(DateTime, nullable=False, index=True)
-    open = Column(Float)
-    high = Column(Float)
-    low = Column(Float)
-    close = Column(Float)
-    volume = Column(Integer)
-
-    __table_args__ = (
-        UniqueConstraint('ticker', 'timestamp', name='uix_ticker_timestamp_1min'),
-        Index('idx_1min_ticker_ts', 'ticker', 'timestamp'),
-    )
+# DB-CLEANUP 2026-12-07: `deprecated_intraday_candles_1min` was DROPPED.
+# Measured before removal: 2,564 rows, 100% of them already present in
+# `candles` (timeframe='1m') with identical OHLC -- 0 unique rows, 0 code
+# references, 0 FKs/views/triggers/functions. The ORM class must NOT be
+# restored: `migrate.py` calls Base.metadata.create_all() on every boot, so a
+# leftover class would silently recreate the empty table.
 
 
 # ── Unified Candle Table ──────────────────────────────────────────────
@@ -147,17 +136,17 @@ class Candle(Base):
         # DB-03: no separate Index() here -- UniqueConstraint already creates
         # a backing btree index on these exact columns/order. A duplicate
         # Index("idx_candle_lookup", ...) used to sit here too, tripling
-        # write cost on this table's every insert with zero query benefit
-        # (ix_candle_ticker_tf_ts below, DESC-ordered, is the genuinely
-        # useful second index for this app's "latest first" queries).
+        # write cost on this table's every insert with zero query benefit.
+        #
+        # DB-CLEANUP 2026-12-07: the DESC-ordered duplicate
+        # Index("ix_candle_ticker_tf_ts", ticker, timeframe, timestamp DESC)
+        # has ALSO been dropped (1,861 MB, 21.3M scans). Measured after the
+        # drop: the identical query
+        #     WHERE ticker=? AND timeframe=? ORDER BY timestamp DESC LIMIT 301
+        # runs as "Index Scan Backward using uix_candle_key" in 0.6 ms, so
+        # the second index bought no query speed at all while doubling the
+        # write cost of every candle insert. Do NOT reintroduce it.
         UniqueConstraint("ticker", "timeframe", "timestamp", name="uix_candle_key"),
-        # ALEMBIC-01: formalizes what main.py's startup "v007" block created
-        # via raw `CREATE INDEX IF NOT EXISTS` on every boot -- this index
-        # was real and live in production but had no ORM model, so it was
-        # invisible to Alembic's autogenerate (which only ever sees
-        # target_metadata) and would have been silently missing from a
-        # fresh database built from models.py alone.
-        Index("ix_candle_ticker_tf_ts", "ticker", "timeframe", timestamp.desc()),
     )
 
 
@@ -379,31 +368,53 @@ class Position(Base):
 
 
 class Order(Base):
-    """Tracks Take Profit, Stop Loss, and Queued AMO entry orders"""
+    """Tracks Take Profit, Stop Loss, queued AMO entry and resting LIMIT_ENTRY orders"""
     __tablename__ = "orders"
 
     id = Column(Integer, primary_key=True, index=True)
+    # TP / SL: the position they close. LIMIT_ENTRY: NULL while the order waits;
+    # set to the position it opened once it fills (the audit link order -> position).
     position_id = Column(Integer, ForeignKey("positions.id", ondelete="CASCADE"), nullable=True, index=True)
     user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, index=True)
     ticker = Column(String(50), nullable=False, index=True)
     stock_name = Column(String(255), nullable=True)
-    order_type = Column(String(20), nullable=False)  # 'TP', 'SL', 'AMO_ENTRY'
-    position_type = Column(String(10), nullable=True)  # 'LONG' or 'SHORT' (for AMO_ENTRY)
-    quantity = Column(Integer, nullable=True)  # (for AMO_ENTRY)
-    trigger_price = Column(Float, nullable=False)  # (for TP/SL: trigger price; for AMO: requested entry price)
+    order_type = Column(String(20), nullable=False)  # 'TP', 'SL', 'AMO_ENTRY', 'LIMIT_ENTRY'
+    position_type = Column(String(10), nullable=True)  # 'LONG' or 'SHORT' (for AMO_ENTRY / LIMIT_ENTRY)
+    quantity = Column(Integer, nullable=True)  # (for AMO_ENTRY / LIMIT_ENTRY)
+    trigger_price = Column(Float, nullable=False)  # (TP/SL: trigger price; AMO: requested entry price; LIMIT_ENTRY: the limit price)
     execution_price = Column(Float, nullable=True)
-    take_profit = Column(Float, nullable=True)  # (for AMO_ENTRY)
-    stop_loss = Column(Float, nullable=True)  # (for AMO_ENTRY)
-    locked_amount = Column(Float, nullable=True)  # (for AMO_ENTRY)
-    status = Column(String(20), default='PENDING', index=True)  # 'PENDING', 'EXECUTED', 'CANCELLED', 'QUEUED_AMO'
+    take_profit = Column(Float, nullable=True)  # (for AMO_ENTRY / LIMIT_ENTRY: copied onto the position when it opens)
+    stop_loss = Column(Float, nullable=True)  # (for AMO_ENTRY / LIMIT_ENTRY: copied onto the position when it opens)
+    locked_amount = Column(Float, nullable=True)  # (for AMO_ENTRY / LIMIT_ENTRY: funds taken from virtual_balance while the order waits)
+    status = Column(String(20), default='PENDING', index=True)  # 'PENDING', 'EXECUTING', 'EXECUTED', 'CANCELLED', 'EXPIRED', 'QUEUED_AMO'
     created_at = Column(DateTime, default=get_ist_now)
     executed_at = Column(DateTime, nullable=True)
+    # (orders.client_order_id -- the idempotency key of a queued limit order -- is declared on the
+    # TABLE just below this class, on purpose NOT as an attribute of it. See there.)
 
     __table_args__ = (
         # DB-07: same rationale as Position -- "this user's PENDING orders"
         # is the common access pattern.
         Index("idx_orders_user_status", "user_id", "status"),
     )
+
+
+# Client-supplied idempotency key for ONE limit-order submission (same idea as Position.client_order_id:
+# a queued limit order has no position yet, so the key has to live on the order). NULL for every TP/SL/AMO
+# row and for clients that send no key -- NULLs are distinct in a UNIQUE index, so those stay valid.
+# UNIQUE(user_id, client_order_id) is the arbiter that makes two identical concurrent submissions queue one order.
+#
+# The column is added to the TABLE (create_all, Alembic autogenerate and the unique constraint all see it) but is
+# deliberately NOT mapped on the ORM class. It comes from Alembic revision e7c3a9d1b5f2, and an ORM-mapped column is
+# named by EVERY `SELECT ... FROM orders` and EVERY `INSERT INTO orders` (even a deferred one is listed as NULL in
+# the INSERT). The deploy here is `git pull; cp; systemctl restart` -- no migration step -- so a mapped column would
+# take TP/SL execution, place-order and open-positions down ("column orders.client_order_id does not exist") the
+# moment the code runs before the migration. Unmapped, only the limit-order code names it, through
+# models.ORDER_CLIENT_ORDER_ID, and TradingService.limit_orders_ready() keeps that feature off until the column exists.
+# Do NOT turn this into an `Order.client_order_id = Column(...)` attribute.
+Order.__table__.append_column(Column("client_order_id", String(64), nullable=True))
+Order.__table__.append_constraint(UniqueConstraint("user_id", "client_order_id", name="uix_orders_user_client_order"))
+ORDER_CLIENT_ORDER_ID = Order.__table__.c.client_order_id
 
 
 class Transaction(Base):
@@ -470,23 +481,13 @@ class WatchlistFolderItem(Base):
     )
 
 
-class IntradayCandle1H(Base):
-    # DB-09: same rationale as IntradayCandle5Min above.
-    __tablename__ = "deprecated_intraday_candles_1h"
-
-    id = Column(Integer, primary_key=True, index=True)
-    ticker = Column(String, index=True)
-    timestamp = Column(DateTime, nullable=False, index=True)
-    open = Column(Float)
-    high = Column(Float)
-    low = Column(Float)
-    close = Column(Float)
-    volume = Column(Integer)
-
-    __table_args__ = (
-        UniqueConstraint('ticker', 'timestamp', name='uix_ticker_timestamp_1h'),
-        Index('idx_1h_ticker_ts', 'ticker', 'timestamp'),
-    )
+# DB-CLEANUP 2026-12-07: `deprecated_intraday_candles_1h` was DROPPED.
+# Measured before removal: 2,414,844 rows, 100% of them already present in
+# `candles` (timeframe='1h') with identical OHLC -- 0 unique rows, 0 code
+# references, 0 FKs/views/triggers/functions. The ORM class must NOT be
+# restored: `migrate.py` calls Base.metadata.create_all() on every boot, so a
+# leftover class would silently recreate the empty table (with its 6 indexes,
+# ~412 MB).
 
 class IntradayCandle30Min(Base):
     # DB-09: same rationale as IntradayCandle5Min above.

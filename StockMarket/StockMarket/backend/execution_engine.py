@@ -1,8 +1,14 @@
 """
-Background Execution Engine for TP/SL Orders
+Background Execution Engine for TP/SL and LIMIT entry orders
 Monitors pending orders and executes them when price conditions are met.
+
+  TP / SL        close the position they belong to when their trigger is hit.
+  LIMIT_ENTRY    a resting limit order placed by the user: fills (at the live
+                 server price, through TradingService) when that price reaches
+                 the limit, and expires unfilled at the session close.
 """
 import asyncio
+import time
 from datetime import datetime
 from typing import Dict, List, Optional
 from sqlalchemy.orm import Session
@@ -13,13 +19,27 @@ from websocket_manager import user_ws_manager
 from price_provider import PriceProvider
 
 
+def _log(message: str):
+    """Engine log line for the limit-order paths. Never raises: on a Windows console / pipe whose encoding cannot
+    represent a character (cp1252 and the rupee sign), print() raises, and a log line must never be able to stop
+    an order notification or abort a cycle."""
+    try:
+        print(message)
+    except Exception:
+        try:
+            print(message.encode("ascii", "replace").decode("ascii"))
+        except Exception:
+            pass
+
+
 class PriceMonitorService:
-    """Background service that monitors prices and executes TP/SL orders"""
+    """Background service that monitors prices and executes TP/SL and LIMIT orders"""
 
     def __init__(self):
         self.is_running = False
         self.check_interval = 2  # seconds
         self._provider = None
+        self._limit_skip_logged: Dict[int, float] = {}   # order id -> last time a failed fill was logged
 
     async def start(self):
         """Start the background monitoring service"""
@@ -58,7 +78,9 @@ class PriceMonitorService:
         """Reconcile execution reference counts from DB-authoritative truth.
         Counts orders WHERE status IN ('PENDING', 'EXECUTING') grouped by ticker.
         Updates viewed_ticker_mgr with exact counts so tickers remain subscribed
-        regardless of viewer state (ADR-011)."""
+        regardless of viewer state (ADR-011). The count covers EVERY order type, so a
+        ticker whose only order is a resting LIMIT_ENTRY (no position, no TP/SL) is
+        pinned too and keeps a live price until that order ends."""
         try:
             active_orders = db.query(models.Order.ticker, models.Order.id).filter(
                 models.Order.status.in_(["PENDING", "EXECUTING"])
@@ -86,6 +108,11 @@ class PriceMonitorService:
         try:
             # Reconcile DB-authoritative execution subscription counts
             self._reconcile_execution_subscriptions(db)
+
+            # Day-order expiry for resting LIMIT entries. Deliberately BEFORE the market-hours
+            # guard: the session is already over when an order has to expire (15:30, or the
+            # next morning after a restart), and the guard below would skip it every time.
+            await self._expire_limit_orders(db)
 
             # ── Market-hours guard ─────────────────────────────────────────────
             if not self._is_market_open():
@@ -116,13 +143,52 @@ class PriceMonitorService:
                     continue
 
                 for order in orders:
-                    await self.execute_order(db, order, current_price)
+                    if order.order_type == TradingService.LIMIT_ENTRY:
+                        await self.execute_limit_entry(db, order, current_price)
+                    else:
+                        await self.execute_order(db, order, current_price)
 
         except Exception as e:
             print(f"[Engine] Error checking orders: {e}")
             db.rollback()
         finally:
             db.close()
+
+    async def _expire_limit_orders(self, db: Session):
+        """End every LIMIT_ENTRY order whose session is over: the reserve goes back
+        to the user (status EXPIRED) and the user is told over /ws/user. Safe to
+        call on every cycle and after a restart: each order is released once, under
+        its row lock, and an order that is no longer PENDING is left alone."""
+        try:
+            now_ist = database.get_ist_now()
+            waiting = db.query(models.Order).filter(
+                models.Order.order_type == TradingService.LIMIT_ENTRY,
+                models.Order.status == "PENDING"
+            ).all()
+            due = [o.id for o in waiting if TradingService.limit_order_expired(o, now_ist)]
+            db.rollback()   # end the read transaction before the per-order locks below
+            for order_id in due:
+                order, refund, new_balance, message = TradingService.expire_limit_order(db, order_id)
+                if order is None:
+                    continue
+                await user_ws_manager.send_personal_message({
+                    "type": "order_expired",
+                    "data": {
+                        "order_id": order.id,
+                        "order_type": TradingService.LIMIT_ENTRY,
+                        "ticker": order.ticker,
+                        "position_type": order.position_type,
+                        "quantity": order.quantity,
+                        "limit_price": order.trigger_price,
+                        "refunded": refund,
+                        "new_balance": new_balance
+                    }
+                }, user_id=order.user_id)
+                _log(f"[Engine] LIMIT order {order_id} ({order.ticker}) expired unfilled; "
+                     f"Rs {refund:.2f} returned to user {order.user_id}")
+        except Exception as e:
+            _log(f"[Engine] Error expiring limit orders: {e}")
+            db.rollback()
 
     def _get_provider(self):
         """Return a PriceProvider bound to the live runtime singletons. The bind
@@ -176,8 +242,72 @@ class PriceMonitorService:
             return None
         return float(price)
 
+    async def execute_limit_entry(self, db: Session, order: models.Order, execution_price: float):
+        """Fill a resting LIMIT_ENTRY order if the live price has reached its limit.
+
+        The fill itself is TradingService.fill_limit_order(): one transaction that
+        locks the order row and re-checks it is still PENDING, so a second call (a
+        repeated engine tick, another worker, a cancel that got there first) finds
+        nothing to do and can never fill twice or refund twice."""
+        try:
+            if not TradingService.is_limit_marketable(order.position_type, order.trigger_price, execution_price):
+                return
+
+            order_id = order.id
+            user_id = order.user_id
+            ticker = order.ticker
+            side = order.position_type
+            qty = order.quantity
+            limit_price = order.trigger_price
+
+            result = TradingService.fill_limit_order(db, order_id, execution_price)
+            if result.position is None:
+                if not result.benign:
+                    self._log_limit_skip(order_id, result.message)
+                return
+            self._limit_skip_logged.pop(order_id, None)
+
+            position = result.position
+            user = db.query(models.User).filter(models.User.user_id == user_id).first()
+            new_balance = user.virtual_balance if user else None
+
+            # The fill is committed. Tell the user FIRST, log after: whatever the log line does must not be able to
+            # stop the notification (see _log).
+            await user_ws_manager.send_personal_message({
+                "type": "order_filled",
+                "data": {
+                    "ticker": ticker,
+                    "order_type": TradingService.LIMIT_ENTRY,
+                    "order_id": order_id,
+                    "position_id": position.id,
+                    "position_type": side,
+                    "quantity": qty,
+                    "limit_price": limit_price,
+                    "execution_price": position.entry_price,
+                    "new_balance": new_balance
+                }
+            }, user_id=user_id)
+            _log(f"[Engine] LIMIT_ENTRY: order {order_id} filled -> position {position.id} "
+                 f"({side} {qty} {ticker} @ Rs {position.entry_price:.2f}, limit Rs {limit_price:.2f})")
+
+        except Exception as e:
+            _log(f"[Engine] Error filling limit order {getattr(order, 'id', '?')}: {e}")
+            db.rollback()
+
+    def _log_limit_skip(self, order_id: int, message: str):
+        """A limit order that is due but cannot fill (e.g. a SHORT whose gap-up cost
+        exceeds the balance) is retried every cycle; say so once a minute, not every 2 s."""
+        now = time.time()
+        if now - self._limit_skip_logged.get(order_id, 0.0) >= 60:
+            self._limit_skip_logged[order_id] = now
+            _log(f"[Engine] LIMIT order {order_id} not filled: {message}")
+
     async def execute_order(self, db: Session, order: models.Order, execution_price: float):
         """Check if order should execute, then execute. Single locked transaction."""
+        if order.order_type == TradingService.LIMIT_ENTRY:
+            # A limit entry has no position to close; it is filled by execute_limit_entry().
+            await self.execute_limit_entry(db, order, execution_price)
+            return
         try:
             # Lock position row — prevents race with another execution
             position = db.query(models.Position).filter(
@@ -279,6 +409,22 @@ class PriceMonitorService:
             print(f"[Engine] Recovering {len(stuck_orders)} stuck EXECUTING order(s)...")
 
             for order in stuck_orders:
+                if order.order_type == TradingService.LIMIT_ENTRY:
+                    # A limit entry is filled in ONE transaction (position, refund and the order's
+                    # status commit together), so an EXECUTING row that survived a crash was never
+                    # filled and its funds are still reserved: put it back in the queue. (If it
+                    # does carry a position it was filled after all: just record that.)
+                    if order.position_id is not None:
+                        print(f"[Engine] Stuck limit order {order.id}: already filled, reconciling to EXECUTED")
+                        order.status = "EXECUTED"
+                        if order.executed_at is None:
+                            order.executed_at = database.get_ist_now()
+                    else:
+                        print(f"[Engine] Stuck limit order {order.id}: not filled, resetting to PENDING")
+                        order.status = "PENDING"
+                    db.commit()
+                    continue
+
                 position = db.query(models.Position).filter(
                     models.Position.id == order.position_id
                 ).first()

@@ -125,6 +125,16 @@ class PlaceOrderRequest(BaseModel):
     # Replaying the same key returns the original position instead of opening
     # a second one. Omitted by older clients -> no behavior change.
     client_order_id: Optional[str] = Field(None, max_length=64)
+    # Order type. Omitted / 'MARKET' -> filled at the server's own market price
+    # exactly as before. 'LIMIT' -> `limit_price` is required: the order fills at
+    # the server price right away when that price is already at or better than
+    # the limit, otherwise it waits (funds reserved) until the live price reaches
+    # it, and expires unfilled at the session close (15:30 IST).
+    order_type: Optional[str] = Field("MARKET", max_length=10)
+    limit_price: Optional[float] = Field(None, gt=0)
+
+class CancelOrderRequest(BaseModel):
+    order_id: int = Field(..., gt=0)
 
 class SetLimitsRequest(BaseModel):
     position_id: int
