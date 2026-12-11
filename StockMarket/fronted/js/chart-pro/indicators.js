@@ -5533,8 +5533,8 @@
         grid: { vertLines: { color: 'rgba(42,46,57,0.25)' }, horzLines: { color: 'rgba(42,46,57,0.25)' } },
         crosshair: {
           mode: LWC.CrosshairMode.Normal,
-          vertLine: { visible: false, labelVisible: false },
-          horzLine: { visible: true, labelVisible: true }
+          vertLine: { visible: false, labelVisible: false, labelBackgroundColor: '#363a45' },
+          horzLine: { visible: true, labelVisible: true, labelBackgroundColor: '#363a45' }   // same box as the main chart (TradingView)
         },
         rightPriceScale: { visible: true, borderColor: '#2a2e39', scaleMargins: { top: 0.12, bottom: 0.1 }, minimumWidth: 68 },
         timeScale: Object.assign({}, mainTsOpts, {

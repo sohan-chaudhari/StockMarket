@@ -115,9 +115,11 @@
       width: el.clientWidth, height: el.clientHeight,
       layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#d1d4dc', fontFamily: 'Geist, Inter, sans-serif', fontSize: 12 },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
-      crosshair: { mode: 0 },
-      rightPriceScale: { autoScale: true, borderColor: 'rgba(197,203,206,0.8)', scaleMargins: { top: 0.05, bottom: 0.1 }, minimumWidth: 68 },
-      timeScale: { borderColor: 'rgba(197,203,206,0.8)', timeVisible: true, secondsVisible: false, rightOffset: 12, minBarSpacing: 0.5 },
+      // crosshair price / date boxes as on TradingView's dark theme (the library default #131722 is invisible on black)
+      crosshair: { mode: 0, vertLine: { labelBackgroundColor: '#363a45' }, horzLine: { labelBackgroundColor: '#363a45' } },
+      // axis boundaries as on TradingView's dark theme: a thin #2a2e39 line (same as the indicator panes), not a bright one
+      rightPriceScale: { autoScale: true, borderVisible: true, borderColor: '#2a2e39', scaleMargins: { top: 0.05, bottom: 0.1 }, minimumWidth: 68 },
+      timeScale: { borderVisible: true, borderColor: '#2a2e39', timeVisible: true, secondsVisible: false, rightOffset: 12, minBarSpacing: 0.5 },
       handleScroll: true, handleScale: true
     });
     var candle = chart.addCandlestickSeries({
@@ -179,6 +181,7 @@
     /* chart-pro engines expect intraday times as REAL UTC epoch (they add +5.5 h for labels), so the
        chart's own axis + crosshair must show IST too. Daily/weekly/monthly times are UTC midnight of the date. */
     var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     function p2(n) { return n < 10 ? '0' + n : '' + n; }
     function setAxis(intraday) {
       var off = intraday ? IST * 1000 : 0;
@@ -200,7 +203,7 @@
         localization: {
           timeFormatter: function (t) {
             var d = new Date((typeof t === 'number' ? t * 1000 : Date.UTC(t.year, t.month - 1, t.day)) + off);
-            var date = p2(d.getUTCDate()) + ' ' + MON[d.getUTCMonth()] + " '" + String(d.getUTCFullYear()).slice(2);
+            var date = DOW[d.getUTCDay()] + ' ' + p2(d.getUTCDate()) + ' ' + MON[d.getUTCMonth()] + " '" + String(d.getUTCFullYear()).slice(2);   // "Mon 23 Nov '26" (TradingView)
             return intraday ? date + '  ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) : date;
           }
         }
@@ -368,6 +371,16 @@
         price: function () { var l = candles[candles.length - 1]; return l ? l.close : null; },
         up: function () { var l = candles[candles.length - 1]; return !l || l.close >= l.open; },
         live: function () { return candles.length > 0 && mode === 'candle' && !!(TF[baseTf(tf)] && TF[baseTf(tf)].intraday); }
+      });
+    }
+
+    /* orders drawn on the chart and placed from it (right-click / axis +): see chart-trading.js */
+    var trading = null;
+    if (global.LEVERAGE_CHART_TRADING) {
+      trading = global.LEVERAGE_CHART_TRADING.attach({
+        chart: chart, series: candle, host: el,
+        symbol: function () { return symbol; },
+        last: function () { var l = candles[candles.length - 1]; return l ? l.close : 0; }
       });
     }
 

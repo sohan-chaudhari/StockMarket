@@ -215,7 +215,17 @@
         chart.applyOptions({ width: container.clientWidth, height: container.clientHeight || 220 });
       });
       ro.observe(container);
-      return { chart: chart, series: series, destroy: function () { destroyed = true; ro.disconnect(); chart.remove(); } };
+      /* up-down arrow over the price axis, left-right arrow over the time axis (same as the main chart page) */
+      function axisCursor(e) {
+        var r = container.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, aw = 60, th = 26;
+        try { aw = chart.priceScale('right').width() || 60; th = chart.timeScale().height() || 26; } catch (err) {}
+        var onPrice = x >= container.clientWidth - aw;
+        container.classList.toggle('lt-cur-ns', onPrice);
+        container.classList.toggle('lt-cur-ew', !onPrice && y >= container.clientHeight - th);
+      }
+      function axisLeave() { container.classList.remove('lt-cur-ns', 'lt-cur-ew'); }
+      container.addEventListener('mousemove', axisCursor); container.addEventListener('mouseleave', axisLeave);
+      return { chart: chart, series: series, destroy: function () { destroyed = true; ro.disconnect(); container.removeEventListener('mousemove', axisCursor); container.removeEventListener('mouseleave', axisLeave); axisLeave(); chart.remove(); } };
     }
 
     // Fallback crisp inline SVG chart if LightweightCharts fails to load

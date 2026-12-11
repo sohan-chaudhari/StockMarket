@@ -199,8 +199,12 @@ body.ch-page .page-shell { padding-left: 0; }
 /* Thin divider between groups inside a flyout (Cursors: pointers | Eraser) */
 .drawing-submenu .submenu-separator { height: 1px; margin: 4px 0; background: rgba(255, 255, 255, 0.1); }
 
-/* Price scale / time scale: a plain arrow, whatever pointer or tool is active (TradingView) */
-#chart-container[data-zone="axis"]:not(.axis-x), #chart-container[data-zone="axis"]:not(.axis-x) * { cursor: default !important; }
+/* Axes, whatever pointer or tool is active (TradingView): price scale = up/down resize (drag scales prices),
+   time scale = left/right resize (drag scales time), the corner where both meet = plain arrow.
+   data-zone / data-axis are set by the drawing engine (js/chart-pro/drawings.js, zone()). */
+#chart-container[data-zone="axis"]:not([data-axis]), #chart-container[data-zone="axis"]:not([data-axis]) * { cursor: default !important; }
+#chart-container[data-zone="axis"][data-axis="y"], #chart-container[data-zone="axis"][data-axis="y"] * { cursor: ns-resize !important; }
+#chart-container[data-zone="axis"][data-axis="x"], #chart-container[data-zone="axis"][data-axis="x"] * { cursor: ew-resize !important; }
 
 
 /* --- Positions panel: docked under the chart, same glass material as the P&L drop-up --- */
@@ -246,3 +250,52 @@ body.ch-page .page-shell { padding-left: 0; }
 .ch-positions.is-sized .pnl-positions-scroll { max-height: none; height: 100%; }
 body.is-row-resizing, body.is-row-resizing * { cursor: row-resize !important; user-select: none !important; }
 
+
+/* --- Chart + Watchlist panel meet at one hairline, as on TradingView ---
+   The dashboard keeps its 28px card gap; on the chart page the price axis runs straight up to the panel's border:
+   no grid gap, no extra left padding in the panel (rows keep their own 10px inset), and the resize grip is only
+   drawn on hover (the whole border stays draggable). */
+@media (min-width: 1200px) {
+  .ch-wrapper.bento-wrapper { column-gap: 0; }
+  body.ch-page .dash-side { padding-left: 0; }
+  body.ch-page .side-vgrip { background: transparent; }
+  body.ch-page .side-vhandle:hover .side-vgrip,
+  body.ch-page .side-vhandle[data-separator="active"] .side-vgrip { background: var(--text-muted); }
+}
+
+/* --- Positions panel, TradingView-style docked panel (desktop / tablet) ---
+   It used to be translucent black over the black chart, so opening it barely showed. Now it is a solid, slightly
+   lifted surface with a clear top border and its own header strip; the table has fixed, evenly spread columns
+   (numbers right-aligned), 36px rows, compact actions, and shows up to five rows before scrolling. */
+@media (min-width: 768px) {
+  .ch-positions {
+    --pnl-th-h: 32px; --pnl-row-h: 36px;
+    background: #0b0b0d;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-top: 1px solid var(--border-panel);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+  }
+  .ch-positions-head { min-height: 40px; padding: 6px 12px; background: var(--bg-muted); border-bottom: 1px solid var(--border-default); }
+  .ch-positions-body { padding: 0; }
+  .ch-positions .pnl-positions-scroll { max-height: calc(var(--pnl-th-h) + var(--pnl-row-h) * 5); }
+  .ch-positions .ui-table { table-layout: fixed; width: 100%; min-width: 780px; }   /* narrower: scroll sideways, never cut a value */
+  .ch-positions .ui-table th { background: #0b0b0d; font-size: 11px; color: var(--text-muted); text-transform: none; }
+  .ch-positions .ui-table th, .ch-positions .ui-table td { padding-left: 10px; padding-right: 10px; overflow: hidden; text-overflow: ellipsis; }
+  /* Symbol · Side · Qty · Entry · CMP · SL / TP · P&L · Actions */
+  .ch-positions .ui-table th:nth-child(1) { width: 14%; }
+  .ch-positions .ui-table th:nth-child(2) { width: 10%; }
+  .ch-positions .ui-table th:nth-child(3) { width: 6%; }
+  .ch-positions .ui-table th:nth-child(4) { width: 11%; }
+  .ch-positions .ui-table th:nth-child(5) { width: 11%; }
+  .ch-positions .ui-table th:nth-child(6) { width: 17%; }
+  .ch-positions .ui-table th:nth-child(7) { width: 11%; }
+  .ch-positions .ui-table th:nth-child(8) { width: 20%; }
+  .ch-positions .ui-table td:nth-child(2) { padding-right: 4px; text-overflow: clip; }      /* the Long / Short pill */
+  .ch-positions .ui-table td.pnl-actions { overflow: visible; text-overflow: clip; padding-left: 4px; }
+  .ch-positions .pnl-actions .ui-btn { height: 24px; min-height: 24px; padding: 0 9px; font-size: 12px; }
+  .ch-positions .pnl-actions .ui-btn + .ui-btn { margin-left: 4px; }
+  /* the drag strip reads as the panel's top edge: a full-width line on hover instead of a floating pill */
+  .ch-positions-resize { height: 6px; margin-top: -3px; }
+  .ch-positions-resize::after { left: 0; right: 0; top: 2px; width: auto; height: 2px; margin-left: 0; border-radius: 0; background: transparent; }
+  .ch-positions-resize:hover::after, .ch-positions-resize:focus-visible::after, .ch-positions.is-resizing .ch-positions-resize::after { width: auto; margin-left: 0; background: var(--brand-primary, #2962ff); }
+}

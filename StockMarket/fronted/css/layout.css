@@ -1149,7 +1149,9 @@ body.has-pnl-bar .ui-toast-container { bottom: calc(var(--pnl-bar-h) + 16px); }
 
 /* === Watchlist / Top Movers table (TradingView style) ===
    Columns: Symbol · Last · Chg · Chg% · star. Header sticks while scrolling. */
-.bento-watchlist { --mr-cols: minmax(0, 1fr) 68px 54px 58px 16px; }
+/* Proportional columns, as on TradingView: when the panel gets wider every column grows (Symbol a bit more, so names are not cut), so the
+   space between Symbol / Last / Chg / Chg% stays even instead of all landing between the name and the numbers. */
+.bento-watchlist { --mr-cols: minmax(96px, 1.8fr) minmax(72px, 1fr) minmax(54px, 1fr) minmax(58px, 1fr) 16px; }
 .mr-head,
 .bento-watchlist .market-row {
   display: grid;
@@ -1546,7 +1548,7 @@ a.cal-row:hover { background: var(--bg-muted); }
 @media (max-width: 1380px) and (min-width: 1200px) {
   .bento-wrapper { --dash-gap: 20px; }
   .bento-watchlist { padding-left: 14px; }
-  .bento-watchlist { --mr-cols: minmax(0, 1fr) 70px 56px 18px; }
+  .bento-watchlist { --mr-cols: minmax(96px, 1.8fr) minmax(72px, 1fr) minmax(58px, 1fr) 18px; }
   .bento-watchlist .mr-chg { display: none; }          /* narrow column: drop absolute Chg, keep Last + Chg% */
 }
 
@@ -2028,4 +2030,20 @@ body[data-rail-watchlist] .bento-wrapper > .ui-sheet {
 @keyframes lvDotPulse {
   0%, 100% { transform: scale(0.8); opacity: 0.5; }
   50%      { transform: scale(1.2); opacity: 1; }
+}
+
+
+/* === Axis cursors (price axis: up-down arrow, time axis: left-right arrow) - used by the Overview chart; the main chart page has its own copy === */
+.lt-cur-ns, .lt-cur-ns * { cursor: ns-resize !important; }
+.lt-cur-ew, .lt-cur-ew * { cursor: ew-resize !important; }
+
+/* === Overview: the chart meets the Watchlist panel at one hairline, like the chart page ===
+   The page text keeps its normal spacing; only the chart runs on across the grid gap to the panel's border, and the panel
+   drops its extra left padding (its rows keep their own inset) and shows the resize grip only on hover. */
+@media (min-width: 1200px) {
+  body.ov-page .bento-wrapper[data-side="open"] .ov-chart { width: calc(100% + var(--dash-gap, 28px)); max-width: none; }
+  body.ov-page .dash-side { padding-left: 0; }
+  body.ov-page .side-vgrip { background: transparent; }
+  body.ov-page .side-vhandle:hover .side-vgrip,
+  body.ov-page .side-vhandle[data-separator="active"] .side-vgrip { background: var(--text-muted); }
 }

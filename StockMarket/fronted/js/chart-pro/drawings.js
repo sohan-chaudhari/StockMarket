@@ -16395,16 +16395,25 @@ try {
             } catch (err) {}
         }, true);
 
-        // Over the price scale / time scale the pointer is a plain arrow, as in TradingView.
-        // Only the plot area shows the cross / hand / resize cursors.
+        // Over the axes the pointer shows what a drag does, as in TradingView: price scale = ns-resize (drag scales
+        // prices), time scale = ew-resize (drag scales time), the corner where they meet = plain arrow.
+        // data-zone="axis" marks "not the plot"; data-axis="y" / "x" says which scale (css/chart-page.css).
+        // Only the plot area shows the cross / hand / resize cursors of the drawing tools.
         function zone(e) {
             try {
                 var r = cc.getBoundingClientRect();
                 var ch = chart(), ts = ch && ch.timeScale ? ch.timeScale() : null;
                 if (!ts) return;
-                var inAxis = (e.clientX - r.left) > ts.width() || (e.clientY - r.top) > (r.height - ts.height());
-                if (inAxis) { if (cc.getAttribute('data-zone') !== 'axis') cc.setAttribute('data-zone', 'axis'); }
-                else if (cc.hasAttribute('data-zone')) cc.removeAttribute('data-zone');
+                var onY = (e.clientX - r.left) > ts.width(), onX = (e.clientY - r.top) > (r.height - ts.height());
+                if (onY || onX) {
+                    if (cc.getAttribute('data-zone') !== 'axis') cc.setAttribute('data-zone', 'axis');
+                    var ax = onY && onX ? '' : (onY ? 'y' : 'x');
+                    if (ax) { if (cc.getAttribute('data-axis') !== ax) cc.setAttribute('data-axis', ax); }
+                    else if (cc.hasAttribute('data-axis')) cc.removeAttribute('data-axis');
+                } else {
+                    if (cc.hasAttribute('data-zone')) cc.removeAttribute('data-zone');
+                    if (cc.hasAttribute('data-axis')) cc.removeAttribute('data-axis');
+                }
             } catch (err) {}
         }
         // fresh page: start with the Cross pointer instead of the browser default
@@ -16414,7 +16423,7 @@ try {
             if (n < 40) setTimeout(function () { initKind(n + 1); }, 250);
         })(0);
         cc.addEventListener('pointermove', zone, true);
-        cc.addEventListener('pointerleave', function () { cc.removeAttribute('data-zone'); }, true);
+        cc.addEventListener('pointerleave', function () { cc.removeAttribute('data-zone'); cc.removeAttribute('data-axis'); }, true);
     }
     boot();
 })();

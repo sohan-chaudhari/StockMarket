@@ -107,6 +107,10 @@
   --glass-hair: rgba(255, 255, 255, 0.07);          /* dividers inside the panel */
   --glass-fill: rgba(255, 255, 255, 0.05);          /* inputs, chips, resting controls */
   --glass-fill-hover: rgba(255, 255, 255, 0.09);    /* hover / selected rows, active chips */
+  /* On-chart order colours (match TradingView's order lines) */
+  --tv-buy: #2962ff;
+  --tv-tp: #089981;
+  --tv-sl: #ff9800;
   --glass-pop: rgba(14, 14, 16, 0.74);              /* popovers inside the panel (date picker, search results) */
 
   /* Page chrome sizes */
