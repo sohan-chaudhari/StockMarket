@@ -1412,6 +1412,22 @@
 
   /* ---------- boot gate (live mode): hold page DOMContentLoaded code until data is ready ---------- */
   var gated = [], gateOpen = false;
+  D.loaderHtml = function (msg, compact) {
+    return '<div class="lv-loader' + (compact ? ' lv-loader--chart' : '') + '">' +
+      '<div class="lv-loader-logo-wrap">' +
+        '<div class="lv-loader-glow"></div>' +
+        '<svg class="lv-loader-logo" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+          '<path d="M423.777 291.234L227.137 465.5L31 259.756L95.4029 282.11L227.137 373.467L321.564 263.685L423.777 291.234Z" fill="white"/>' +
+          '<path d="M88.6611 216.851L288.37 47L481 260.111L416.626 234.977L288.37 140.206L190.692 246.927L88.6611 216.851Z" fill="white"/>' +
+        '</svg>' +
+      '</div>' +
+      '<div class="lv-loader-text">' +
+        '<span class="lv-loader-dot"></span>' +
+        '<span>' + (msg || 'Loading market data\u2026') + '</span>' +
+      '</div>' +
+    '</div>';
+  };
+
   function installBootGate() {
     var orig = document.addEventListener.bind(document);
     document.addEventListener = function (type, fn, opt) {
@@ -1424,15 +1440,25 @@
       gated.splice(0).forEach(function (g) { try { g[0].call(document, new Event('DOMContentLoaded')); } catch (e) { console.error(e); } });
     };
     // loading veil so the user never sees an empty shell
+    var here = (global.location.pathname.split('/').pop() || '').toLowerCase();
+    var msg = here === 'chart.html' ? 'Loading chart data\u2026' : 'Loading market data\u2026';
     var veil = document.createElement('div');
     veil.id = 'lvLoading';
-    veil.style.cssText = 'position:fixed;inset:0;z-index:99998;display:grid;place-items:center;background:var(--bg-base,#0b0b0e);color:#9a9aa6;font:500 13px system-ui,sans-serif;letter-spacing:.04em';
-    veil.textContent = 'Loading market data…';
+    veil.className = 'lv-loader-overlay';
+    veil.setAttribute('role', 'status');
+    veil.setAttribute('aria-live', 'polite');
+    veil.innerHTML = D.loaderHtml(msg, false);
     D._veil = veil;
     function addVeil() { if (document.body) document.body.appendChild(veil); }
     if (document.body) addVeil(); else orig('DOMContentLoaded', addVeil);
   }
-  function dropVeil() { if (D._veil && D._veil.parentNode) D._veil.remove(); }
+  function dropVeil() {
+    var el = D._veil;
+    if (!el || !el.parentNode) return;
+    D._veil = null;
+    el.classList.add('is-fading');
+    setTimeout(function () { if (el.parentNode) el.remove(); }, 260);
+  }
 
   /* The demo seed list (about 30 large caps) carries invented fundamentals: P/E, ROE, market cap, AI score, rating, target, stop loss.
      In live mode they would look real next to real prices (HDFCBANK "target 1,940" at 854), so they are blanked here and only

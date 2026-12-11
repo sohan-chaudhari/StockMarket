@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261211-1030n" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261211-1030n" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261211-1030n" />
-  <link rel="stylesheet" href="css/layout.css?v=20261211-1030n" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261211-1039" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261211-1039" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261211-1039" />
+  <link rel="stylesheet" href="css/layout.css?v=20261211-1039" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -40,12 +40,14 @@
       <div class="ui-card-header" style="flex-wrap:wrap;gap:10px;">
         <div class="ui-tabs-list">
           <button type="button" class="ui-tab-trigger is-active" data-tab-target="open">Open Positions</button>
+          <button type="button" class="ui-tab-trigger" data-tab-target="pending">Pending Orders</button>
           <button type="button" class="ui-tab-trigger" data-tab-target="history">Closed Trade History</button>
         </div>
         <span class="ui-badge ui-badge--default" id="pfCountBadge">--</span>
       </div>
       <div class="ui-card-content" style="padding:0;">
         <div class="ui-tab-panel is-active" data-tab-panel="open" id="pfOpenWrap"></div>
+        <div class="ui-tab-panel" data-tab-panel="pending" id="pfPendingWrap"></div>
         <div class="ui-tab-panel" data-tab-panel="history" id="pfHistoryWrap"></div>
       </div>
     </section>
@@ -83,13 +85,13 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261211-1030n"></script>
-  <script src="js/config.js?v=20261211-1030n"></script>
-  <script src="js/api.js?v=20261211-1030n"></script>
-  <script src="js/mock-data.js?v=20261211-1030n"></script>
-  <script src="js/data-service.js?v=20261211-1030n"></script>
-  <script src="js/live-feed.js?v=20261211-1030n"></script>
-  <script src="js/ui-components.js?v=20261211-1030n"></script>
+  <script src="js/icons.js?v=20261211-1039"></script>
+  <script src="js/config.js?v=20261211-1039"></script>
+  <script src="js/api.js?v=20261211-1039"></script>
+  <script src="js/mock-data.js?v=20261211-1039"></script>
+  <script src="js/data-service.js?v=20261211-1039"></script>
+  <script src="js/live-feed.js?v=20261211-1039"></script>
+  <script src="js/ui-components.js?v=20261211-1039"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
@@ -142,6 +144,11 @@
                 '<td style="text-align:right;"><button type="button" class="ui-btn ui-btn--destructive ui-btn--sm" data-exit="' + p.id + '">Close</button></td></tr>';
             }).join('') + '</tbody></table></div>'
           : '<div class="ui-empty"><p>No open paper positions.</p></div>';
+        var pfPend = document.getElementById('pfPendingWrap');             // limit orders still waiting for their price, with Cancel
+        pfPend.innerHTML = UI.pendingOrdersHtml(D) || '<div class="ui-empty"><p>No pending limit orders.</p></div>';
+        UI.wirePendingCancel(pfPend);
+        var pfCount = D.getPendingOrders ? D.getPendingOrders().length : 0;
+        document.querySelector('[data-tab-target="pending"]').textContent = 'Pending Orders' + (pfCount ? ' (' + pfCount + ')' : '');
 
         document.getElementById('pfHistoryWrap').innerHTML =
           '<div class="ui-table-wrap" style="border:none;"><table class="ui-table"><thead><tr><th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Entry</th><th class="is-num">Exit</th><th class="is-num">Realized P&amp;L</th><th>Closed</th></tr></thead><tbody>' +
@@ -191,6 +198,7 @@
 
       render();
       D.onTick(render);
+      window.addEventListener('leverage:orders', render);
     });
   </script>
 </body>

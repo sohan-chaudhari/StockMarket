@@ -14972,6 +14972,13 @@ try {
                 ctx.fillRect(x0, zy0, x1 - x0, zy1 - zy0);
             }
         }
+        // The dotted path belongs INSIDE the green / red box: when the exit candle (or the latest close) lies beyond the
+        // box's right edge, or its price is outside the target / stop levels, the line stops at the box instead of running on.
+        if (zone) {
+            ctx.beginPath();
+            ctx.rect(zone.left, Math.min(zone.targetY, zone.stopY), zone.right - zone.left, Math.abs(zone.stopY - zone.targetY));
+            ctx.clip();
+        }
         ctx.setLineDash([3, 3]);
         ctx.strokeStyle = 'rgba(209, 212, 220, 0.75)';
         ctx.lineWidth = 1;

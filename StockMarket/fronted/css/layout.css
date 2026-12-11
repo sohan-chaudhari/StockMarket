@@ -1935,3 +1935,97 @@ body[data-rail-watchlist] .bento-wrapper > .ui-sheet {
 .pt-limit-hint { margin-top: -4px; flex: none; }   /* the panel body is a scrolling flex column: a .pt-hint (it has a min-height) would shrink to 14px and spill onto the next row once this hint wraps to 2-3 lines */
 .bento-wrapper .ui-sheet .pt-pend-kind { border-color: var(--glass-line); }
 .bento-wrapper .ui-sheet .pt-pend .ui-btn--ghost:hover:not(:disabled) { background: var(--glass-fill-hover); }
+
+/* --- Pending limit orders under the open positions (P&L drop-up, chart positions panel, Portfolio) --- */
+.pnl-pending { margin-top: 12px; }
+.pnl-pending-title { display: flex; align-items: baseline; gap: 8px; padding: 0 2px 6px; font-family: var(--font-heading); font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.pnl-pending-note { margin-left: auto; font-size: 11px; font-weight: 500; color: var(--text-muted); }
+
+.pt-cmp { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 2px 0; font-size: 12px; color: var(--text-muted); }
+.pt-cmp b { font-weight: 600; color: var(--text-primary); }
+.pnl-tabs { width: fit-content; margin: 0 0 10px; }
+.pnl-tabs .ui-segment-btn { padding: 0 14px; }
+.ui-toast.is-link { cursor: pointer; }
+.ui-toast.is-link:hover { border-color: var(--border-strong); }
+.ui-toast-link { margin-top: 4px; color: var(--brand-highlight); font-weight: 600; }
+
+/* --- Branded boot & chart loader (centered logo + pulsing glow over translucent dark backdrop) --- */
+.lv-loader-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99998;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.84);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: opacity 0.25s ease-out;
+}
+.lv-loader-overlay.is-fading {
+  opacity: 0;
+  pointer-events: none;
+}
+.lv-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+}
+.lv-loader-logo-wrap {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lv-loader-glow {
+  position: absolute;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.72) 0%, rgba(0, 119, 182, 0.34) 48%, rgba(0, 119, 182, 0) 72%);
+  filter: blur(12px);
+  animation: lvPulseGlow 2s ease-in-out infinite alternate;
+  z-index: 0;
+  pointer-events: none;
+}
+.lv-loader-logo {
+  position: relative;
+  z-index: 1;
+  width: 58px;
+  height: 58px;
+  display: block;
+  filter: drop-shadow(0 0 22px rgba(37, 99, 235, 0.55));
+}
+.lv-loader-text {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  letter-spacing: 0.03em;
+}
+.lv-loader-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-highlight);
+  box-shadow: 0 0 10px rgba(0, 150, 199, 0.8);
+  animation: lvDotPulse 1.5s ease-in-out infinite;
+}
+.lv-loader--chart { gap: 14px; }
+.lv-loader--chart .lv-loader-logo-wrap { width: 60px; height: 60px; }
+.lv-loader--chart .lv-loader-glow { width: 108px; height: 108px; }
+.lv-loader--chart .lv-loader-logo { width: 42px; height: 42px; }
+.lv-loader--chart .lv-loader-text { font-size: 12px; }
+@keyframes lvPulseGlow {
+  0%   { transform: scale(0.95); opacity: 0.55; }
+  100% { transform: scale(1.28); opacity: 0.95; }
+}
+@keyframes lvDotPulse {
+  0%, 100% { transform: scale(0.8); opacity: 0.5; }
+  50%      { transform: scale(1.2); opacity: 1; }
+}

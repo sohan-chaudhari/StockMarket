@@ -680,6 +680,7 @@
         return '<button type="button" class="movers-pill" data-pt-qty="' + n + '">' + n + '</button>';
       }).join('') + '<button type="button" class="movers-pill" data-pt-qty="max" aria-label="Largest quantity your balance can buy">Max</button></div>' +
       '<span class="pt-hint" id="ptQtyHint" style="margin-top:-4px;"></span>' +
+      '<div class="pt-cmp"><span>Current price</span><b class="ui-mono" data-live-cmp>' + (priceOk ? money(inst.price) : '—') + '</b></div>' +
       '<div class="pt-grid">' +
         '<div class="ui-field"><label class="ui-label" for="ptSl">Stop loss</label><input class="ui-input ui-mono" type="number" id="ptSl" step="0.05" value="' + esc(T.sl) + '" />' +
           '<div class="pt-quick">' + SL_PRESETS.map(function (n) { return '<button type="button" class="movers-pill" data-pt-sl="' + n + '">' + (buy ? '−' : '+') + n + '%</button>'; }).join('') + '</div>' +
@@ -766,6 +767,7 @@
       if (!priceOk && i.price > 0) { renderTrade(ctx); return; }    // the first price arrived: build the SL / target defaults and enable the button
       var pc = d.pctChange(i), u = pc >= 0;
       var p = body.querySelector('[data-live-price]'); if (p) p.textContent = i.price > 0 ? money(i.price) : '—';
+      var cm = body.querySelector('[data-live-cmp]'); if (cm) cm.textContent = i.price > 0 ? money(i.price) : '—';
       var c = body.querySelector('[data-live-pct]'); if (c) { c.textContent = pctText(pc); c.className = 'ui-mono ' + (u ? 'ui-text-green' : 'ui-text-red'); }
       summary();
       paintPendingLive(body);
@@ -850,7 +852,8 @@
         ui.updateAuthHeaderUI();
         if (res.pending) {                                                // a limit order waiting for its price: funds reserved, listed under "Pending orders"
           ui.toast(res.duplicate ? 'Order already placed' : 'Limit order placed', (buy ? 'Buy ' : 'Sell ') + res.qty + ' ' + res.symbol + ' @ ' + money(res.limit) +
-            (res.reserved > 0 ? ' · ' + money(res.reserved) + ' reserved' : '') + ' (paper)', 'success');
+            (res.reserved > 0 ? ' · ' + money(res.reserved) + ' reserved' : '') + ' (paper)', 'success',
+            ui.showPositions ? { onClick: function () { ui.showPositions('pending'); }, hint: 'See it under Pending orders' } : null);
         } else {
           ui.toast(res.duplicate ? 'Order already processed' : res.asMarket ? 'Order placed at market' : res.limitFilled ? 'Limit order filled' : 'Order placed',
             (buy ? 'Bought ' : 'Sold ') + res.qty + ' ' + res.symbol + ' @ ' + money(res.price) + ' (paper)', 'success');

@@ -48,7 +48,7 @@
     return c;
   }
 
-  function toast(title, desc, type) {
+  function toast(title, desc, type, opts) {                            // opts: { onClick, hint } makes the whole toast a link (the X still just dismisses)
     var c = ensureToastContainer();
     var iconName = type === 'error' ? 'alert-triangle' : type === 'info' ? 'info' : 'check-circle-2';
     var iconColor = type === 'error' ? 'var(--market-red)' : type === 'info' ? 'var(--brand-highlight)' : 'var(--market-green)';
@@ -59,11 +59,16 @@
       '<div style="flex:1;">' +
         '<div class="ui-toast-title">' + title + '</div>' +
         (desc ? '<div class="ui-toast-desc">' + desc + '</div>' : '') +
+        (opts && opts.onClick && opts.hint ? '<div class="ui-toast-desc ui-toast-link">' + opts.hint + ' →</div>' : '') +
       '</div>' +
       '<button class="ui-btn ui-btn--ghost ui-btn--icon-sm" aria-label="Dismiss">' + icon('x', 14) + '</button>';
-    el.querySelector('button').addEventListener('click', function () { el.remove(); });
+    el.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); el.remove(); });
+    if (opts && opts.onClick) {
+      el.classList.add('is-link');
+      el.addEventListener('click', function () { el.remove(); opts.onClick(); });
+    }
     c.appendChild(el);
-    setTimeout(function () { if (el.parentNode) el.remove(); }, 3800);
+    setTimeout(function () { if (el.parentNode) el.remove(); }, opts && opts.onClick ? 7000 : 3800);
   }
 
   /* === Dialogs (4px Light Blur Backdrop) === */
@@ -931,7 +936,8 @@
     valEl.textContent = (up ? '+₹' : '-₹') + fmtNum(Math.abs(total));
     valEl.className = 'ui-mono pnl-value ' + (positions.length ? (up ? 'ui-text-green' : 'ui-text-red') : '');
     document.getElementById('globalPnlCount').innerHTML =
-      '<span class="num">' + positions.length + '</span>' + (positions.length === 1 ? ' open position' : ' open positions');
+      '<span class="num">' + positions.length + '</span>' + (positions.length === 1 ? ' open position' : ' open positions') +
+      (D.getPendingOrders && D.getPendingOrders().length ? ' · <span class="num">' + D.getPendingOrders().length + '</span> pending' : '');
 
     var list = document.getElementById('globalPnlList');
     fillPositionsList(list, positions);
@@ -942,20 +948,99 @@
       el.className = 'ui-mono pnl-value ' + (positions.length ? (up ? 'ui-text-green' : 'ui-text-red') : '');
     });
     document.querySelectorAll('[data-pnl-mirror-count]').forEach(function (el) { el.textContent = String(positions.length); });
+    refreshEditLevels();
+  }
+
+  /* Pending limit orders (waiting for their price, funds reserved): a table with Cancel, shown with the open positions.
+     pendingOrdersHtml() returns '' when there are none; wirePendingCancel(root) makes its Cancel buttons work. */
+  function pendingOrdersHtml(D) {
+    var list = D && D.getPendingOrders ? D.getPendingOrders() : [];
+    if (!list.length) return '';
+    return '<div class="pnl-pending">' +
+      '<div class="pnl-pending-title">Pending orders <span class="num">' + list.length + '</span>' +
+        '<span class="pnl-pending-note">waiting for their price · funds reserved · expire 15:30 IST</span></div>' +
+      '<div class="ui-table-wrap ui-scroll pnl-positions-scroll"><table class="ui-table"><thead><tr>' +
+        '<th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Limit</th><th class="is-num">Now</th><th class="is-num">To go</th><th class="is-num">Reserved</th>' +
+        '<th style="text-align:right;"><span class="sr-only">Actions</span></th></tr></thead><tbody>' +
+      list.map(function (o) {
+        var i = D.findInstrument ? D.findInstrument(o.symbol) : null, now = i && i.price > 0 ? i.price : 0;
+        var dist = now ? (o.limit - now) / now * 100 : null;
+        return '<tr><td><a href="overview.html?ticker=' + encodeURIComponent(o.symbol) + '"><strong>' + o.symbol + '</strong></a></td>' +
+          '<td><span class="ui-signal" data-tone="' + (o.side === 'LONG' ? 'up' : 'down') + '">' + (o.side === 'LONG' ? 'Buy' : 'Sell') + ' limit</span></td>' +
+          '<td class="is-num">' + o.qty + '</td><td class="is-num">₹' + fmtNum(o.limit) + '</td>' +
+          '<td class="is-num">' + (now ? '₹' + fmtNum(now) : '—') + '</td>' +
+          '<td class="is-num">' + (dist == null ? '—' : (dist >= 0 ? '+' : '') + dist.toFixed(2) + '%') + '</td>' +
+          '<td class="is-num">₹' + fmtNum(o.reserved) + '</td>' +
+          '<td class="pnl-actions"><button type="button" class="ui-btn ui-btn--outline ui-btn--sm" data-pnl-cancel-order="' + o.id + '" aria-label="Cancel the limit order for ' + o.symbol + '">Cancel</button></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+  }
+  function wirePendingCancel(root) {
+    var D = global.LEVERAGE_DATA;
+    if (!root || !D || !D.orders || !D.orders.cancel) return;
+    root.querySelectorAll('[data-pnl-cancel-order]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.disabled) return;
+        btn.disabled = true;                                           // one click = one cancel
+        D.orders.cancel(btn.getAttribute('data-pnl-cancel-order')).then(function (res) {
+          if (res.ok) toast('Limit order cancelled', '₹' + fmtNum(res.refunded) + ' returned to your balance', 'success');
+          else if (res.gone) toast('Order no longer pending', res.error, 'info');
+          else { toast('Could not cancel the order', res.error, 'error'); btn.disabled = false; }
+          renderPnlBar(); updateAuthHeaderUI();
+        });
+      });
+    });
+  }
+
+  var pnlTab = 'open';                                               // 'open' | 'pending'
+  function wirePnlTabs(root) {
+    root.querySelectorAll('[data-pnl-tab]').forEach(function (b) {
+      b.addEventListener('click', function () { pnlTab = b.getAttribute('data-pnl-tab'); renderPnlBar(); });
+    });
+  }
+  /* Bring the user to their positions / pending orders: the Portfolio tab, the chart's positions panel, or the bottom drop-up. */
+  function showPositions(tab) {
+    pnlTab = tab === 'pending' ? 'pending' : 'open';
+    var sheetClose = document.querySelector('.ui-sheet[data-open="true"] [aria-label="Close"]');   // a slide-over (Trade panel) would cover the list
+    if (sheetClose) sheetClose.click();
+    var pfTab = document.querySelector('[data-tab-target="' + pnlTab + '"]');
+    if (pfTab && document.getElementById('pfOpenWrap')) { pfTab.click(); renderPnlBar(); return; }   // Portfolio page: real tabs
+    renderPnlBar();
+    // after the current click has finished: the page's click-outside handlers would otherwise close what we open here
+    setTimeout(function () {
+      var ch = document.getElementById('chPositions');
+      if (ch) { if (ch.getAttribute('data-open') !== 'true') { var cb = document.getElementById('chPosBtn'); if (cb) cb.click(); } return; }
+      setPnlDropup(true);
+    }, 0);
   }
 
   /* Fills one container with the positions table (or the empty state) and wires Edit SL/TP + Close. */
   function fillPositionsList(list, positions) {
     var D = global.LEVERAGE_DATA;
     if (!list || !D) return;
+    /* live mode: switch between Open positions and Pending (limit) orders; the choice is shared by every list on the page */
+    var live = D.mode === 'live', pend = D.getPendingOrders ? D.getPendingOrders() : [];
+    var tab = live && pnlTab === 'pending' ? 'pending' : 'open';
+    var tabsHtml = live
+      ? '<div class="ui-segment pnl-tabs" role="tablist" aria-label="Positions or pending orders">' +
+          '<button type="button" role="tab" class="ui-segment-btn' + (tab === 'open' ? ' is-on' : '') + '" aria-selected="' + (tab === 'open') + '" data-pnl-tab="open">Open <span class="num">' + positions.length + '</span></button>' +
+          '<button type="button" role="tab" class="ui-segment-btn' + (tab === 'pending' ? ' is-on' : '') + '" aria-selected="' + (tab === 'pending') + '" data-pnl-tab="pending">Pending <span class="num">' + pend.length + '</span></button>' +
+        '</div>'
+      : '';
+    if (tab === 'pending') {
+      list.innerHTML = tabsHtml + (pend.length ? pendingOrdersHtml(D) : '<div class="pnl-empty"><span>No pending limit orders</span></div>');
+      wirePnlTabs(list);
+      wirePendingCancel(list);
+      return;
+    }
     if (!positions.length) {
-      list.innerHTML =
+      list.innerHTML = tabsHtml +
         '<div class="pnl-empty">' +
           '<span>No active paper trades</span>' +
           '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm pnl-empty-trade-btn">' +
             'Open trade panel' + icon('arrow-right', 14) +
           '</button>' +
         '</div>';
+      wirePnlTabs(list);
       list.querySelector('.pnl-empty-trade-btn').addEventListener('click', function () {
         setPnlDropup(false);
         // Use this page's Quick Trade sheet when it has one; otherwise go to the chart's trade panel.
@@ -966,7 +1051,7 @@
       });
       return;
     }
-    list.innerHTML =
+    list.innerHTML = tabsHtml +
       '<div class="ui-table-wrap ui-scroll pnl-positions-scroll">' +
         '<table class="ui-table">' +
           '<thead><tr><th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Entry</th><th class="is-num">CMP</th><th class="is-num">SL / TP</th><th class="is-num">P&amp;L</th><th style="text-align:right;"><span class="sr-only">Actions</span></th></tr></thead>' +
@@ -997,6 +1082,7 @@
           '</tbody>' +
         '</table>' +
       '</div>';
+    wirePnlTabs(list);
 
     list.querySelectorAll('[data-pnl-edit]').forEach(function (btn) {
       btn.addEventListener('click', function () { openEditLevels(btn.getAttribute('data-pnl-edit')); });
@@ -1014,7 +1100,25 @@
   }
 
   /* A2: Edit SL/TP dialog */
-  var pnlEditId = null;
+  var pnlEditId = null, pnlEditBase = { SL: '', TP: '' };
+  /* While the dialog is open the CMP moves with the market, and each level shows how far it is from it. */
+  function refreshEditLevels() {
+    if (!pnlEditId) return;
+    var D = global.LEVERAGE_DATA;
+    var pos = D.getPositions().find(function (x) { return x.id === pnlEditId; });
+    if (!pos) return;
+    var cmp = D.getPositionPnl(pos).cmp;
+    var c = document.getElementById('pnlEditCmp');
+    if (c) c.textContent = '₹' + fmtNum(cmp);
+    ['SL', 'TP'].forEach(function (k) {
+      var v = parseFloat(document.getElementById('pnlEdit' + k).value), h = document.getElementById('pnlEditHint' + k);
+      var d = isFinite(v) && cmp > 0 ? (v - cmp) / cmp * 100 : null;
+      h.textContent = pnlEditBase[k] + (d == null ? '' : ' \u00b7 ' + (d >= 0 ? '+' : '') + d.toFixed(2) + '% from CMP');
+    });
+  }
+  document.addEventListener('input', function (e) {
+    if (e.target && (e.target.id === 'pnlEditSL' || e.target.id === 'pnlEditTP')) refreshEditLevels();
+  });
   function openEditLevels(posId) {
     var D = global.LEVERAGE_DATA;
     var pos = D.getPositions().find(function (x) { return x.id === posId; });
@@ -1022,12 +1126,14 @@
     pnlEditId = posId;
     var cmp = D.getPositionPnl(pos).cmp;
     document.getElementById('pnlEditDesc').innerHTML =
-      pos.symbol + ' · ' + (pos.side === 'LONG' ? 'Long' : 'Short') + ' · <span class="num">' + pos.qty + '</span> qty · CMP <span class="num">₹' + fmtNum(cmp) + '</span>';
+      pos.symbol + ' · ' + (pos.side === 'LONG' ? 'Long' : 'Short') + ' · <span class="num">' + pos.qty + '</span> qty · CMP <span class="num" id="pnlEditCmp">₹' + fmtNum(cmp) + '</span>';
     document.getElementById('pnlEditSL').value = pos.sl != null ? pos.sl : '';
     document.getElementById('pnlEditTP').value = pos.tp != null ? pos.tp : '';
     var liveMode = D.mode === 'live';                                 // the server checks levels against the ENTRY price and allows 3 edits each
     document.getElementById('pnlEditHintSL').textContent = (pos.side === 'LONG' ? 'Below ' : 'Above ') + (liveMode ? 'entry' : 'CMP') + (liveMode ? ' \u00b7 ' + (3 - (pos.slEdits || 0)) + ' edit(s) left' : '');
     document.getElementById('pnlEditHintTP').textContent = (pos.side === 'LONG' ? 'Above ' : 'Below ') + (liveMode ? 'entry' : 'CMP') + (liveMode ? ' \u00b7 ' + (3 - (pos.tpEdits || 0)) + ' edit(s) left' : '');
+    pnlEditBase = { SL: document.getElementById('pnlEditHintSL').textContent, TP: document.getElementById('pnlEditHintTP').textContent };
+    refreshEditLevels();
     var err = document.getElementById('pnlEditError');
     err.hidden = true;
     err.textContent = '';
@@ -1225,6 +1331,7 @@
 
     renderPnlBar();
     D.onTick(renderPnlBar);
+    global.addEventListener('leverage:orders', renderPnlBar);          // a limit order was placed / filled / cancelled / expired
   }
 
   /* === Watchlist folder picker ===
@@ -1344,6 +1451,9 @@
     openFolderPicker: openFolderPicker,
     closeFolderPicker: closeFolderPicker,
     refreshPnlBar: renderPnlBar,
+    pendingOrdersHtml: pendingOrdersHtml,
+    wirePendingCancel: wirePendingCancel,
+    showPositions: showPositions,
     initShell: initShell,
     initTabs: initTabs,
     initAccordions: initAccordions,
