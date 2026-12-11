@@ -3,10 +3,16 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "C:\\Users\\sohan\\Desktop\\StockMarket\\StockMarket\\StockMarket\\backend"],
+      "runtimeExecutable": "C:\\Users\\sohan\\Desktop\\leverage-dev\\.venv\\Scripts\\python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "C:\\Users\\sohan\\Desktop\\leverage-dev\\StockMarket\\StockMarket\\backend"],
       "port": 8000,
       "autoPort": false
+    },
+    {
+      "name": "fronted",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["C:\\Users\\sohan\\Desktop\\leverage-dev\\.claude\\serve_nocache.py", "5510", "C:\\Users\\sohan\\Desktop\\leverage-dev\\StockMarket\\fronted"],
+      "port": 5510
     }
   ]
 }

@@ -5,8 +5,9 @@ import psycopg2
 from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 
 # Add project paths to sys.path so we can import seed scripts
-STOCK_DIR = r"C:\Users\sohan\Desktop\StockMarket\StockMarket\StockMarket"
-NEWS_DIR = r"C:\Users\sohan\Desktop\StockMarket\StockMarket\News_Sentiment"
+_HERE = os.path.dirname(os.path.abspath(__file__))          # leverage-dev\StockMarket\StockMarket
+STOCK_DIR = _HERE
+NEWS_DIR = os.path.join(os.path.dirname(_HERE), "News_Sentiment")
 
 sys.path.append(STOCK_DIR)
 sys.path.append(os.path.join(STOCK_DIR, "backend"))

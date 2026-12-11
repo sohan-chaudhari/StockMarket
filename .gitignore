@@ -52,3 +52,14 @@ tools/
 *.dump
 *.sql.gz
 *.gz
+
+# Python virtual environments (leverage-dev/.venv is created locally; see .venv-requirements.lock.txt)
+.venv/
+venv/
+
+# Runtime state and scratch files the backend / tools write locally
+StockMarket/StockMarket/backend/.data_revision
+*.tmp
+*.bak-*
+db_backups/
+stock_data_active_*.dump.sha256

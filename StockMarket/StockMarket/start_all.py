@@ -18,14 +18,17 @@ import socket
 os.environ["PYTHONIOENCODING"] = "utf-8"
 os.environ["PYTHONUNBUFFERED"] = "1"
 
-STOCK_BACKEND_DIR = r"C:\Users\sohan\Desktop\StockMarket\StockMarket\StockMarket\backend"
-NEWS_BACKEND_DIR = r"C:\Users\sohan\Desktop\StockMarket\StockMarket\News_Sentiment\backend"
+_HERE = os.path.dirname(os.path.abspath(__file__))          # leverage-dev\StockMarket\StockMarket
+STOCK_BACKEND_DIR = os.path.join(_HERE, "backend")
+NEWS_BACKEND_DIR = os.path.join(os.path.dirname(_HERE), "News_Sentiment", "backend")
 
 STOCK_PORT = 8000
 NEWS_PORT = 8003
 
 project_root = os.path.dirname(os.path.abspath(__file__))
-venv_python = os.path.join(project_root, "venv", "Scripts", "python.exe")
+venv_python = os.path.join(os.path.dirname(os.path.dirname(project_root)), ".venv", "Scripts", "python.exe")   # leverage-dev\.venv
+if not os.path.exists(venv_python):
+    venv_python = os.path.join(project_root, "venv", "Scripts", "python.exe")
 if not os.path.exists(venv_python):
     venv_python = os.path.join(project_root, "venv", "bin", "python")
 PYTHON_EXE = venv_python if os.path.exists(venv_python) else sys.executable

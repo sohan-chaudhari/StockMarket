@@ -18,21 +18,53 @@ import socket
 os.environ["PYTHONIOENCODING"] = "utf-8"
 os.environ["PYTHONUNBUFFERED"] = "1"
 
-STOCK_BACKEND_DIR = r"C:\Users\sohan\Desktop\StockMarket\StockMarket\StockMarket\backend"
-NEWS_BACKEND_DIR = r"C:\Users\sohan\Desktop\StockMarket\StockMarket\News_Sentiment\backend"
+_HERE = os.path.dirname(os.path.abspath(__file__))                  # leverage-dev\StockMarket
+STOCK_BACKEND_DIR = os.path.join(_HERE, "StockMarket", "backend")
+NEWS_BACKEND_DIR = os.path.join(_HERE, "News_Sentiment", "backend")
 
 STOCK_PORT = 8000
 NEWS_PORT = 8003
 
-project_root = os.path.dirname(os.path.abspath(__file__))
-venv_python = os.path.join(project_root, "venv", "Scripts", "python.exe")
-if not os.path.exists(venv_python):
-    venv_python = os.path.join(project_root, "venv", "bin", "python")
-if not os.path.exists(venv_python):
-    inner_venv = os.path.join(project_root, "StockMarket", "venv", "Scripts", "python.exe")
-    if os.path.exists(inner_venv):
-        venv_python = inner_venv
-PYTHON_EXE = venv_python if os.path.exists(venv_python) else sys.executable
+project_root = os.path.dirname(os.path.abspath(__file__))      # leverage-dev\StockMarket
+repo_root = os.path.dirname(project_root)                       # leverage-dev
+# The environment lives INSIDE leverage-dev: leverage-dev\.venv carries BOTH stacks (the
+# stock deps and the news deps: pymongo, redis, celery, playwright, transformers), built
+# from leverage-dev\.venv-requirements.lock.txt. Without one the launcher falls back to
+# sys.executable, and the system interpreter kills the news backend with
+# "ModuleNotFoundError: No module named 'pymongo'".
+_VENV_CANDIDATES = [
+    os.path.join(repo_root, ".venv", "Scripts", "python.exe"),
+    os.path.join(repo_root, ".venv", "bin", "python"),
+    os.path.join(project_root, "venv", "Scripts", "python.exe"),
+    os.path.join(project_root, "venv", "bin", "python"),
+]
+venv_python = next((p for p in _VENV_CANDIDATES if os.path.exists(p)), "")
+PYTHON_EXE = venv_python or sys.executable
+
+# Modules each backend imports while starting. Probed up front so a missing
+# dependency is named explicitly, instead of showing up as a child process that
+# exits and leaves only a wall of traceback in the console.
+REQUIRED_MODULES = {
+    "Stock Market": ["fastapi", "uvicorn", "sqlalchemy", "psycopg2", "pandas", "yfinance"],
+    "News Sentiment": ["fastapi", "uvicorn", "pymongo", "redis", "celery", "playwright", "feedparser"],
+}
+
+
+def _missing_modules(mods):
+    """Return the subset of `mods` that PYTHON_EXE cannot import."""
+    probe = (
+        "from importlib import util\n"
+        "import sys\n"
+        "bad = [m for m in %r if util.find_spec(m) is None]\n"
+        "sys.stdout.write(','.join(bad))\n" % (mods,)
+    )
+    try:
+        out = subprocess.check_output(
+            [PYTHON_EXE, "-c", probe], stderr=subprocess.DEVNULL
+        ).decode(errors="ignore").strip()
+        return [m for m in out.split(",") if m]
+    except Exception:
+        return []
 
 
 def log(msg=""):
@@ -164,6 +196,27 @@ if __name__ == "__main__":
     log("========================================")
     log(f"Python: {PYTHON_EXE}")
     log()
+
+    if not venv_python:
+        log("WARNING: no virtualenv was found, so the system interpreter is in use.")
+        log("         Create the project environment (once), then run the launcher again:")
+        log(r"         py -3.13 -m venv ..\.venv  &&  ..\.venv\Scripts\python.exe -m pip install -r ..\.venv-requirements.lock.txt --extra-index-url https://download.pytorch.org/whl/cpu")
+        log()
+
+    deps_ok = True
+    for name, mods in REQUIRED_MODULES.items():
+        missing = _missing_modules(mods)
+        if missing:
+            deps_ok = False
+            log(f"  {name}: MISSING modules -> {', '.join(missing)}")
+        else:
+            log(f"  {name}: dependencies OK")
+    log()
+    if not deps_ok:
+        log("Aborting before launch: the interpreter above cannot import the modules")
+        log("listed as MISSING. Install them into it, or point PYTHON_EXE at a venv")
+        log("that already has them.")
+        sys.exit(1)
 
     processes = []
     try:
