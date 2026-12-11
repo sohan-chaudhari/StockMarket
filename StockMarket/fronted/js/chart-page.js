@@ -222,6 +222,7 @@
       legend();
       if (global.IndicatorEngine) global.IndicatorEngine.onCandlesLoaded(candles, tf);
       if (global.toolManager) global.toolManager._needsRedraw = true;
+      if (cd) cd.update();
     }
 
     function load() {
@@ -358,14 +359,15 @@
     if (global.ResizeObserver) new ResizeObserver(fit).observe(hostBox);
     global.addEventListener('resize', fit);
 
-    /* time left until the current bar closes, under the last-price tag on the price axis */
+    /* time left until the current bar closes, under the last-price tag on the price axis (intraday only: 5m/15m/30m/1h/4h) */
+    var cd = null;
     if (global.LEVERAGE_COUNTDOWN) {
-      global.LEVERAGE_COUNTDOWN.attach({
+      cd = global.LEVERAGE_COUNTDOWN.attach({
         chart: chart, series: candle, host: el,
         bar: function () { return baseTf(tf); },
         price: function () { var l = candles[candles.length - 1]; return l ? l.close : null; },
         up: function () { var l = candles[candles.length - 1]; return !l || l.close >= l.open; },
-        live: function () { return candles.length > 0 && mode === 'candle'; }
+        live: function () { return candles.length > 0 && mode === 'candle' && !!(TF[baseTf(tf)] && TF[baseTf(tf)].intraday); }
       });
     }
 
@@ -373,11 +375,12 @@
     return {
       chart: chart,
       setSymbol: function (s) { symbol = s; global.currentTicker = s; load(); },
-      setTimeframe: function (t) { tf = t; load(); },
+      setTimeframe: function (t) { tf = t; if (cd) cd.update(); load(); },
       setMode: function (m) {
         mode = m;
         candle.applyOptions({ visible: m === 'candle' });
         line.applyOptions({ visible: m === 'line' });
+        if (cd) cd.update();
       },
       tick: tick, resize: fit
     };

@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261211-1039" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261211-1039" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261211-1039" />
-  <link rel="stylesheet" href="css/layout.css?v=20261211-1039" />
-  <script src="js/lightweight-charts.js?v=20261211-1039"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261211-1049" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261211-1049" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261211-1049" />
+  <link rel="stylesheet" href="css/layout.css?v=20261211-1049" />
+  <script src="js/lightweight-charts.js?v=20261211-1049"></script>
 </head>
 <body class="rail-md has-side-rail" data-rail-watchlist>
   <div id="app-shell-top"></div>
@@ -176,17 +176,16 @@
     </div>
   </div>
 
-  <script src="js/icons.js?v=20261211-1039"></script>
-  <script src="js/config.js?v=20261211-1039"></script>
-  <script src="js/api.js?v=20261211-1039"></script>
-  <script src="js/mock-data.js?v=20261211-1039"></script>
-  <script src="js/data-service.js?v=20261211-1039"></script>
-  <script src="js/live-feed.js?v=20261211-1039"></script>
-  <script src="js/ui-components.js?v=20261211-1039"></script>
-  <script src="js/tool-panels.js?v=20261211-1039"></script>
-  <script src="js/side-panel.js?v=20261211-1039"></script>
-  <script src="js/candle-countdown.js?v=20261211-1039"></script>
-  <script src="js/chart-helpers.js?v=20261211-1039"></script>
+  <script src="js/icons.js?v=20261211-1049"></script>
+  <script src="js/config.js?v=20261211-1049"></script>
+  <script src="js/api.js?v=20261211-1049"></script>
+  <script src="js/mock-data.js?v=20261211-1049"></script>
+  <script src="js/data-service.js?v=20261211-1049"></script>
+  <script src="js/live-feed.js?v=20261211-1049"></script>
+  <script src="js/ui-components.js?v=20261211-1049"></script>
+  <script src="js/tool-panels.js?v=20261211-1049"></script>
+  <script src="js/side-panel.js?v=20261211-1049"></script>
+  <script src="js/chart-helpers.js?v=20261211-1049"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI, C = window.LEVERAGE_CHARTS;
@@ -243,7 +242,7 @@
         document.getElementById('ovOpenChartBtn').href = 'chart.html?ticker=' + encodeURIComponent(inst.symbol);
       }
 
-      var chartToken = 0, cdRef = null;
+      var chartToken = 0;
       function renderChart() {
         var token = ++chartToken;
         var box = document.getElementById('ovChart');
@@ -256,7 +255,6 @@
         D.getSeries(inst.symbol, r).then(function (res) {
           if (token !== chartToken) return;                       // a newer range was picked meanwhile
           var pts = res.points;
-          if (cdRef) { cdRef.destroy(); cdRef = null; }
           if (chartRef && chartRef.destroy) { chartRef.destroy(); chartRef = null; }
           if (!pts.length) {
             box.innerHTML = '<div class="ui-empty" style="padding:60px 0;"><p>' + (res.error ? 'Could not load chart data.' : 'No chart data for this range yet.') + '</p></div>';
@@ -278,12 +276,6 @@
             loadOlder: res.bar ? function () { return D.getOlderSeries(inst.symbol, r); } : null
           });
           lastBar = pts[pts.length - 1].time;
-          if (res.bar && chartRef && chartRef.chart && window.LEVERAGE_COUNTDOWN) {      // candle-size charts (D / W / M): time left to the session close
-            cdRef = window.LEVERAGE_COUNTDOWN.attach({
-              chart: chartRef.chart, series: chartRef.series, host: box, bar: function () { return res.bar; },
-              price: function () { return pts[pts.length - 1].close; }, up: function () { return up; }
-            });
-          }
         });
       }
 

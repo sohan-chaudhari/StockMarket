@@ -5,18 +5,17 @@
    LEVERAGE_COUNTDOWN.attach({
      chart, series,           // Lightweight Charts chart + the series whose last-price tag we sit under
      host,                    // element the chart was created in (the label is appended inside it)
-     bar:     function () -> '1m'|'5m'|'15m'|'30m'|'1h'|'1D'|'1W'|'1M' (also 'D'|'W'|'M')
+     bar:     function () -> '1m'|'5m'|'15m'|'30m'|'1h'|'4h' (non-intraday like '1D'/'1W'/'1M' hides the label)
      price:   function () -> last price shown on the tag (number)
      up:      function () -> true when the last bar is green
      live:    optional function () -> false hides the label (no forming bar)
    }) -> { update(), reposition(), destroy() }
 
-   Bar-close rules (same as the old frontend's dashboard.js countdown, extended to 1D/1W/1M):
+   Bar-close rules (same as the old frontend's dashboard.js countdown):
      - NSE session 09:15-15:30 IST, Mon-Fri. Intraday bars are aligned to 09:15, so a 1h bar runs
        09:15-10:15 ... 14:15-15:15 and the last one is cut at 15:30.
-     - 1D closes at 15:30 today, 1W at 15:30 on the last weekday of the week, 1M at 15:30 on the last
-       weekday of the month. (Exchange holidays are not known client-side: the label simply hides
-       when the backend says the market is closed.)
+     - Only shown for intraday timeframes (5m, 15m, 30m, 1h, 4h, etc.); 1D / 1W / 1M / 1Y return null.
+       (Exchange holidays are not known client-side: the label simply hides when the backend says the market is closed.)
    The clock is the server clock (LEVERAGE_DATA.clock.now()); the device clock is only the fallback.
    Updating text once a second never touches the chart; the label is re-positioned (not re-rendered)
    on scroll / zoom / resize / axis drag.
@@ -37,29 +36,16 @@
   }
   function p2(n) { return n < 10 ? '0' + n : '' + n; }
 
-  /* ms until the current bar closes, or null when outside the session. nowUtc = real UTC ms. */
+  /* ms until the current intraday bar closes, or null for non-intraday / outside the session. nowUtc = real UTC ms. */
   function msToClose(bar, nowUtc) {
+    if (!STEP_MIN[bar]) return null;
     var ist = new Date(nowUtc + IST_MS);                  // read with getUTC*  = IST wall clock
     var dow = ist.getUTCDay();
     var sod = ist.getUTCHours() * 3600 + ist.getUTCMinutes() * 60 + ist.getUTCSeconds() + ist.getUTCMilliseconds() / 1000;
     if (dow === 0 || dow === 6 || sod < OPEN_S || sod >= CLOSE_S) return null;
-    var closeS;
-    if (STEP_MIN[bar]) {
-      var step = STEP_MIN[bar] * 60;
-      closeS = Math.min(OPEN_S + (Math.floor((sod - OPEN_S) / step) + 1) * step, CLOSE_S);
-      return (closeS - sod) * 1000;
-    }
-    var addDays = 0;                                      // days from today to the last weekday of the bar
-    if (bar === '1W' || bar === 'W') {
-      addDays = 5 - dow;                                  // Friday
-    } else if (bar === '1M' || bar === 'M') {
-      var y = ist.getUTCFullYear(), m = ist.getUTCMonth();
-      var last = new Date(Date.UTC(y, m + 1, 0));         // last calendar day of the month
-      var ld = last.getUTCDay();
-      var lastWeekday = last.getUTCDate() - (ld === 6 ? 1 : ld === 0 ? 2 : 0);
-      addDays = lastWeekday - ist.getUTCDate();
-    }                                                     // '1D' / 'D' -> today
-    return (addDays * 86400 + CLOSE_S - sod) * 1000;
+    var step = STEP_MIN[bar] * 60;
+    var closeS = Math.min(OPEN_S + (Math.floor((sod - OPEN_S) / step) + 1) * step, CLOSE_S);
+    return (closeS - sod) * 1000;
   }
 
   function fmt(ms) {
