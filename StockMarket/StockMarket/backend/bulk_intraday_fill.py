@@ -83,6 +83,45 @@ def targets(db, limit: int) -> List[str]:
     return [r[0] for r in rows]
 
 
+def targets_missing(db, since: dt.date, min_days: int, limit: int) -> List[str]:
+    """Active NSE equities with too few 5m sessions since `since`.
+
+    This is the complement of `targets()`.  `targets()` asks "has no bar TODAY",
+    which silently EXCLUDES every liquid ticker: on the day the bulk fill ran,
+    the most-traded names were streaming live ticks, so they already had a bar
+    for that day, were not selected, and therefore never received their history.
+    Measured result: RELIANCE / TCS / SBIN / HDFCBANK / ITC / LT / MARUTI ... had
+    a ~9 week hole (2 Oct -> 3 Dec) while obscure SME names were filled.
+
+    This selector instead looks for an actual DEFICIT of sessions, so those
+    tickers are the ones it repairs.
+    """
+    sql = text("""
+        WITH have AS (
+            SELECT ticker, COUNT(DISTINCT c."timestamp"::date) AS days
+              FROM candles c
+             WHERE c.timeframe = '5m'
+               AND c."timestamp" >= :since
+             GROUP BY ticker
+        )
+        SELECT m.ticker
+          FROM stock_metadata m
+          LEFT JOIN have h ON h.ticker = m.ticker
+         WHERE m.is_active
+           AND m.exchange = 'NSE'
+           AND m.ticker NOT LIKE '%-%'
+           AND COALESCE(h.days, 0) < :min_days
+         ORDER BY COALESCE(h.days, 0), m.ticker
+         LIMIT :lim
+    """)
+    rows = db.execute(sql, {
+        "since": dt.datetime.combine(since, dt.time(0, 0)),
+        "min_days": min_days,
+        "lim": limit,
+    }).fetchall()
+    return [r[0] for r in rows]
+
+
 def to_rows(symbol_ticker: str, frame) -> List[dict]:
     """DataFrame -> validated IST-naive 5m rows inside the session."""
     now_ist = dt.datetime.now(IST).replace(tzinfo=None)
@@ -121,6 +160,11 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=0, help="only the first N tickers")
     ap.add_argument("--batch", type=int, default=50, help="symbols per Yahoo request")
     ap.add_argument("--period", default="5d", help="yfinance period (5d default)")
+    ap.add_argument("--missing-since", default=None, metavar="YYYY-MM-DD",
+                    help="target tickers with fewer than --min-days 5m sessions "
+                         "since this date (repairs history, not just today)")
+    ap.add_argument("--min-days", type=int, default=30,
+                    help="with --missing-since: minimum distinct sessions expected")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -128,12 +172,19 @@ def main() -> int:
 
     t0 = time.time()
     with database.SessionLocal() as db:
-        tickers = targets(db, args.limit if args.limit else 100000)
+        if args.missing_since:
+            since = dt.date.fromisoformat(args.missing_since)
+            tickers = targets_missing(
+                db, since, args.min_days, args.limit if args.limit else 100000)
+            label = (f"fewer than {args.min_days} 5m session(s) since {since}")
+        else:
+            tickers = targets(db, args.limit if args.limit else 100000)
+            label = "missing today's 5m"
     if not tickers:
-        print("[BulkFill] nothing missing -- every active ticker already has today's first bar.")
+        print(f"[BulkFill] nothing missing -- no active ticker has {label}.")
         return 0
 
-    print(f"[BulkFill] {len(tickers)} ticker(s) missing today's 5m "
+    print(f"[BulkFill] {len(tickers)} ticker(s) {label} "
           f"{'(dry-run)' if args.dry_run else ''}")
 
     inserted = 0

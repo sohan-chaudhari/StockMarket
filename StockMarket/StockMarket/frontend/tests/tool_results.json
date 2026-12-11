@@ -413,6 +413,19 @@
   "drew": true
  },
  {
+  "key": "table",
+  "cls": "Table",
+  "need": 2,
+  "ok": true,
+  "notes": [],
+  "complete": true,
+  "valid": true,
+  "anchors": 4,
+  "pixels": 2,
+  "coordsHaveTime": true,
+  "drew": true
+ },
+ {
   "key": "fib_retracement",
   "cls": "FibRetracement",
   "need": 2,

@@ -27,21 +27,29 @@
     .mc-topbar {
       height: 44px;
       min-height: 44px;
+      width: 100%;
+      max-width: 100%;
       background: #131722;
-      border-bottom: 1px solid #2a2e39;
+      border-bottom: 1px solid #222733;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 12px;
-      gap: 10px;
+      padding: 0 10px;
+      gap: 8px;
       z-index: 100;
     }
     .mc-top-left,
     .mc-top-right {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       min-width: 0;
+    }
+    .mc-top-left {
+      flex: 1 1 0%;
+    }
+    .mc-top-right {
+      flex-shrink: 0;
     }
     .mc-brand {
       display: inline-flex;
@@ -53,6 +61,8 @@
       font-size: 14px;
       letter-spacing: 0.6px;
       flex-shrink: 0;
+      padding: 3px 4px;
+      border-radius: 5px;
     }
     .mc-brand img {
       width: 22px;
@@ -61,11 +71,11 @@
     }
     .mc-btn {
       height: 28px;
-      padding: 0 9px;
+      padding: 0 8px;
       border-radius: 5px;
-      border: 1px solid #2a2e39;
-      background: rgba(255, 255, 255, 0.04);
-      color: #d1d4dc;
+      border: 1px solid transparent;
+      background: transparent;
+      color: #b2b5be;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -78,31 +88,42 @@
       transition: all 0.15s;
     }
     .mc-btn:hover {
-      border-color: #4A90E2;
-      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
       color: #fff;
     }
 
     /* Global Search for Active Pane */
     .mc-search-wrap {
       position: relative;
-      width: 230px;
-      max-width: 34vw;
+      width: 290px;
+      max-width: 100%;
       flex-shrink: 1;
+      display: flex;
+      align-items: center;
     }
     .mc-search-input {
       width: 100%;
       height: 28px;
-      padding: 0 10px 0 28px;
+      padding: 0 92px 0 28px;
       border-radius: 6px;
-      border: 1px solid #2a2e39;
+      border: 1px solid #262b38;
       background: #0d111a;
       color: #fff;
       font-size: 12px;
       outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+    }
+    .mc-search-wrap.has-value .mc-search-input {
+      padding-right: 112px;
+    }
+    .mc-search-input::placeholder {
+      color: #6b7280;
     }
     .mc-search-input:focus {
       border-color: #4A90E2;
+      background: #0a0e16;
+      box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.14);
     }
     .mc-search-icon {
       position: absolute;
@@ -113,20 +134,84 @@
       pointer-events: none;
       display: flex;
     }
+    .mc-search-target-pill {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 10px;
+      font-weight: 700;
+      color: #7eb3f7;
+      background: rgba(74, 144, 226, 0.14);
+      border: 1px solid rgba(74, 144, 226, 0.28);
+      padding: 1px 6px;
+      border-radius: 4px;
+      pointer-events: none;
+      max-width: 82px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mc-search-target-pill.is-all {
+      color: #c084fc;
+      background: rgba(168, 85, 247, 0.14);
+      border-color: rgba(168, 85, 247, 0.3);
+    }
+    .mc-search-clear {
+      position: absolute;
+      right: 92px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.1);
+      color: #d1d4dc;
+      font-size: 12px;
+      line-height: 1;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+    .mc-search-wrap.has-value .mc-search-clear {
+      display: inline-flex;
+    }
+    .mc-search-clear:hover {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
     .mc-search-dropdown {
       position: absolute;
-      top: calc(100% + 4px);
+      top: calc(100% + 5px);
       left: 0;
-      width: 280px;
-      max-width: calc(100vw - 24px);
-      max-height: 280px;
+      width: max(100%, 340px);
+      max-width: calc(100vw - 16px);
+      max-height: 310px;
       overflow-y: auto;
-      background: #1e222d;
-      border: 1px solid #2a2e39;
+      background: #181c27;
+      border: 1px solid #2b3140;
       border-radius: 8px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.78);
       display: none;
       z-index: 9999;
+      scrollbar-width: thin;
+      scrollbar-color: #2f3545 transparent;
+    }
+    .mc-search-dropdown::-webkit-scrollbar {
+      width: 6px;
+    }
+    .mc-search-dropdown::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .mc-search-dropdown::-webkit-scrollbar-thumb {
+      background: #2f3545;
+      border-radius: 999px;
+    }
+    .mc-search-dropdown::-webkit-scrollbar-thumb:hover {
+      background: #4A90E2;
     }
     .mc-search-dropdown.visible {
       display: block;
@@ -138,15 +223,59 @@
       gap: 8px;
       padding: 8px 11px;
       cursor: pointer;
+      border-left: 2px solid transparent;
       border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      transition: background 0.1s;
     }
-    .mc-search-item:hover {
-      background: #2a2e39;
+    .mc-search-item:hover,
+    .mc-search-item.is-selected {
+      background: rgba(74, 144, 226, 0.14);
+      border-left-color: #4A90E2;
+    }
+    .mc-search-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex-shrink: 0;
     }
     .mc-search-sym {
       color: #fff;
       font-weight: 700;
       font-size: 12.5px;
+      letter-spacing: 0.2px;
+    }
+    .mc-search-sym mark,
+    .mc-search-name mark {
+      background: rgba(74, 144, 226, 0.28);
+      color: #fff;
+      border-radius: 2px;
+      padding: 0 1px;
+    }
+    .mc-exch-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #8b92a5;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      padding: 1px 4px;
+      line-height: 1.2;
+      text-transform: uppercase;
+    }
+    .mc-exch-badge.is-index {
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.24);
+    }
+    .mc-open-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #7eb3f7;
+      background: rgba(74, 144, 226, 0.14);
+      border-radius: 3px;
+      padding: 1px 4px;
+      line-height: 1.2;
     }
     .mc-search-name {
       color: #8b92a5;
@@ -154,7 +283,9 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 145px;
+      text-align: right;
+      min-width: 0;
+      flex: 1 1 auto;
     }
 
     /* Layout Switcher & Sync Segmented Controls */
@@ -162,8 +293,8 @@
     .mc-sync-group {
       display: inline-flex;
       align-items: center;
-      background: #0d111a;
-      border: 1px solid #2a2e39;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid #232836;
       border-radius: 6px;
       padding: 2px;
       gap: 2px;
@@ -490,22 +621,48 @@
       .mc-brand-text,
       .mc-desktop-only,
       .mc-back-label,
-      .mc-sync-prefix {
+      .mc-sync-prefix,
+      .mc-search-target-pill {
         display: none !important;
       }
+      .mc-brand {
+        min-width: 28px;
+        height: 28px;
+        justify-content: center;
+        padding: 2px;
+      }
       .mc-btn {
+        min-width: 28px;
         padding: 0 6px;
+        justify-content: center;
       }
       .mc-search-wrap {
-        width: 96px;
-        max-width: 26vw;
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 112px;
+        max-width: none;
       }
       .mc-search-input {
-        padding: 0 6px 0 22px;
-        font-size: 11px;
+        padding: 0 22px 0 22px;
+        font-size: 11.5px;
+      }
+      .mc-search-wrap.has-value .mc-search-input {
+        padding-right: 24px;
+      }
+      .mc-search-clear {
+        right: 5px;
       }
       .mc-search-icon {
         left: 6px;
+      }
+      .mc-search-dropdown {
+        position: fixed;
+        top: 44px;
+        left: 6px;
+        right: 6px;
+        width: auto;
+        max-width: none;
+        max-height: 55dvh;
       }
       .mc-sync-btn {
         min-width: 22px;
@@ -521,7 +678,7 @@
         display: none;
       }
       .mc-live-pill {
-        padding: 0 6px;
+        padding: 0 5px;
         height: 24px;
       }
       .mc-grid {
@@ -578,7 +735,9 @@
         <span class="mc-search-icon">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
         </span>
-        <input type="text" id="mcSearchInput" class="mc-search-input" placeholder="Search for active chart..." autocomplete="off">
+        <input type="text" id="mcSearchInput" class="mc-search-input" placeholder="Search symbol... (/)" autocomplete="off">
+        <button type="button" id="mcSearchClearBtn" class="mc-search-clear" title="Clear search" aria-label="Clear search">&times;</button>
+        <span id="mcSearchTargetPill" class="mc-search-target-pill">P1 &middot; RELIANCE</span>
         <div id="mcSearchDropdown" class="mc-search-dropdown"></div>
       </div>
     </div>
@@ -860,11 +1019,11 @@
 
   <div id="mcToast" class="mc-toast"></div>
 
-  <script src="stocks.js?v=30"></script>
+  <script src="stocks.js?v=31"></script>
   <script src="news.js?v=9"></script>
   <script src="ws.js"></script>
   <script src="stock-logic.js?v=12"></script>
   <script src="stock-ui.js?v=13"></script>
-  <script src="multichart.js?v=5"></script>
+  <script src="multichart.js?v=6"></script>
 </body>
 </html>
