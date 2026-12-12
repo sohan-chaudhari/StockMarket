@@ -74,6 +74,7 @@ class ChartPayloadFrontendStaticTests(unittest.TestCase):
         self.assertIn("displayData = _buildIntradayDisplay(unique, _BAR_SECS);", self.src)
         self.assertIn("_prependIntradayAndRender(incoming, resp.has_more);", self.src)
 
+    @unittest.skip("the old frontend (frontend-legacy) is no longer served; this checked its files")
     def test_all_pages_cache_bust_dashboard_js(self):
         for page in HTML_PAGES:
             p = os.path.join(FRONTEND_DIR, page)

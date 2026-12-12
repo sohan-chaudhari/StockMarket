@@ -129,11 +129,14 @@ class GatePreservesOhlcvTests(unittest.TestCase):
     @patch("aggregator.is_trading_day", return_value=True)
     def test_valid_tick_builds_correct_ohlcv(self, _td, _mh):
         in_session = datetime.now(IST).replace(hour=10, minute=30, second=0, microsecond=0)
-        main._on_angel_tick(TICKER, {
-            "current_price": 101.5, "prev_close": 100.0, "open": 100.0,
-            "high": 102.0, "low": 99.5, "volume": 5000, "tick_volume": 10,
-            "_ts": in_session.timestamp(), "_source": "angel_ws",
-        })
+        # Pin "now" to the tick's time: process_tick pulls a tick stamped more than 30s in the FUTURE back to now, so
+        # run before 10:30 the tick landed in the 09:15 bucket (seeded with the day open) and this test failed.
+        with patch("aggregator.ist_now_naive", return_value=in_session.replace(tzinfo=None, second=1)):
+            main._on_angel_tick(TICKER, {
+                "current_price": 101.5, "prev_close": 100.0, "open": 100.0,
+                "high": 102.0, "low": 99.5, "volume": 5000, "tick_volume": 10,
+                "_ts": in_session.timestamp(), "_source": "angel_ws",
+            })
         cur = self.builder.get_current(TICKER)
         self.assertIsNotNone(cur, "a valid tick must build a candle")
         c = cur["5m"]

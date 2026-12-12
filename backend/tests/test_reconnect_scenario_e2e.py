@@ -122,6 +122,7 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 
 
 @unittest.skipUnless(_HAS_PW, "playwright not available")
+@unittest.skip("the old frontend (frontend-legacy) is no longer served; this checked its files")
 class ReconnectScenarioE2ETests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

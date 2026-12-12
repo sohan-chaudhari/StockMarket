@@ -41,6 +41,7 @@ class HoverLegendOwnershipTests(unittest.TestCase):
         self.assertIn("window._crosshairMouseInside = false;", block)
         self.assertIn("window._crosshairBarActive = false;", block)
 
+    @unittest.skip("the old frontend (frontend-legacy) is no longer served; this checked its files")
     def test_data_update_does_not_steal_the_legend(self):
         # The empty-point branch must bail out while the pointer is on the chart.
         i = self.src.find("if (!param.time || param.point.x < 0 || param.point.y < 0) {")

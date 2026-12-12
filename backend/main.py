@@ -83,8 +83,10 @@ YFINANCE_INDEX_MAP = {
     'NIFTY FINANCIAL SERVICES': 'NIFTY_FIN_SERVICE.NS',
     'NIFTY_FIN_SERVICE.NS': 'NIFTY_FIN_SERVICE.NS',
     '^CNXFIN': 'NIFTY_FIN_SERVICE.NS',
-    'MIDCAP': '^NSEMDCP50',
-    'MIDCPNIFTY': '^NSEMDCP50',
+    # Our MIDCAP is NIFTY MIDCAP SELECT (Angel token 99926074), which Yahoo lists as NIFTY_MID_SELECT.NS;
+    # ^NSEMDCP50 is Midcap 50, a different index (~24% higher), so its candles never matched our live price.
+    'MIDCAP': 'NIFTY_MID_SELECT.NS',
+    'MIDCPNIFTY': 'NIFTY_MID_SELECT.NS',
     'NIFTY MIDCAP 50': '^NSEMDCP50',
     'NIFTY_MIDCAP_50': '^NSEMDCP50',
     '^NSEMDCP50': '^NSEMDCP50',
@@ -93,6 +95,17 @@ YFINANCE_INDEX_MAP = {
     'NIFTY SMALLCAP 50': '^CNXSC',
     'NIFTY_SMALLCAP_100': '^CNXSC',
     '^CNXSC': '^CNXSC',
+    # Sector indices: Yahoo has no `NIFTY_AUTO.NS`-style symbol, so without these the 5m gap-fill / recovery for
+    # them always failed ("possibly delisted"). Each one checked against the broker price on 2026-12-12.
+    'NIFTY_AUTO': '^CNXAUTO',
+    'NIFTY_IT': '^CNXIT',
+    'NIFTY_PHARMA': '^CNXPHARMA',
+    'NIFTY_FMCG': '^CNXFMCG',
+    'NIFTY_METAL': '^CNXMETAL',
+    'NIFTY_ENERGY': '^CNXENERGY',
+    'NIFTY_MEDIA': '^CNXMEDIA',
+    'NIFTY_PSU_BANK': '^CNXPSUBANK',
+    'NIFTY_REALTY': '^CNXREALTY',
     # Global
     '^GSPC': '^GSPC',
     '^IXIC': '^IXIC',
@@ -504,7 +517,7 @@ INDEX_MAP = {
     "SENSEX":          "^BSESN",
     "BANKNIFTY":       "^NSEBANK",
     "FINNIFTY":        "NIFTY_FIN_SERVICE.NS",
-    "MIDCAP":          "^NSEMDCP50",
+    "MIDCAP":          "NIFTY_MID_SELECT.NS",   # NIFTY MIDCAP SELECT, not Midcap 50 (^NSEMDCP50)
     "SMALLCAP":        "^CNXSC",
     "NIFTY_AUTO":      "^CNXAUTO",
     "NIFTY_IT":        "^CNXIT",

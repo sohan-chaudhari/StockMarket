@@ -97,6 +97,7 @@ class ValueIsNullStaticTests(unittest.TestCase):
         self.assertEqual(self.mkt.count("function _sanitizeOHLCV("), 1)
         self.assertIn("var s=_sanitizeOHLCV(p); if(!s)return null;", self.mkt)
 
+    @unittest.skip("the old frontend (frontend-legacy) is no longer served; this checked its files")
     def test_dashboard_cache_busted(self):
         for page in HTML_PAGES:
             body = _read(os.path.join(FRONTEND_DIR, page))

@@ -289,13 +289,17 @@ class TestLive5mBuilder(unittest.TestCase):
         self.assertEqual(res, {})
         self.assertNotIn("RELIANCE", self.builder.active_candles)
 
-    def test_stale_tick_skipped(self):
+    def test_out_of_order_tick_is_folded_without_moving_the_marker(self):
+        # Since 1832a25 an out-of-order tick inside the CURRENT bucket is a real trade in that bucket: it is folded in
+        # (high / low) instead of dropped, but it is counted and never moves the monotonic marker backwards.
         ts = time.time()
         self.builder._last_tick_ts["RELIANCE"] = ts + 120
         with patch("aggregator.is_market_hour", return_value=True), \
              patch("aggregator.is_trading_day", return_value=True):
             res = self.builder.process_tick("RELIANCE", 2500.0, tick_ts=ts)
-        self.assertEqual(res, {})
+        self.assertIn("5m", res)
+        self.assertEqual(self.builder._last_tick_ts["RELIANCE"], ts + 120)
+        self.assertEqual(self.builder._stale_skip_count.get("RELIANCE"), 1)
 
     def test_init_ticker_from_last_candle(self):
         last = {"close": 2450.0}

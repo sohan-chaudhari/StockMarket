@@ -158,14 +158,17 @@ class OutOfOrderVolumeTests(_Base):
         self.assertEqual(self.current()["5m"]["volume"], 500)
         self.assertEqual(self.builder._last_day_volume[TICKER], 2500)
 
-    def test_older_timestamp_out_of_order_tick_is_not_applied(self):
+    def test_older_timestamp_tick_in_current_bucket_widens_range_but_keeps_close_and_volume(self):
+        # Since 1832a25: an older-timestamp tick in the SAME bucket is a real trade in it, so its price widens the
+        # range; it never pulls the close back, and its lower cumulative volume never moves the baseline back.
         with self.clock():
             self.tick(ep(10, 22, 0), 101.0, day_volume=2000)
-            self.tick(ep(10, 21, 0), 500.0, day_volume=1500)    # older ts, same bucket -> dropped
+            self.tick(ep(10, 21, 0), 500.0, day_volume=1500)    # older ts, same bucket -> folded into high/low
             self.tick(ep(10, 22, 10), 101.0, day_volume=2500)
         cur = self.current()["5m"]
         self.assertEqual(cur["volume"], 500)
-        self.assertEqual(cur["high"], 101.0, "the stale 500.0 price must not enter the bucket")
+        self.assertEqual(cur["high"], 500.0, "the out-of-order trade belongs to this bucket's range")
+        self.assertEqual(cur["close"], 101.0, "the close must stay the latest trade")
         self.assertEqual(self.builder._last_day_volume[TICKER], 2500)
 
     def test_exact_repeat_is_idempotent(self):

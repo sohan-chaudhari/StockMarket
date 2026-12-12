@@ -43,8 +43,19 @@ EXPECTED_SYMBOLS = {
     "BANKNIFTY": "^NSEBANK",
     "SENSEX": "^BSESN",
     "FINNIFTY": "NIFTY_FIN_SERVICE.NS",
-    "MIDCAP": "^NSEMDCP50",
-    "SMALLCAP": "^NSESCP250",
+    # Verified against the broker's live price on 2026-12-12: our MIDCAP is NIFTY MIDCAP SELECT and our
+    # SMALLCAP is NIFTY SMALLCAP 100 (^NSEMDCP50 / ^NSESCP250 are Midcap 50 / Smallcap 250, other indices).
+    "MIDCAP": "NIFTY_MID_SELECT.NS",
+    "SMALLCAP": "^CNXSC",
+    "NIFTY_AUTO": "^CNXAUTO",
+    "NIFTY_IT": "^CNXIT",
+    "NIFTY_PHARMA": "^CNXPHARMA",
+    "NIFTY_FMCG": "^CNXFMCG",
+    "NIFTY_METAL": "^CNXMETAL",
+    "NIFTY_ENERGY": "^CNXENERGY",
+    "NIFTY_MEDIA": "^CNXMEDIA",
+    "NIFTY_PSU_BANK": "^CNXPSUBANK",
+    "NIFTY_REALTY": "^CNXREALTY",
 }
 
 

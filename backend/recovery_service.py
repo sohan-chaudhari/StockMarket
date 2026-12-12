@@ -193,8 +193,11 @@ class RecoveryService:
                     'BANKNIFTY': '^NSEBANK',
                     'SENSEX': '^BSESN',
                     'FINNIFTY': 'NIFTY_FIN_SERVICE.NS',
-                    'MIDCAP': '^NSEMDCP50',
+                    'MIDCAP': 'NIFTY_MID_SELECT.NS',   # NIFTY MIDCAP SELECT (not Midcap 50)
                     'SMALLCAP': '^CNXSC',
+                    'NIFTY_AUTO': '^CNXAUTO', 'NIFTY_IT': '^CNXIT', 'NIFTY_PHARMA': '^CNXPHARMA',
+                    'NIFTY_FMCG': '^CNXFMCG', 'NIFTY_METAL': '^CNXMETAL', 'NIFTY_ENERGY': '^CNXENERGY',
+                    'NIFTY_MEDIA': '^CNXMEDIA', 'NIFTY_PSU_BANK': '^CNXPSUBANK', 'NIFTY_REALTY': '^CNXREALTY',
                 }
                 yf_ticker = YFINANCE_INDEX_MAP.get(ticker, f"{ticker}.NS")
                 df = self._yf_downloader.download_single(yf_ticker, period="5d", interval="5m")

@@ -143,12 +143,10 @@ class TestConvertedRoutesFunctional(unittest.TestCase):
         )
         self.h = {"Authorization": f"Bearer {self.token}"}
 
-    def test_watchlist_unauthenticated_shape(self):
+    def test_watchlist_unauthenticated_is_401(self):
+        # Guests get 401 (the new frontend then shows its own guest list); this used to return an empty 200 list.
         r = self.client.get("/api/watchlist")
-        self.assertEqual(r.status_code, 200)
-        body = r.json()
-        self.assertIn("watchlist", body)
-        self.assertIn("count", body)
+        self.assertEqual(r.status_code, 401)
 
     def test_watchlist_authenticated_shape(self):
         r = self.client.get("/api/watchlist", headers=self.h)
