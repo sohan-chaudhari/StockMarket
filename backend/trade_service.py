@@ -789,6 +789,49 @@ class TradingService:
         return order, refund, new_balance, msg
 
     @staticmethod
+    def amend_limit_order(db: Session, user_id: int, order_id: int,
+                          take_profit: Optional[float] = None, stop_loss: Optional[float] = None):
+        """Change the target / stop-loss of one of the user's pending limit orders (they are copied onto the
+        position when the order fills). Same rules as an open position: only while NSE is open, and the levels must
+        sit on the right side of the order's limit price. Price, quantity and side are NOT editable (cancel and
+        re-place instead), so the reserved funds never change. Returns (order, message)."""
+        from exchange_calendar import nse_calendar
+        now_ist = get_ist_now()
+        if not nse_calendar.is_market_open(now_ist):
+            next_day = nse_calendar.get_next_trading_day(now_ist.date()).strftime("%A, %d %b %Y")
+            return None, (f"Market is closed. Take Profit and Stop Loss cannot be modified outside NSE trading hours "
+                          f"(09:15 - 15:30 IST). Modification resumes at 09:15 AM on {next_day}.")
+        if take_profit is None and stop_loss is None:
+            return None, "Nothing to change"
+        for name, v in (("Take Profit", take_profit), ("Stop Loss", stop_loss)):
+            if v is not None and not v > 0:
+                return None, f"{name} must be above 0"
+        try:
+            order = db.query(models.Order).filter(
+                models.Order.id == order_id,
+                models.Order.user_id == user_id,
+                models.Order.order_type == TradingService.LIMIT_ENTRY,
+                models.Order.status == "PENDING"
+            ).with_for_update().first()
+            if not order:
+                db.rollback()
+                return None, "Order not found or no longer pending"
+            tp = take_profit if take_profit is not None else order.take_profit
+            sl = stop_loss if stop_loss is not None else order.stop_loss
+            ok, msg = TradingService.validate_tp_sl(order.position_type, order.trigger_price, tp, sl)
+            if not ok:
+                db.rollback()
+                return None, msg
+            order.take_profit = tp
+            order.stop_loss = sl
+            db.commit()
+            db.refresh(order)
+            return order, "Order updated"
+        except Exception as e:
+            db.rollback()
+            return None, f"Failed to update the order: {str(e)}"
+
+    @staticmethod
     def expire_limit_order(db: Session, order_id: int):
         """End-of-session expiry: refund the reserve, status EXPIRED. Returns (order, refunded, new_balance, message)."""
         order, refund, new_balance, msg = TradingService._release_limit_order(db, order_id, "EXPIRED")

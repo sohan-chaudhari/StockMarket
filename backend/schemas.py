@@ -136,6 +136,11 @@ class PlaceOrderRequest(BaseModel):
 class CancelOrderRequest(BaseModel):
     order_id: int = Field(..., gt=0)
 
+class AmendOrderRequest(BaseModel):
+    order_id: int = Field(..., gt=0)
+    take_profit: Optional[float] = None
+    stop_loss: Optional[float] = None
+
 class SetLimitsRequest(BaseModel):
     position_id: int
     take_profit: Optional[float] = None

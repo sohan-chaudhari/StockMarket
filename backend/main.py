@@ -2293,6 +2293,22 @@ def cancel_order(
         "virtual_balance": new_balance,
     }
 
+@app.post("/api/trade/amend-order", dependencies=[Depends(validate_csrf)])
+@limiter.limit("120/minute")
+def amend_order(
+    request: Request,
+    req: schemas.AmendOrderRequest,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Move the target / stop-loss of a pending limit order (same rules as an open position)."""
+    order, message = TradingService.amend_limit_order(
+        db, current_user.user_id, req.order_id, take_profit=req.take_profit, stop_loss=req.stop_loss
+    )
+    if order is None:
+        raise HTTPException(status_code=404 if "not found" in message.lower() else 400, detail=message)
+    return {"message": message, "order_id": order.id, "take_profit": order.take_profit, "stop_loss": order.stop_loss}
+
 # ==================== USER WEBSOCKET ====================
 
 from websocket_manager import user_ws_manager
