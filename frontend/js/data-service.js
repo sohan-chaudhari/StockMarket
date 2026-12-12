@@ -569,14 +569,38 @@
     return need(sym, spec.kind, spec.count).then(function (st) { var v = chartView(spec, st, sym); v.backfilling = !!st.backfilling; return v; });
   };
   /* fetch the newest bars now (ignores the 20 s refresh timer): the chart page calls it while the server backfills a
-     symbol nobody was subscribed to, so today's candles appear without a reload */
+     symbol nobody was subscribed to, so today's candles appear without a reload.
+     Intraday re-reads intraday/paginated, NOT the intraday/since delta: only the full endpoint reports backfill_status,
+     and the chart keeps re-polling only while that says "backfilling". The delta path used to clear the flag, so with
+     the market closed (no lag check to fall back on) the catch-up gave up after its first 5 s retry and a repair that
+     landed ~70 s later stayed invisible until a reload (CUPID, 2026-12-12). */
   D.refreshChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();
     var spec = tfSpec(tf), key = candKey(sym, spec.kind);
-    return candLoad(key).then(function (st) {
-      if (st) { st.at = 0; st.backfilling = false; }
-      return D.getChartCandles(sym, tf);
-    });
+    if (spec.kind !== '5m' && spec.kind !== '15m') {
+      return candLoad(key).then(function (st) {
+        if (st) { st.at = 0; st.backfilling = false; }
+        return D.getChartCandles(sym, tf);
+      });
+    }
+    var run = function () {
+      return candLoad(key).then(function (st) {
+        return fetchLatest(sym, spec.kind, spec.count).then(function (r) {
+          if (st && st.bars.length) {                                  // keep older pages already loaded; newer copy of a bar wins
+            st.bars = mergeBars(st.bars, r.bars);
+            st.backfilling = r.backfilling;
+            st.at = Date.now();
+          } else {
+            st = CAND[key] = { bars: r.bars, hasMore: r.hasMore, at: Date.now(), backfilling: r.backfilling };
+          }
+          candSaveSoon(key);
+          return st;
+        });
+      });
+    };
+    var p = (CAND_Q[key] || Promise.resolve()).catch(function () {}).then(run);   // same per-key queue as need()
+    CAND_Q[key] = p;
+    return p.then(function (st) { var v = chartView(spec, st, sym); v.backfilling = !!st.backfilling; return v; });
   };
   D.getOlderChartCandles = function (sym, tf) {
     sym = String(sym || '').toUpperCase();

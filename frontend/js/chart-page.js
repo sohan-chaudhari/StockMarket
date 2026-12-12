@@ -260,7 +260,7 @@
     /* A symbol nobody was subscribed to opens before the server has today's bars: the first answer says "backfilling" and
        ends at the previous session. Re-read the newest bars after 5 / 10 / 20 / 40 s until today's candles are there, so
        the gap fills without a reload (the live feed meanwhile only moves the last candle). */
-    var CATCHUP_MS = [5000, 10000, 20000, 40000];
+    var CATCHUP_MS = [5000, 10000, 20000, 40000, 60000];          // ~2¼ min: a repair queued behind a busy provider took 68 s (CUPID)
     function behind(res) {
       if (!live || !TF[baseTf(tf)] || !TF[baseTf(tf)].intraday) return false;
       if (res.backfilling) return true;
