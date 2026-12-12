@@ -168,7 +168,7 @@
         m.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;z-index:5;pointer-events:none;background:rgba(0,0,0,0.58);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);';
         m.innerHTML = D.loaderHtml(text, true);
       } else {
-        m.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;z-index:5;pointer-events:none;color:var(--text-secondary,#9a9aa6);font:500 13px system-ui,sans-serif;text-align:center;padding:24px;';
+        m.style.cssText = 'position:absolute;inset:0;display:grid;place-items:center;z-index:5;pointer-events:none;color:var(--text-secondary,#9a9aa6);font:500 13px var(--font-body,"Inter",sans-serif);text-align:center;padding:24px;';
         m.textContent = text;
       }
     }

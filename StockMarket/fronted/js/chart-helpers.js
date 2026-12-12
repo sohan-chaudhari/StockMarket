@@ -108,7 +108,7 @@
         layout: {
           background: { type: 'solid', color: 'transparent' },
           textColor: '#83838D',
-          fontFamily: "'JetBrains Mono', 'Geist', monospace",
+          fontFamily: "'Geist', 'Inter', monospace",
           fontSize: 11
         },
         grid: {

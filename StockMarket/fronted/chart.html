@@ -8,14 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261211-1732" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261211-1732" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261211-1732" />
-  <link rel="stylesheet" href="css/layout.css?v=20261211-1732" />
-  <link rel="stylesheet" href="css/chart-pro/drawings.css?v=20261211-1732" />
-  <link rel="stylesheet" href="css/chart-pro/drawing-props.css?v=20261211-1732" />
-  <link rel="stylesheet" href="css/chart-page.css?v=20261211-1732" />
-  <script src="js/lightweight-charts.js?v=20261211-1732"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261212-logos" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261212-logos" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261212-logos" />
+  <link rel="stylesheet" href="css/layout.css?v=20261212-logos" />
+  <link rel="stylesheet" href="css/chart-pro/drawings.css?v=20261212-logos" />
+  <link rel="stylesheet" href="css/chart-pro/drawing-props.css?v=20261212-logos" />
+  <link rel="stylesheet" href="css/chart-page.css?v=20261212-logos" />
+  <script src="js/lightweight-charts.js?v=20261212-logos"></script>
 </head>
 <body class="rail-md has-side-rail ch-page" data-rail-watchlist>
   <div id="app-shell-top"></div>
@@ -29,7 +29,7 @@
           <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onclick="leverageGoBack()"><svg data-icon="arrow-left" data-size="14"></svg><span>Back</span></button>
           <span class="ch-sep" aria-hidden="true"></span>
           <div class="ui-popover-wrap" id="chTfWrap">
-            <button type="button" class="ch-fx" id="chTfBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Timeframe">
+            <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="chTfBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Timeframe">
               <span id="chTfLabel">ALL</span><svg data-icon="chevron-down" data-size="14"></svg>
             </button>
             <div class="ui-popover ui-dropdown ch-tf-menu" id="chTfMenu" data-open="false" role="menu">
@@ -46,10 +46,10 @@
               <button type="button" class="ui-dropdown-item is-active" role="menuitemradio" data-tf="ALL"><span>ALL</span></button>
             </div>
           </div>
-          <button type="button" class="ch-fx indicator-dropdown" onclick="toggleIndicatorMenu(event)" aria-haspopup="menu">
+          <button type="button" class="ui-btn ui-btn--outline ui-btn--sm indicator-dropdown" onclick="toggleIndicatorMenu(event)" aria-haspopup="menu">
             <span class="fx-mark">fx</span><span>Indicators</span>
           </button>
-          <button type="button" class="ch-fx" id="chPosBtn" aria-expanded="false" aria-controls="chPositions">
+          <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="chPosBtn" aria-expanded="false" aria-controls="chPositions">
             <svg data-icon="briefcase" data-size="14"></svg><span>Positions</span><span class="ch-pos-count ui-mono" data-pnl-mirror-count>0</span>
           </button>
           <div class="ch-tools-right">
@@ -125,29 +125,29 @@
   <div id="indicatorMenu" class="indicator-menu" style="display:none;"></div>
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261211-1732"></script>
-  <script src="js/config.js?v=20261211-1732"></script>
-  <script src="js/api.js?v=20261211-1732"></script>
-  <script src="js/mock-data.js?v=20261211-1732"></script>
-  <script src="js/data-service.js?v=20261211-1732"></script>
-  <script src="js/live-feed.js?v=20261211-1732"></script>
-  <script src="js/ui-components.js?v=20261211-1732"></script>
-  <script src="js/tool-panels.js?v=20261211-1732"></script>
-  <script src="js/side-panel.js?v=20261211-1732"></script>
+  <script src="js/icons.js?v=20261212-logos"></script>
+  <script src="js/config.js?v=20261212-logos"></script>
+  <script src="js/api.js?v=20261212-logos"></script>
+  <script src="js/mock-data.js?v=20261212-logos"></script>
+  <script src="js/data-service.js?v=20261212-logos"></script>
+  <script src="js/live-feed.js?v=20261212-logos"></script>
+  <script src="js/ui-components.js?v=20261212-logos"></script>
+  <script src="js/tool-panels.js?v=20261212-logos"></script>
+  <script src="js/side-panel.js?v=20261212-logos"></script>
   <!-- Drawing + indicator engines (copied unchanged from the live frontend) -->
-  <script src="js/chart-pro/axis-format.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/tv-icons.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/drawing-core.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/drawings.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/toolbarConfig.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/drawing-toolbar.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/indicators.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/drawing-props.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/drawing-props-wire.js?v=20261211-1732"></script>
-  <script src="js/chart-pro/tool-style-memory.js?v=20261211-1732"></script>
-  <script src="js/candle-countdown.js?v=20261211-1732"></script>
-  <script src="js/chart-trading.js?v=20261211-1732"></script>
-  <script src="js/chart-page.js?v=20261211-1732"></script>
+  <script src="js/chart-pro/axis-format.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/tv-icons.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/drawing-core.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/drawings.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/toolbarConfig.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/drawing-toolbar.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/indicators.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/drawing-props.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/drawing-props-wire.js?v=20261212-logos"></script>
+  <script src="js/chart-pro/tool-style-memory.js?v=20261212-logos"></script>
+  <script src="js/candle-countdown.js?v=20261212-logos"></script>
+  <script src="js/chart-trading.js?v=20261212-logos"></script>
+  <script src="js/chart-page.js?v=20261212-logos"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;

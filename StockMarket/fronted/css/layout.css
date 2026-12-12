@@ -150,6 +150,41 @@
   justify-content: space-between;
   gap: 12px;
 }
+.primary-nav-inner .ui-tabs-list--line {
+  gap: 6px;
+  border-bottom: 0;
+}
+.primary-nav-inner .ui-tabs-list--line .ui-tab-trigger {
+  gap: 7px;
+  padding: 10px 10px;
+}
+.primary-nav-inner .ui-tabs-list--line .ui-tab-trigger svg {
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+  flex-shrink: 0;
+}
+.primary-nav-inner .ui-tabs-list--line .ui-tab-trigger:hover svg,
+.primary-nav-inner .ui-tabs-list--line .ui-tab-trigger.is-active svg {
+  opacity: 1;
+}
+.primary-nav-inner .ui-tabs-list--line .nav-sep {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  background: var(--border-default, rgba(255, 255, 255, 0.14));
+  pointer-events: none;
+}
+@media (min-width: 768px) {
+  .primary-nav-inner .ui-tabs-list--line {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .primary-nav-inner .ui-tabs-list--line .ui-tab-trigger {
+    padding: 10px 12px;
+  }
+  .primary-nav-inner .ui-tabs-list--line .ui-tab-trigger:first-child { padding-left: 2px; }
+  .primary-nav-inner .ui-tabs-list--line .ui-tab-trigger:last-child { padding-right: 2px; }
+}
 
 /* === Dashboard Bento Grid + Far-Right Rail ===
    TradingView-style: every panel is the same black as the page and is
@@ -387,12 +422,14 @@
 .market-row-left { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1 1 0; }
 .market-row-info { min-width: 0; flex: 1; }
 .market-row-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.ticker-avatar.has-logo { overflow: hidden; border-color: transparent; }
-.ticker-avatar.has-logo img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 2px; box-sizing: border-box; }
+/* Logos fill the circle and are cut to it, as on TradingView (the logo files are full-bleed squares made for a round crop);
+   the per-ticker colour behind only shows if a logo fails to load. */
+.ticker-avatar.has-logo { overflow: hidden; border: 0; }
+.ticker-avatar.has-logo img { width: 100%; height: 100%; object-fit: cover; display: block; padding: 0; border-radius: 50%; box-sizing: border-box; }
 .ticker-avatar {
   width: var(--avatar-size);
   height: var(--avatar-size);
-  border-radius: var(--ctl-radius);
+  border-radius: 50%;                 /* round logos, like TradingView's watchlist (the size is unchanged) */
   background: var(--bg-muted);
   border: 1px solid var(--border-strong);
   display: grid;
@@ -1191,14 +1228,16 @@ body.has-pnl-bar .ui-toast-container { bottom: calc(var(--pnl-bar-h) + 16px); }
    Chart) from 768px. Below that, Trade / Chain dock inside the P&L bar. */
 @media (min-width: 1200px) {
   body.rail-lg .ui-rail { display: flex; }
-  body.rail-lg .page-shell {
+  body.rail-lg .page-shell,
+  body.rail-lg .primary-nav-inner {
     max-width: calc(1520px + var(--rail-w));
     padding-right: calc(18px + var(--rail-w));
   }
 }
 @media (min-width: 768px) {
   body.rail-md .ui-rail { display: flex; }
-  body.rail-md .page-shell {
+  body.rail-md .page-shell,
+  body.rail-md .primary-nav-inner {
     max-width: calc(1520px + var(--rail-w));
     padding-right: calc(18px + var(--rail-w));
   }
@@ -2030,6 +2069,64 @@ body[data-rail-watchlist] .bento-wrapper > .ui-sheet {
 @keyframes lvDotPulse {
   0%, 100% { transform: scale(0.8); opacity: 0.5; }
   50%      { transform: scale(1.2); opacity: 1; }
+}
+
+/* --- Page navigation & reveal transitions (top progress bar + exit/entrance fade) --- */
+#lvTopProgress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 99999;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--brand-primary), var(--brand-highlight));
+  box-shadow: 0 0 10px rgba(0, 150, 199, 0.65);
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+#lvTopProgress.is-loading {
+  opacity: 1;
+  transform: scaleX(0.82);
+}
+#lvTopProgress.is-done {
+  opacity: 0;
+  transform: scaleX(1);
+  transition: transform 0.16s ease-out, opacity 0.22s ease 0.08s;
+}
+
+main.page-shell {
+  transition: opacity 0.14s ease-out;
+}
+html.lv-leaving main.page-shell {
+  opacity: 0.32;
+}
+
+@keyframes lvPageEnter {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes lvContentRise {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+main.page-shell.lv-entering {
+  animation: lvPageEnter 0.22s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+body:not(.ch-page) main.page-shell.lv-entering .dash-main,
+main.page-shell.lv-entering > section,
+main.page-shell.lv-entering > div:not(.bento-wrapper) {
+  animation: lvContentRise 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  main.page-shell { transition: none !important; }
+  main.page-shell.lv-entering,
+  body:not(.ch-page) main.page-shell.lv-entering .dash-main,
+  main.page-shell.lv-entering > section,
+  main.page-shell.lv-entering > div:not(.bento-wrapper),
+  #lvTopProgress { animation: none !important; transition: none !important; }
 }
 
 

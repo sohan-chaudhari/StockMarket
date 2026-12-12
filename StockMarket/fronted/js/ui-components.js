@@ -5,13 +5,13 @@
    ========================================================== */
 (function (global) {
   var NAV_ITEMS = [
-    { id: 'home', label: 'HOME', href: 'index.html' },
-    { id: 'stocks', label: 'STOCKS', href: 'stocks.html' },
-    { id: 'options', label: 'OPTIONS', href: 'options.html' },
-    { id: 'mf', label: 'MF', href: 'mf.html' },
-    { id: 'portfolio', label: 'PORTFOLIO', href: 'portfolio.html' },
-    { id: 'news', label: 'NEWS', href: 'news.html' },
-    { id: 'watchlist', label: 'WATCHLIST', href: 'watchlist.html' }
+    { id: 'home', label: 'HOME', href: 'index.html', icon: 'home' },
+    { id: 'stocks', label: 'STOCKS', href: 'stocks.html', icon: 'candlestick' },
+    { id: 'options', label: 'OPTIONS', href: 'options.html', icon: 'layers' },
+    { id: 'mf', label: 'MF', href: 'mf.html', icon: 'pie-chart' },
+    { id: 'portfolio', label: 'PORTFOLIO', href: 'portfolio.html', icon: 'briefcase' },
+    { id: 'news', label: 'NEWS', href: 'news.html', icon: 'newspaper' },
+    { id: 'watchlist', label: 'WATCHLIST', href: 'watchlist.html', icon: 'bookmark' }
   ];
 
   function icon(name, size) {
@@ -26,8 +26,61 @@
     });
   }
 
+  /* === Page Navigation Progress & Entrance Transitions === */
+  function ensureNavBar() {
+    var bar = document.getElementById('lvTopProgress');
+    if (!bar && document.body) {
+      bar = document.createElement('div');
+      bar.id = 'lvTopProgress';
+      bar.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(bar);
+    }
+    return bar;
+  }
+  function startNavProgress() {
+    document.documentElement.classList.add('lv-leaving');
+    var bar = ensureNavBar();
+    if (!bar) return;
+    bar.classList.remove('is-done');
+    void bar.offsetWidth;
+    bar.classList.add('is-loading');
+  }
+  function finishNavProgress() {
+    document.documentElement.classList.remove('lv-leaving');
+    var bar = document.getElementById('lvTopProgress');
+    if (!bar || !bar.classList.contains('is-loading')) return;
+    bar.classList.remove('is-loading');
+    bar.classList.add('is-done');
+  }
+  function enterPage() {
+    finishNavProgress();
+    var m = document.querySelector('main.page-shell');
+    if (!m) return;
+    m.classList.remove('lv-entering');
+    void m.offsetWidth;
+    m.classList.add('lv-entering');
+  }
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+    var href = a.getAttribute('href') || '';
+    if (!href || href.charAt(0) === '#' || /^mailto:|^tel:|^javascript:/i.test(href)) return;
+    try {
+      var u = new URL(a.href, global.location.href);
+      if (u.origin === global.location.origin && (u.pathname !== global.location.pathname || u.search !== global.location.search)) {
+        startNavProgress();
+      }
+    } catch (err) {}
+  });
+  global.addEventListener('pageshow', function (ev) {
+    finishNavProgress();
+    if (ev.persisted || !document.getElementById('lvLoading')) enterPage();
+  });
+
   /* === Back Navigation === */
   global.leverageGoBack = function () {
+    startNavProgress();
     // Go to the page you actually came from; only fall back to Home when this tab has no earlier page
     if (window.history.length > 1) {
       window.history.back();
@@ -572,8 +625,8 @@
     if (topRoot) {
       var navHtml = NAV_ITEMS.map(function (n) {
         var active = n.id === cfg.activeNav ? ' is-active' : '';
-        return '<a class="ui-tab-trigger' + active + '" href="' + n.href + '">' + n.label + '</a>';
-      }).join('');
+        return '<a class="ui-tab-trigger' + active + '" href="' + n.href + '">' + icon(n.icon, 14) + '<span>' + n.label + '</span></a>';
+      }).join('<span class="nav-sep" aria-hidden="true"></span>');
 
       var backBarHtml = '';
       if (cfg.showBack) {
@@ -1447,6 +1500,7 @@
   }
 
   global.LEVERAGE_UI = {
+    enterPage: enterPage,
     watchlistClick: watchlistClick,
     openFolderPicker: openFolderPicker,
     closeFolderPicker: closeFolderPicker,

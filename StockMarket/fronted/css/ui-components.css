@@ -86,7 +86,7 @@
   color: var(--text-secondary);
 }
 
-/* === Buttons === */
+/* === Buttons (shadcn/ui New York Dark Neutral) === */
 .ui-btn {
   display: inline-flex;
   align-items: center;
@@ -98,39 +98,66 @@
   border: 1px solid transparent;
   font-family: var(--font-heading);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
 }
-.ui-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-.ui-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.ui-btn svg { flex-shrink: 0; pointer-events: none; }
+.ui-btn:active:not(:disabled) { transform: scale(0.98); }
+.ui-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg-canvas), 0 0 0 4px rgba(255, 255, 255, 0.24); }
+.ui-btn:disabled { opacity: 0.5; cursor: not-allowed; pointer-events: none; }
+.ui-btn--sm { height: 28px; padding: 0 10px; font-size: 12px; gap: 5px; }
 .ui-btn--lg { height: 40px; padding: 0 18px; font-size: 14px; }
 .ui-btn--icon { width: 34px; height: 34px; padding: 0; }
 .ui-btn--icon-sm { width: 28px; height: 28px; padding: 0; }
 
-.ui-btn--primary { background: var(--brand-primary); color: #FFFFFF; }
+.ui-btn--primary {
+  background: var(--brand-primary); color: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
 .ui-btn--primary:hover:not(:disabled) { background: var(--brand-hover); }
 
-.ui-btn--buy { background: var(--market-green-btn); color: #FFFFFF; border-color: rgba(38, 166, 154, 0.32); }
+.ui-btn--buy {
+  background: var(--market-green-btn); color: #FFFFFF; border-color: rgba(38, 166, 154, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
 .ui-btn--buy:hover:not(:disabled) { background: var(--market-green-btn-hover); }
 
-.ui-btn--sell { background: var(--market-red-btn); color: #FFFFFF; border-color: rgba(242, 54, 69, 0.32); }
+.ui-btn--sell {
+  background: var(--market-red-btn); color: #FFFFFF; border-color: rgba(242, 54, 69, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
 .ui-btn--sell:hover:not(:disabled) { background: var(--market-red-btn-hover); }
 
-.ui-btn--secondary { background: var(--bg-elevated); color: var(--text-primary); border-color: var(--border-default); }
-.ui-btn--secondary:hover:not(:disabled) { background: #27272B; }
+.ui-btn--secondary {
+  background: rgba(255, 255, 255, 0.08); color: var(--text-primary); border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.ui-btn--secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.13); border-color: rgba(255, 255, 255, 0.14); }
 
-.ui-btn--outline { background: transparent; color: var(--text-primary); border-color: var(--border-strong); }
-.ui-btn--outline:hover:not(:disabled) { background: var(--bg-elevated); }
+.ui-btn--outline {
+  background: rgba(255, 255, 255, 0.04); color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+.ui-btn--outline:hover:not(:disabled) { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.22); }
+.ui-btn--outline.is-active,
+.ui-btn--outline[aria-expanded="true"] { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.26); }
 
 .ui-btn--ghost { background: transparent; color: var(--text-secondary); }
-.ui-btn--ghost:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text-primary); }
+.ui-btn--ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); color: var(--text-primary); }
 
 .ui-btn--destructive { background: var(--market-red-soft); color: var(--market-red); border-color: var(--market-red-border); }
 .ui-btn--destructive:hover:not(:disabled) { background: var(--market-red); color: #FFFFFF; }
 
-.ui-btn--white { background: #FAFAFA; color: #000000; border-color: #E4E4E7; }
+.ui-btn--white {
+  background: #FAFAFA; color: #09090B; border-color: #E4E4E7;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
 .ui-btn--white:hover:not(:disabled) { background: #E4E4E7; }
 
 /* === Badges === */
@@ -244,10 +271,22 @@
   height: 2px;
   background: var(--brand-primary);
   border-radius: 2px 2px 0 0;
+  animation: lvUnderlineIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes lvUnderlineIn {
+  from { opacity: 0; transform: scaleX(0.55); }
+  to   { opacity: 1; transform: scaleX(1); }
 }
 
 .ui-tab-panel { display: none; }
-.ui-tab-panel.is-active { display: block; }
+.ui-tab-panel.is-active {
+  display: block;
+  animation: lvPanelIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes lvPanelIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 
 /* === Toggle Group === */
 .ui-toggle-group {
@@ -422,7 +461,14 @@
   place-items: center;
   padding: 16px;
 }
-.ui-dialog-backdrop[data-open="true"] { display: grid; }
+.ui-dialog-backdrop[data-open="true"] {
+  display: grid;
+  animation: lvBackdropIn 0.16s ease-out backwards;
+}
+@keyframes lvBackdropIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
 .ui-dialog {
   width: min(440px, 94vw);
   max-height: 90vh;
@@ -555,14 +601,11 @@
 @keyframes uiCommandIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .ui-command .ui-command-list:not([hidden]) { animation: uiCommandIn 0.14s ease-out; }
 
-/* One button look everywhere: the Trade button (outline, 28px, 6px radius, 12px / 600).
-   The chart toolbar's own .ch-fx buttons and the Positions button follow the same rules. */
+/* Compact outline controls share --ctl-radius (6px) */
 .ui-btn--sm.ui-btn--outline,
 .ui-back-bar .ui-btn--sm {
-  background: transparent; color: var(--text-primary);
-  border: 1px solid var(--border-strong); border-radius: var(--ctl-radius);
+  border-radius: var(--ctl-radius);
 }
-.ui-back-bar .ui-btn--sm:hover:not(:disabled) { background: var(--bg-elevated); }
 
 /* === Popover & Dropdown === */
 .ui-popover-wrap { position: relative; }
@@ -579,7 +622,23 @@
   padding: 10px;
   display: none;
 }
-.ui-popover[data-open="true"] { display: block; }
+.ui-popover[data-open="true"] {
+  display: block;
+  transform-origin: top right;
+  animation: lvPopIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes lvPopIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-tab-panel.is-active,
+  .ui-popover[data-open="true"],
+  .ui-dialog,
+  .ui-dialog-backdrop[data-open="true"],
+  .ui-tabs-list--line .ui-tab-trigger.is-active::after,
+  .ui-toast { animation: none !important; }
+}
 .ui-dropdown { width: 220px; padding: 6px; }
 .ui-dropdown-item {
   display: flex;

@@ -24,8 +24,8 @@
   --dp-gap:           8px;
   --dp-row-h:         36px;
   --dp-shadow:        0 8px 24px rgba(0, 0, 0, 0.45);
-  --dp-font:          'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --dp-mono:          'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --dp-font:          var(--font-heading, 'Inter', sans-serif);
+  --dp-mono:          var(--font-mono, 'Geist', monospace);
 }
 
 /* ---------------------------------------------------------------------------

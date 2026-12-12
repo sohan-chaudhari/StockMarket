@@ -1457,6 +1457,7 @@
     if (!el || !el.parentNode) return;
     D._veil = null;
     el.classList.add('is-fading');
+    if (global.LEVERAGE_UI && global.LEVERAGE_UI.enterPage) global.LEVERAGE_UI.enterPage();
     setTimeout(function () { if (el.parentNode) el.remove(); }, 260);
   }
 
@@ -1668,7 +1669,7 @@
     var b = document.createElement('div');
     b.id = 'lvDataBadge';
     b.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999;padding:2px 8px;border-radius:10px;' +
-      'font:600 10px/16px system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;opacity:.85;' +
+      'font:600 10px/16px var(--font-body,"Inter",sans-serif);letter-spacing:.04em;pointer-events:none;opacity:.85;' +
       'background:rgba(20,20,24,.85);border:1px solid rgba(255,255,255,.15);color:#c8c8d0';
     document.body.appendChild(b);
     D.ready.then(function () {
