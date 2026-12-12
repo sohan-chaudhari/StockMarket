@@ -913,7 +913,8 @@
   function hasMark() { try { return global.localStorage.getItem(MARK) === '1'; } catch (e) { return false; } }
   function toUser(u) {
     return { name: u.full_name || String(u.email || '').split('@')[0], email: u.email, loggedIn: true,
-             id: u.user_id, balance: Number(u.virtual_balance) || 0, verified: u.is_verified !== false };
+             id: u.user_id, balance: Number(u.virtual_balance) || 0, verified: u.is_verified !== false,
+             createdAt: u.created_at || null };
   }
   function errorText(e) {
     if (e && typeof e.detail === 'string' && e.detail) return e.detail;
@@ -969,6 +970,24 @@
         return API.post('/api/auth/logout', {}, { noCsrf: true, retries: 0 }).catch(function () {}).then(function () {
           setMark(false); sessionUser = GUEST; changed();
         });
+      },
+      updateProfile: function (fullName) {
+        return API.patch('/api/auth/me', { full_name: String(fullName || '').trim() }).then(function (u) {
+          sessionUser = toUser(u);
+          changed();
+          return sessionUser;
+        });
+      },
+      changePassword: function (currentPassword, newPassword) {
+        return API.post('/api/auth/change-password', { current_password: currentPassword, new_password: newPassword });
+      },
+      deleteAccount: function (password) {
+        return API.post('/api/auth/delete-account', { password: password }).then(function (r) {
+          setMark(false);
+          sessionUser = GUEST;
+          changed();
+          return r;
+        });
       }
     };
     // a protected call came back 401 while we thought we were signed in -> the session is gone
@@ -988,7 +1007,25 @@
       resend: function () { return ok({ message: 'A new verification code has been sent to your email.' }); },
       forgot: function () { return ok({ message: 'If that email is registered, a reset link has been sent.' }); },
       reset: function () { return ok({ message: 'Password updated successfully.' }); },
-      logout: function () { D.setUser({ name: 'Guest', email: '', loggedIn: false }); return ok(); }
+      logout: function () { D.setUser({ name: 'Guest', email: '', loggedIn: false }); return ok(); },
+      updateProfile: function (fullName) {
+        var name = String(fullName || '').trim();
+        if (!name) return Promise.reject(new Error('Full name cannot be empty.'));
+        var cur = D.getUser() || {};
+        D.setUser({ name: name, email: cur.email || 'sohan@leveragx.tech', loggedIn: true, verified: true, createdAt: cur.createdAt || null });
+        return ok(D.getUser());
+      },
+      changePassword: function (currentPassword, newPassword) {
+        if (!currentPassword || !newPassword) return Promise.reject(new Error('Enter both your current and new password.'));
+        if (currentPassword === newPassword) return Promise.reject(new Error('New password must be different from your current password.'));
+        if (String(newPassword).length < 8) return Promise.reject(new Error('Use at least 8 characters for the new password.'));
+        return ok({ message: 'Password updated successfully.' });
+      },
+      deleteAccount: function (password) {
+        if (!String(password || '').trim()) return Promise.reject(new Error('Enter your password to confirm account deletion.'));
+        D.setUser({ name: 'Guest', email: '', loggedIn: false });
+        return ok({ message: 'Account deleted permanently.' });
+      }
     };
   }
 
@@ -1323,10 +1360,18 @@
       summary: src ? 'via ' + escHtml(src) : '',
       confidence: a.sentiment && isFinite(Number(a.sentiment.confidence)) ? Number(a.sentiment.confidence) : null,
       provider: a._provider || '',
-      body: '<p>' + escHtml(ex.text || a.title).replace(/\s*scanx\.trade\s*$/i, '') + '</p>' +
-            (url ? '<p><a href="' + escHtml(url) + '" target="_blank" rel="noopener noreferrer">Read the full story \u2197</a></p>' : ''),
       url: url, source: src
     };
+    /* The feeds carry the headline only (no article text), so the opened view is a brief: the excerpt when it says more than the
+       headline, the model's reading, the source, and the link to the publisher's full story. */
+    var exText = ex.text.replace(/\s*scanx\.trade\s*$/i, '').trim();
+    var sameAsTitle = !exText || exText.toLowerCase().replace(/\W+/g, '') === decodeEntities(a.title).toLowerCase().replace(/\W+/g, '');
+    function cell(k, v) { return '<div>' + k + '<b>' + v + '</b></div>'; }
+    item.body = (sameAsTitle ? '' : '<p>' + escHtml(exText) + '</p>') +
+      '<div class="news-brief">' + cell('Sentiment', escHtml(label)) + cell('Score', item.score + '%') +
+        (item.confidence != null ? cell('Model confidence', Math.round(item.confidence * 100) + '%') : '') +
+        (src ? cell('Source', escHtml(src)) : '') + '</div>' +
+      (url ? '<p><a href="' + escHtml(url) + '" target="_blank" rel="noopener noreferrer">Read the full story \u2197</a></p>' : '');
     newsIndex[item.id] = item;
     return item;
   }

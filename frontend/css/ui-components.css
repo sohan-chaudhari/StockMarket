@@ -813,6 +813,11 @@
 .ui-table tbody tr:hover td { background: rgba(255, 255, 255, 0.03); }
 .ui-table .is-num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
+/* === Back button in front of the page title (replaces the empty Back bar) === */
+.ui-title-row { display: flex; align-items: center; gap: 10px; }
+.ui-title-row > h1 { margin: 0; }
+.ui-title-back { flex: none; border-radius: var(--ctl-radius); }
+
 /* === Back Bar & Breadcrumb === */
 .ui-back-bar {
   display: flex;

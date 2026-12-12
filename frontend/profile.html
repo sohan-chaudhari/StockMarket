@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEVERAGE — Profile &amp; Account</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/layout.css?v=20261212-1123" />
+</head>
+<body>
+  <div id="app-shell-top"></div>
+
+  <main class="page-shell">
+    <div class="prof-wrap">
+      <div class="prof-page-head">
+        <div>
+          <h1>Profile &amp; Account</h1>
+          <p class="prof-page-sub">Manage your account identity, password security, and active trading session.</p>
+        </div>
+        <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="profTopSignOutBtn" hidden>
+          <svg data-icon="log-out" data-size="14"></svg>
+          <span>Sign Out</span>
+        </button>
+      </div>
+
+      <!-- Signed-out fallback state (mock mode or unauthenticated view) -->
+      <section class="ui-card prof-guest-card" id="profGuestCard" hidden>
+        <div class="prof-avatar" style="width:52px;height:52px;">
+          <svg data-icon="user" data-size="22"></svg>
+        </div>
+        <h2 class="ui-card-title" style="font-size:17px;">You are not signed in</h2>
+        <p class="ui-card-desc" style="max-width:340px;">Sign in to view your profile details, update your password, or manage your account session.</p>
+        <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center;">
+          <button type="button" class="ui-btn ui-btn--primary" id="profGuestSignInBtn">Sign In</button>
+          <a class="ui-btn ui-btn--outline" href="index.html">Back to Dashboard</a>
+        </div>
+      </section>
+
+      <!-- Signed-in Workspace -->
+      <div id="profAuthedContent" hidden>
+        <section class="prof-hero" aria-label="Account Overview">
+          <div class="prof-identity">
+            <div class="prof-avatar" id="profAvatar">--</div>
+            <div class="prof-id-meta">
+              <div class="prof-name-row">
+                <span class="prof-name" id="profHeroName">Trader</span>
+                <span class="ui-badge ui-badge--green" id="profVerifiedBadge">
+                  <svg data-icon="shield-check" data-size="12"></svg>
+                  <span id="profVerifiedText">Verified</span>
+                </span>
+              </div>
+              <div class="prof-email" id="profHeroEmail">—</div>
+              <div class="prof-since">
+                <span id="profMemberSince">Paper Trading Desk</span>
+                <span id="profUserIdTag" hidden></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="prof-stats">
+            <div class="prof-stat">
+              <div class="prof-stat-label">Available Margin</div>
+              <div class="prof-stat-val" id="profStatBalance">₹—</div>
+            </div>
+            <div class="prof-stat">
+              <div class="prof-stat-label">Open Positions</div>
+              <div class="prof-stat-val" id="profStatPositions">0</div>
+            </div>
+            <div class="prof-stat">
+              <div class="prof-stat-label">Watchlist Symbols</div>
+              <div class="prof-stat-val" id="profStatWatchlist">0</div>
+            </div>
+          </div>
+        </section>
+
+        <div class="prof-grid">
+          <!-- Left Column: Account Details & Session / Danger Zone -->
+          <div class="prof-col">
+            <section class="ui-card">
+              <div class="ui-card-header">
+                <div>
+                  <h2 class="ui-card-title">Personal Details</h2>
+                  <p class="ui-card-desc">Update the display name shown across your header and account.</p>
+                </div>
+                <span style="color:var(--text-muted);"><svg data-icon="pencil" data-size="16"></svg></span>
+              </div>
+              <div class="ui-card-content">
+                <form class="prof-form" id="profDetailsForm" novalidate>
+                  <div class="prof-field">
+                    <label class="prof-label" for="profFullName">Full Name</label>
+                    <input class="ui-input" id="profFullName" type="text" maxlength="255" autocomplete="name" placeholder="Enter your full name" required />
+                  </div>
+                  <div class="prof-field">
+                    <label class="prof-label" for="profEmail">Email Address</label>
+                    <input class="ui-input" id="profEmail" type="email" readonly disabled />
+                    <span class="prof-help">Your email address is used for sign-in, verification, and password recovery.</span>
+                  </div>
+                  <div class="prof-msg" id="profDetailsMsg" role="status" aria-live="polite"></div>
+                  <div style="display:flex;justify-content:flex-end;">
+                    <button type="submit" class="ui-btn ui-btn--primary" id="profSaveNameBtn">Save Changes</button>
+                  </div>
+                </form>
+              </div>
+            </section>
+
+            <section class="ui-card prof-danger-card">
+              <div class="ui-card-header">
+                <div>
+                  <h2 class="ui-card-title">Session &amp; Account Control</h2>
+                  <p class="ui-card-desc">End your session or permanently remove your LEVERAGE account.</p>
+                </div>
+                <span style="color:var(--market-red);"><svg data-icon="shield-alert" data-size="16"></svg></span>
+              </div>
+              <div class="ui-card-content" style="display:flex;flex-direction:column;gap:14px;">
+                <div class="prof-action-row">
+                  <div class="prof-action-copy">
+                    <h4>Sign Out of Workspace</h4>
+                    <p>Clears your active session cookie on this browser. Saved positions and watchlists stay intact.</p>
+                  </div>
+                  <button type="button" class="ui-btn ui-btn--outline" id="profSignOutBtn">
+                    <svg data-icon="log-out" data-size="14"></svg>
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+
+                <hr class="ui-separator" />
+
+                <div class="prof-danger-zone">
+                  <div class="prof-action-row">
+                    <div class="prof-action-copy">
+                      <h4 style="color:var(--market-red);">Delete Account Permanently</h4>
+                      <p>Erases your profile, paper trading history, open positions, orders, and watchlists permanently.</p>
+                    </div>
+                    <button type="button" class="ui-btn ui-btn--destructive" id="profOpenDeleteBtn">
+                      <svg data-icon="trash-2" data-size="14"></svg>
+                      <span>Delete Account</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right Column: Security & Password -->
+          <div class="prof-col">
+            <section class="ui-card">
+              <div class="ui-card-header">
+                <div>
+                  <h2 class="ui-card-title">Password &amp; Security</h2>
+                  <p class="ui-card-desc">Keep your account protected with a strong password.</p>
+                </div>
+                <span style="color:var(--text-muted);"><svg data-icon="key-round" data-size="16"></svg></span>
+              </div>
+              <div class="ui-card-content" style="display:flex;flex-direction:column;gap:14px;">
+                <form class="prof-form" id="profPasswordForm" novalidate>
+                  <div class="prof-field">
+                    <label class="prof-label" for="profCurrentPw">Current Password</label>
+                    <div class="prof-input-group">
+                      <input class="ui-input" id="profCurrentPw" type="password" autocomplete="current-password" placeholder="Enter current password" required />
+                      <button type="button" class="prof-eye-btn" data-toggle-pw="profCurrentPw" aria-label="Show password">
+                        <svg data-icon="eye" data-size="15"></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="prof-field">
+                    <label class="prof-label" for="profNewPw">New Password</label>
+                    <div class="prof-input-group">
+                      <input class="ui-input" id="profNewPw" type="password" autocomplete="new-password" placeholder="Minimum 12 characters" required />
+                      <button type="button" class="prof-eye-btn" data-toggle-pw="profNewPw" aria-label="Show password">
+                        <svg data-icon="eye" data-size="15"></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="prof-field">
+                    <label class="prof-label" for="profConfirmPw">Confirm New Password</label>
+                    <div class="prof-input-group">
+                      <input class="ui-input" id="profConfirmPw" type="password" autocomplete="new-password" placeholder="Re-enter new password" required />
+                      <button type="button" class="prof-eye-btn" data-toggle-pw="profConfirmPw" aria-label="Show password">
+                        <svg data-icon="eye" data-size="15"></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="prof-pw-rules" id="profPwRules" aria-label="Password strength requirements">
+                    <span class="prof-pw-rule" data-rule="len"><svg data-icon="check" data-size="12"></svg>12+ characters</span>
+                    <span class="prof-pw-rule" data-rule="upper"><svg data-icon="check" data-size="12"></svg>Uppercase letter</span>
+                    <span class="prof-pw-rule" data-rule="lower"><svg data-icon="check" data-size="12"></svg>Lowercase letter</span>
+                    <span class="prof-pw-rule" data-rule="num"><svg data-icon="check" data-size="12"></svg>One number (0–9)</span>
+                    <span class="prof-pw-rule" data-rule="sym"><svg data-icon="check" data-size="12"></svg>Special character</span>
+                  </div>
+
+                  <div class="prof-msg" id="profPwMsg" role="status" aria-live="polite"></div>
+
+                  <div style="display:flex;justify-content:flex-end;">
+                    <button type="submit" class="ui-btn ui-btn--primary" id="profUpdatePwBtn">Update Password</button>
+                  </div>
+                </form>
+
+                <hr class="ui-separator" />
+
+                <div class="prof-action-row">
+                  <div class="prof-action-copy">
+                    <h4>Forgot Current Password?</h4>
+                    <p>Send a one-time password reset link to your registered email address.</p>
+                  </div>
+                  <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" id="profResetEmailBtn">
+                    <svg data-icon="mail" data-size="14"></svg>
+                    <span>Send Reset Link</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Delete Account Confirmation Modal -->
+  <div class="ui-dialog-backdrop" id="deleteAccountBackdrop" data-open="false">
+    <div class="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delAccTitle" aria-describedby="delAccDesc" style="max-width:440px;">
+      <div class="ui-dialog-header">
+        <div>
+          <h3 class="ui-dialog-title" id="delAccTitle" style="color:var(--market-red);display:flex;align-items:center;gap:8px;">
+            <svg data-icon="alert-triangle" data-size="18"></svg>
+            <span>Delete Account Permanently?</span>
+          </h3>
+          <p class="ui-dialog-desc" id="delAccDesc">
+            This immediately and permanently deletes your profile, open positions, trade history, chart settings, and watchlists. This cannot be undone.
+          </p>
+        </div>
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" id="delAccCloseBtn" aria-label="Close">
+          <svg data-icon="x" data-size="16"></svg>
+        </button>
+      </div>
+
+      <form id="delAccForm" class="prof-form" novalidate>
+        <div class="prof-field">
+          <label class="prof-label" for="delAccPassword">Enter your password to confirm</label>
+          <input class="ui-input" id="delAccPassword" type="password" autocomplete="current-password" placeholder="Current password" required />
+        </div>
+        <div class="prof-field">
+          <label class="prof-label" for="delAccConfirmText">Type <strong>DELETE</strong> to confirm</label>
+          <input class="ui-input" id="delAccConfirmText" type="text" autocomplete="off" placeholder="DELETE" required />
+        </div>
+        <div class="prof-msg prof-msg--err" id="delAccErr" role="alert"></div>
+        <div class="ui-dialog-footer">
+          <button type="button" class="ui-btn ui-btn--ghost" id="delAccCancelBtn">Cancel</button>
+          <button type="submit" class="ui-btn ui-btn--sell" id="delAccSubmitBtn" disabled>Delete My Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="app-shell-footer"></div>
+
+  <script src="js/icons.js?v=20261212-1123"></script>
+  <script src="js/config.js?v=20261212-1123"></script>
+  <script src="js/api.js?v=20261212-1123"></script>
+  <script src="js/mock-data.js?v=20261212-1123"></script>
+  <script src="js/data-service.js?v=20261212-1123"></script>
+  <script src="js/live-feed.js?v=20261212-1123"></script>
+  <script src="js/ui-components.js?v=20261212-1123"></script>
+  <script>
+    window.LEVERAGE_DATA.run(function () {
+      var D = window.LEVERAGE_DATA;
+      var UI = window.LEVERAGE_UI;
+      UI.initShell({ activeNav: '', showBack: true });
+
+      function $(id) { return document.getElementById(id); }
+
+      function initials(name, email) {
+        var src = String(name || '').trim() || String(email || 'TR').split('@')[0];
+        var parts = src.split(/\s+/).filter(Boolean);
+        if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+        return src.slice(0, 2).toUpperCase();
+      }
+
+      function fmtMemberSince(iso) {
+        if (!iso) return 'Paper Trading Desk';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return 'Paper Trading Desk';
+        return 'Member since ' + d.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+      }
+
+      function setMsg(el, text, kind) {
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = 'prof-msg' + (kind === 'err' ? ' prof-msg--err' : kind === 'ok' ? ' prof-msg--ok' : '');
+      }
+
+      function renderProfile() {
+        var u = D.getUser();
+        if (D.mode === 'live' && (!u || !u.loggedIn)) {
+          window.location.replace('login.html?redirect=profile.html');
+          return;
+        }
+        var authed = !!(u && u.loggedIn);
+        $('profGuestCard').hidden = authed;
+        $('profAuthedContent').hidden = !authed;
+        $('profTopSignOutBtn').hidden = !authed;
+        if (!authed) return;
+
+        $('profAvatar').textContent = initials(u.name, u.email);
+        $('profHeroName').textContent = u.name || 'Trader';
+        $('profHeroEmail').textContent = u.email || '—';
+        $('profMemberSince').textContent = fmtMemberSince(u.createdAt);
+
+        var idTag = $('profUserIdTag');
+        if (u.id != null) {
+          idTag.textContent = '• Account #' + u.id;
+          idTag.hidden = false;
+        } else {
+          idTag.hidden = true;
+        }
+
+        var badge = $('profVerifiedBadge');
+        var vText = $('profVerifiedText');
+        if (u.verified === false) {
+          badge.className = 'ui-badge ui-badge--amber';
+          vText.textContent = 'Unverified Email';
+        } else {
+          badge.className = 'ui-badge ui-badge--green';
+          vText.textContent = 'Verified Account';
+        }
+
+        $('profStatBalance').textContent = '₹' + UI.fmtNum(D.getBalance ? D.getBalance() : (u.balance || 0));
+        $('profStatPositions').textContent = String((D.getPositions ? D.getPositions() : []).length);
+        $('profStatWatchlist').textContent = String((D.getWatchlist ? D.getWatchlist() : []).length);
+
+        var nameInput = $('profFullName');
+        if (document.activeElement !== nameInput) {
+          nameInput.value = u.name || '';
+        }
+        $('profEmail').value = u.email || '';
+      }
+
+      function updatePasswordChecklist(pw) {
+        var val = String(pw || '');
+        var checks = {
+          len: val.length >= 12,
+          upper: /[A-Z]/.test(val),
+          lower: /[a-z]/.test(val),
+          num: /[0-9]/.test(val),
+          sym: /[!@#$%^&*(),.?":{}|<>]/.test(val)
+        };
+        document.querySelectorAll('#profPwRules [data-rule]').forEach(function (el) {
+          el.classList.toggle('is-met', !!checks[el.getAttribute('data-rule')]);
+        });
+      }
+
+      // Guest sign-in button (mock mode)
+      $('profGuestSignInBtn').addEventListener('click', function () {
+        UI.openDialog('authDialogBackdrop');
+      });
+
+      // Eye toggles on password fields
+      document.querySelectorAll('[data-toggle-pw]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = $(btn.getAttribute('data-toggle-pw'));
+          if (!target) return;
+          var show = target.type === 'password';
+          target.type = show ? 'text' : 'password';
+          btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+          if (window.LEVERAGE_ICONS) {
+            btn.innerHTML = window.LEVERAGE_ICONS.svg(show ? 'eye-off' : 'eye', 15);
+          }
+        });
+      });
+
+      // Update profile details
+      $('profDetailsForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var msg = $('profDetailsMsg');
+        var btn = $('profSaveNameBtn');
+        var fullName = $('profFullName').value.trim();
+        if (!fullName) {
+          setMsg(msg, 'Please enter your full name.', 'err');
+          $('profFullName').focus();
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+        setMsg(msg, '');
+        D.auth.updateProfile(fullName).then(function () {
+          UI.updateAuthHeaderUI();
+          renderProfile();
+          setMsg(msg, 'Profile details updated.', 'ok');
+          UI.toast('Profile updated', 'Your display name has been saved.', 'success');
+        }).catch(function (err) {
+          setMsg(msg, D.auth.errorText(err, 'Could not update profile details.'), 'err');
+        }).finally(function () {
+          btn.disabled = false;
+          btn.textContent = 'Save Changes';
+        });
+      });
+
+      // Live password rule highlights
+      $('profNewPw').addEventListener('input', function () {
+        updatePasswordChecklist(this.value);
+      });
+
+      // Change password form
+      $('profPasswordForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var msg = $('profPwMsg');
+        var btn = $('profUpdatePwBtn');
+        var cur = $('profCurrentPw').value;
+        var next = $('profNewPw').value;
+        var conf = $('profConfirmPw').value;
+
+        setMsg(msg, '');
+        if (!cur) {
+          setMsg(msg, 'Enter your current password.', 'err');
+          $('profCurrentPw').focus();
+          return;
+        }
+        if (D.mode === 'live') {
+          var prob = D.auth.passwordProblem(next);
+          if (prob) {
+            setMsg(msg, prob, 'err');
+            $('profNewPw').focus();
+            return;
+          }
+        } else if (next.length < 8) {
+          setMsg(msg, 'Password must be at least 8 characters.', 'err');
+          $('profNewPw').focus();
+          return;
+        }
+        if (next !== conf) {
+          setMsg(msg, 'New password and confirmation do not match.', 'err');
+          $('profConfirmPw').focus();
+          return;
+        }
+        if (cur === next) {
+          setMsg(msg, 'New password must differ from your current password.', 'err');
+          $('profNewPw').focus();
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Updating...';
+        D.auth.changePassword(cur, next).then(function () {
+          $('profPasswordForm').reset();
+          updatePasswordChecklist('');
+          setMsg(msg, 'Password updated successfully.', 'ok');
+          UI.toast('Password changed', 'Your account password has been updated.', 'success');
+        }).catch(function (err) {
+          setMsg(msg, D.auth.errorText(err, 'Unable to update password.'), 'err');
+        }).finally(function () {
+          btn.disabled = false;
+          btn.textContent = 'Update Password';
+        });
+      });
+
+      // Send password reset link
+      $('profResetEmailBtn').addEventListener('click', function () {
+        var u = D.getUser();
+        if (!u || !u.email) return;
+        var btn = $('profResetEmailBtn');
+        btn.disabled = true;
+        D.auth.forgot(u.email).then(function () {
+          UI.toast('Reset email sent', 'Check ' + u.email + ' for your password reset link.', 'info');
+        }).catch(function (err) {
+          UI.toast('Could not send reset email', D.auth.errorText(err, 'Please try again later.'), 'error');
+        }).finally(function () {
+          btn.disabled = false;
+        });
+      });
+
+      // Sign Out handler (top + danger card)
+      function doSignOut() {
+        D.auth.logout().then(function () {
+          UI.updateAuthHeaderUI();
+          UI.toast('Signed out', 'Your session has been ended safely.', 'info');
+          window.location.href = 'index.html';
+        });
+      }
+      $('profSignOutBtn').addEventListener('click', doSignOut);
+      $('profTopSignOutBtn').addEventListener('click', doSignOut);
+
+      // Delete Account Modal logic
+      function syncDeleteBtnState() {
+        var pw = $('delAccPassword').value;
+        var word = $('delAccConfirmText').value.trim().toUpperCase();
+        $('delAccSubmitBtn').disabled = !(pw.length > 0 && word === 'DELETE');
+      }
+
+      function openDeleteModal() {
+        $('delAccForm').reset();
+        setMsg($('delAccErr'), '');
+        syncDeleteBtnState();
+        UI.openDialog('deleteAccountBackdrop');
+        setTimeout(function () { $('delAccPassword').focus(); }, 40);
+      }
+
+      function closeDeleteModal() {
+        UI.closeDialog('deleteAccountBackdrop');
+      }
+
+      $('profOpenDeleteBtn').addEventListener('click', openDeleteModal);
+      $('delAccCloseBtn').addEventListener('click', closeDeleteModal);
+      $('delAccCancelBtn').addEventListener('click', closeDeleteModal);
+      $('deleteAccountBackdrop').addEventListener('click', function (e) {
+        if (e.target === this) closeDeleteModal();
+      });
+      $('delAccPassword').addEventListener('input', syncDeleteBtnState);
+      $('delAccConfirmText').addEventListener('input', syncDeleteBtnState);
+
+      $('delAccForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var pw = $('delAccPassword').value;
+        var word = $('delAccConfirmText').value.trim().toUpperCase();
+        var errEl = $('delAccErr');
+        var btn = $('delAccSubmitBtn');
+
+        if (!pw) {
+          errEl.textContent = 'Enter your current password.';
+          return;
+        }
+        if (word !== 'DELETE') {
+          errEl.textContent = 'Type DELETE to confirm permanent deletion.';
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Deleting...';
+        errEl.textContent = '';
+
+        D.auth.deleteAccount(pw).then(function () {
+          closeDeleteModal();
+          UI.updateAuthHeaderUI();
+          UI.toast('Account deleted', 'Your account and associated data have been permanently removed.', 'info');
+          window.location.href = 'index.html';
+        }).catch(function (err) {
+          errEl.textContent = D.auth.errorText(err, 'Could not delete account.');
+          syncDeleteBtnState();
+          btn.textContent = 'Delete My Account';
+        });
+      });
+
+      window.addEventListener('leverage:auth', renderProfile);
+      window.addEventListener('leverage:positions', renderProfile);
+      window.addEventListener('leverage:watchlist', renderProfile);
+
+      renderProfile();
+    });
+  </script>
+</body>
+</html>

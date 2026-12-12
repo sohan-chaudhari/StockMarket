@@ -628,8 +628,11 @@
         return '<a class="ui-tab-trigger' + active + '" href="' + n.href + '">' + icon(n.icon, 14) + '<span>' + n.label + '</span></a>';
       }).join('<span class="nav-sep" aria-hidden="true"></span>');
 
+      /* Back: a pages that has its own title gets a small arrow button in front of the title (no separate, otherwise empty bar);
+         without a title - or with backInline:false - the old Back bar is kept */
+      var inlineBack = !!cfg.showBack && cfg.backInline !== false && !!document.querySelector('.page-shell h1');
       var backBarHtml = '';
-      if (cfg.showBack) {
+      if (cfg.showBack && !inlineBack) {
         backBarHtml =
           '<div class="page-shell" style="padding-bottom:0;">' +
             '<div class="ui-back-bar">' +
@@ -675,22 +678,7 @@
                   '<div id="bellList" style="display:flex;flex-direction:column;gap:8px;font-size:12px;"></div>' +
                 '</div>' +
               '</div>' +
-              '<div class="ui-popover-wrap">' +
-                '<button class="ui-btn ui-btn--secondary ui-btn--sm" id="userProfileBtn" aria-label="Account"></button>' +
-                '<div class="ui-popover ui-dropdown" id="userPopover" data-open="false">' +
-                  '<div style="padding:8px 10px;border-bottom:1px solid var(--border-default);margin-bottom:4px;">' +
-                    '<div style="font-weight:600;font-size:13px;" id="userMenuName">Sohan Chaudhari</div>' +
-                    '<div style="font-size:11px;color:var(--text-muted);" id="userMenuEmail">sohan@leveragx.tech</div>' +
-                  '</div>' +
-                  '<a class="ui-dropdown-item" href="portfolio.html">Portfolio &amp; Positions</a>' +
-                  '<a class="ui-dropdown-item" href="options.html">Options Analytics</a>' +
-                  '<a class="ui-dropdown-item" href="mf.html">Mutual Fund Insights</a>' +
-                  '<a class="ui-dropdown-item" href="login.html">Login Page (Full View)</a>' +
-                  '<a class="ui-dropdown-item" href="register.html">Sign Up Page (Full View)</a>' +
-                  '<button class="ui-dropdown-item" id="openAuthModalFromMenu">Auth Modal (Blur Overlay)</button>' +
-                  '<button class="ui-dropdown-item ui-text-red" id="logoutBtn">' + '<span>Sign Out</span>' + icon('log-out', 14) + '</button>' +
-                '</div>' +
-              '</div>' +
+              '<button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" id="userProfileBtn" aria-label="Profile &amp; Account" data-tooltip="Profile &amp; Account"></button>' +
             '</div>' +
           '</div>' +
         '</header>' +
@@ -703,6 +691,16 @@
           '</div>' +
         '</nav>' +
         backBarHtml;
+      if (inlineBack) {
+        var h1 = document.querySelector('.page-shell h1');
+        if (h1 && !h1.parentNode.classList.contains('ui-title-row')) {
+          var row = document.createElement('div'); row.className = 'ui-title-row';
+          var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ui-btn ui-btn--outline ui-btn--icon-sm ui-title-back';
+          btn.setAttribute('aria-label', 'Back'); btn.setAttribute('title', 'Back'); btn.innerHTML = icon('arrow-left', 15);
+          btn.addEventListener('click', function () { global.leverageGoBack(); });
+          h1.parentNode.insertBefore(row, h1); row.appendChild(btn); row.appendChild(h1);
+        }
+      }
     }
 
     if (footerRoot) {
@@ -762,7 +760,7 @@
     renderBell();
     global.addEventListener('leverage:alerts', renderBell);
 
-    if (userBtn && userPop) {
+    if (userBtn) {
       userBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         var u = global.LEVERAGE_DATA ? global.LEVERAGE_DATA.getUser() : { loggedIn: true };
@@ -770,36 +768,13 @@
           openDialog('authDialogBackdrop');
           return;
         }
-        document.getElementById('userMenuName').textContent = u.name;
-        document.getElementById('userMenuEmail').textContent = u.email;
-        var open = userPop.getAttribute('data-open') === 'true';
-        userPop.setAttribute('data-open', open ? 'false' : 'true');
         if (bellPop) bellPop.setAttribute('data-open', 'false');
-      });
-    }
-
-    var openAuthFromMenu = document.getElementById('openAuthModalFromMenu');
-    if (openAuthFromMenu) {
-      openAuthFromMenu.addEventListener('click', function () {
-        if (userPop) userPop.setAttribute('data-open', 'false');
-        openDialog('authDialogBackdrop');
-      });
-    }
-
-    var logoutBtn = document.getElementById('logoutBtn');
-    if (logoutBtn) {
-      logoutBtn.addEventListener('click', function () {
-        if (userPop) userPop.setAttribute('data-open', 'false');
-        global.LEVERAGE_DATA.auth.logout().then(function () {
-          updateAuthHeaderUI();
-          toast('Signed out', 'Click Sign In anytime to unlock your workspace.', 'info');
-        });
+        window.location.href = 'profile.html';
       });
     }
 
     document.addEventListener('click', function (e) {
       if (bellPop && !bellPop.contains(e.target) && e.target !== bellBtn) bellPop.setAttribute('data-open', 'false');
-      if (userPop && !userPop.contains(e.target) && e.target !== userBtn) userPop.setAttribute('data-open', 'false');
     });
 
     if (global.LEVERAGE_ICONS) global.LEVERAGE_ICONS.hydrate(document);

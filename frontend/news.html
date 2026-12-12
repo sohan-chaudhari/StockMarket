@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261212-1046" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261212-1046" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1046" />
-  <link rel="stylesheet" href="css/layout.css?v=20261212-1046" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/layout.css?v=20261212-1123" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -33,7 +33,7 @@
       <button type="button" class="ui-tab-trigger" data-filter="Markets">Markets</button>
     </div>
 
-    <div id="newsGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;"></div>
+    <section class="ui-card"><div class="dash-list" id="newsGrid"></div></section>
   </main>
 
   <div class="ui-dialog-backdrop" id="nrBackdrop" data-open="false">
@@ -55,17 +55,21 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261212-1046"></script>
-  <script src="js/config.js?v=20261212-1046"></script>
-  <script src="js/api.js?v=20261212-1046"></script>
-  <script src="js/mock-data.js?v=20261212-1046"></script>
-  <script src="js/data-service.js?v=20261212-1046"></script>
-  <script src="js/live-feed.js?v=20261212-1046"></script>
-  <script src="js/ui-components.js?v=20261212-1046"></script>
+  <script src="js/icons.js?v=20261212-1123"></script>
+  <script src="js/config.js?v=20261212-1123"></script>
+  <script src="js/api.js?v=20261212-1123"></script>
+  <script src="js/mock-data.js?v=20261212-1123"></script>
+  <script src="js/data-service.js?v=20261212-1123"></script>
+  <script src="js/live-feed.js?v=20261212-1123"></script>
+  <script src="js/ui-components.js?v=20261212-1123"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
       var activeFilter = 'ALL';
+      function toneOf(sent) {
+        var b = String(sent).toLowerCase();
+        return b.indexOf('bull') >= 0 ? 'up' : b.indexOf('bear') >= 0 ? 'down' : 'neutral';
+      }
 
       UI.initShell({
         activeNav: 'news',
@@ -78,6 +82,28 @@
       var loading = false;
       if (D.use) D.use('news');
 
+      /* the opened item: its brief, then a few other headlines on the same stock / market */
+      function openItem(item) {
+        var cls = item.sentiment === 'Bullish' ? 'ui-badge--green' : item.sentiment === 'Bearish' ? 'ui-badge--red' : 'ui-badge--secondary';
+        var sEl = document.getElementById('nrSent');
+        sEl.textContent = item.sentiment; sEl.className = 'ui-badge ' + cls;
+        document.getElementById('nrTitle').innerHTML = item.title;
+        document.getElementById('nrMeta').textContent = item.ticker + ' \u2022 ' + item.category + ' \u2022 ' + item.time;
+        var related = current.filter(function (x) { return x.id !== item.id && x.ticker === item.ticker; }).slice(0, 4);
+        document.getElementById('nrBody').innerHTML = item.body + (related.length
+          ? '<div class="news-related"><h4>More on ' + item.ticker + '</h4>' + related.map(function (x) {
+              return '<a data-rel="' + x.id + '">' + x.title + '<span>' + x.time + (x.source ? ' \u00b7 ' + x.source : '') + '</span></a>';
+            }).join('') + '</div>' : '');
+        document.querySelectorAll('#nrBody [data-rel]').forEach(function (a) {
+          a.addEventListener('click', function () {
+            var it = current.find(function (x) { return x.id === a.getAttribute('data-rel'); });
+            if (it) openItem(it);
+          });
+        });
+        document.getElementById('nrLink').href = 'overview.html?ticker=' + encodeURIComponent(item.ticker === 'MARKET' ? 'NIFTY' : item.ticker);
+        UI.openDialog('nrBackdrop');
+      }
+
       function render() {
         var q = document.getElementById('newsSearch').value.trim().toLowerCase();
         var list = current.filter(function (n) {
@@ -88,34 +114,33 @@
 
         var grid = document.getElementById('newsGrid');
         if (loading) {
-          grid.innerHTML = '<div class="ui-card" style="grid-column:1/-1;"><div class="ui-empty"><p>Searching headlines\u2026</p></div></div>';
+          grid.innerHTML = '<div class="ui-empty" style="padding:24px;"><p>Searching headlines\u2026</p></div>';
           return;
         }
         if (!list.length) {
-          grid.innerHTML = '<div class="ui-card" style="grid-column:1/-1;"><div class="ui-empty"><p>No matching news headlines found.</p></div></div>';
+          grid.innerHTML = '<div class="ui-empty" style="padding:24px;"><p>No matching news headlines found.</p></div>';
           return;
         }
+        /* the same lined rows as the dashboard's Top News: headline, meta line, sentiment + score on the right */
         grid.innerHTML = list.map(function (n) {
-          var cls = n.sentiment === 'Bullish' ? 'ui-badge--green' : n.sentiment === 'Bearish' ? 'ui-badge--red' : 'ui-badge--secondary';
-          return '<article class="ui-card ui-card--interactive" style="cursor:pointer;" data-nid="' + n.id + '">' +
-            '<div class="ui-card-header"><span class="ui-badge ' + cls + '">' + n.sentiment + '</span><span style="font-size:11px;color:var(--text-muted);">' + n.ticker + ' &bull; ' + n.time + '</span></div>' +
-            '<div class="ui-card-content"><h3 style="font-size:15px;font-weight:600;line-height:1.4;">' + n.title + '</h3><p style="font-size:13px;color:var(--text-secondary);margin:8px 0 0;">' + n.summary + '</p></div>' +
-            '<div class="ui-card-footer"><span>' + n.category + '</span><span class="ui-text-blue" style="font-weight:600;">Read Brief &rarr;</span></div>' +
-          '</article>';
+          var tone = toneOf(n.sentiment);
+          var score = n.score !== undefined && n.score !== null ? n.score : (tone === 'up' ? 82 : tone === 'down' ? 35 : 55);
+          var scoreCls = tone === 'up' ? 'ui-text-green' : tone === 'down' ? 'ui-text-red' : 'ui-text-secondary';
+          var src = /^via\s/i.test(n.summary || '') && !/scanx/i.test(n.summary) ? '<span aria-hidden="true">&middot;</span><span>' + n.summary + '</span>' : '';
+          return '<div class="dash-row news-row" role="button" tabindex="0" data-nid="' + n.id + '">' +
+            '<div class="news-main"><div class="news-title">' + n.title + '</div>' +
+              '<div class="news-meta"><span class="news-ticker">' + n.ticker + '</span><span aria-hidden="true">&middot;</span><span>' + n.category + '</span>' +
+              '<span aria-hidden="true">&middot;</span><span>' + n.time + '</span>' + src + '</div></div>' +
+            '<div class="news-score"><span class="ui-signal" data-tone="' + tone + '">' + n.sentiment + '</span>' +
+              '<span class="ui-mono news-score-val ' + scoreCls + '">Score <span class="num">' + score + '%</span></span></div>' +
+          '</div>';
         }).join('');
 
         grid.querySelectorAll('[data-nid]').forEach(function (card) {
+          card.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); card.click(); } });
           card.addEventListener('click', function () {
             var item = current.find(function (x) { return x.id === card.getAttribute('data-nid'); });
-            if (!item) return;
-            var cls = item.sentiment === 'Bullish' ? 'ui-badge--green' : item.sentiment === 'Bearish' ? 'ui-badge--red' : 'ui-badge--secondary';
-            var sEl = document.getElementById('nrSent');
-            sEl.textContent = item.sentiment; sEl.className = 'ui-badge ' + cls;
-            document.getElementById('nrTitle').innerHTML = item.title;
-            document.getElementById('nrMeta').textContent = item.ticker + ' • ' + item.category + ' • ' + item.time;
-            document.getElementById('nrBody').innerHTML = item.body;
-            document.getElementById('nrLink').href = 'overview.html?ticker=' + encodeURIComponent(item.ticker === 'MARKET' ? 'NIFTY' : item.ticker);
-            UI.openDialog('nrBackdrop');
+            if (item) openItem(item);
           });
         });
       }
