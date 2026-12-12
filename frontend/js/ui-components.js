@@ -630,21 +630,12 @@
 
       var backBarHtml = '';
       if (cfg.showBack) {
-        var crumbNav = '';
-        if (cfg.breadcrumbs && cfg.breadcrumbs.length) {
-          var crumbs = cfg.breadcrumbs.map(function (c, i, arr) {
-            if (i === arr.length - 1) return '<span class="ui-breadcrumb-current">' + c.label + '</span>';
-            return '<a href="' + c.href + '">' + c.label + '</a><span class="ui-breadcrumb-sep">/</span>';
-          }).join('');
-          crumbNav = '<nav class="ui-breadcrumb" aria-label="Breadcrumb">' + crumbs + '</nav>';
-        }
         backBarHtml =
           '<div class="page-shell" style="padding-bottom:0;">' +
             '<div class="ui-back-bar">' +
               '<button type="button" class="ui-btn ui-btn--outline ui-btn--sm" onclick="leverageGoBack()">' +
                 icon('arrow-left', 14) + '<span>Back</span>' +
               '</button>' +
-              crumbNav +
             '</div>' +
           '</div>';
       }
