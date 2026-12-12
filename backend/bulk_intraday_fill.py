@@ -50,7 +50,7 @@ DATA_SOURCE = "YFINANCE"
 # names; everything else is an ordinary NSE equity.
 INDEX_SYMBOLS = {
     "NIFTY": "^NSEI", "NIFTY50": "^NSEI", "BANKNIFTY": "^NSEBANK",
-    "FINNIFTY": "^CNXFIN", "MIDCAP": "^NSEMDCP50", "SMALLCAP": "^CNXSC",
+    "FINNIFTY": "^CNXFIN", "MIDCAP": "NIFTY_MID_SELECT.NS",   # Nifty Midcap Select (Angel token 99926074) - NOT Midcap 50 (^NSEMDCP50) "SMALLCAP": "^CNXSC",
     "SENSEX": "^BSESN",
 }
 

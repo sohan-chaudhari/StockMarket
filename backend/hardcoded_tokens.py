@@ -1333,7 +1333,7 @@ HARDCODED_TOKENS = {
     "MHLXMIRU": {"token": "7886", "symbol": "MHLXMIRU-EQ", "name": "MHLXMIRU", "exchange": "NSE"},
     "MHRIL": {"token": "17333", "symbol": "MHRIL-EQ", "name": "MHRIL", "exchange": "NSE"},
     "MICEL": {"token": "7169", "symbol": "MICEL-EQ", "name": "MICEL", "exchange": "NSE"},
-    "MIDCAP": {"token": "8077", "symbol": "MIDCAP-EQ", "name": "MIDCAP", "exchange": "NSE"},
+    "MIDCAP": {"token": "99926074", "symbol": "NIFTY MID SELECT", "name": "MIDCAP", "exchange": "NSE"},   # the index (Nifty Midcap Select), not the unrelated MIDCAP-EQ stock (token 8077)
     "MIDCAPADD": {"token": "760356", "symbol": "MIDCAPADD-EQ", "name": "MIDCAPADD", "exchange": "NSE"},
     "MIDCAPBETA": {"token": "18347", "symbol": "MIDCAPBETA-EQ", "name": "MIDCAPBETA", "exchange": "NSE"},
     "MIDCAPETF": {"token": "8413", "symbol": "MIDCAPETF-EQ", "name": "MIDCAPETF", "exchange": "NSE"},
