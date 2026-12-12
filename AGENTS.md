@@ -527,3 +527,13 @@ ews_*.log files
 - `js/config.js` default is now live data (`useMock=false`); `?mock=1` still shows demo data. Asset versions bumped (v=20261211-0826).
 
 **Open:** trade-history load-more and limit-order work belong to the parallel 'Real limit orders' session (its alembic e7c3a9d1b5f2 must be applied before orders work); AKI showed +45% in movers vs -9.95% in screener (prev-close mismatch between endpoints).
+
+## Session 24: Repo flattened (2026-12-12)
+
+**Why:** the code sat two levels deep (`StockMarket/StockMarket/backend`) with duplicate docs and launchers at both levels.
+
+**New layout** (all moves with `git mv`, so history follows): `backend/`, `frontend/` (was `StockMarket/fronted`), `news-sentiment/` (was `StockMarket/News_Sentiment`), `assets/logos/` (was `StockMarket/StockMarket/frontend/logos`), `frontend-legacy/` (old UI), `deployment/` (nginx, `docker-compose.yml`, `nginx.docker.conf`, cutover guide, server scripts), `scripts/` (`setup_db.py`; one-off tools in `scripts/legacy/`), `docs/` (all guides/diagrams; superseded copies in `docs/legacy/`), `start_all.py` at the root. 13 byte-identical inner duplicate docs removed.
+
+**Paths updated:** `start_all.py`, `scripts/setup_db.py`, `.claude/launch.json`, `backend/.env` (FRONTEND_DIR / LOGOS_DIR), `main.py` LOGOS_DIR default -> `<repo>/assets/logos` (FRONTEND_DIR default `<repo>/frontend` already right), `fetch_stocks.py`, CI (`BACKEND_DIR: backend`, docker context = repo root), `backend/Dockerfile` (+ `COPY assets/logos/`), `deployment/docker-compose.yml` (context `..`), root `.dockerignore` / `.gitignore`, tests that read old-frontend files -> `frontend-legacy`, nginx tests -> `deployment/nginx.docker.conf`, logo test -> `main.LOGOS_DIR`.
+
+**Production note:** the server checkout still expects the old nested paths; update its copy/deploy commands and systemd WorkingDirectory when it next pulls (see `deployment/NEW_FRONTEND_CUTOVER.md`).

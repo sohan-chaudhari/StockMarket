@@ -1,4 +1,4 @@
-"""Static dev server for StockMarket/fronted that disables browser caching.
+"""Static dev server for <repo>/frontend that disables browser caching.
 
 python -m http.server lets browsers keep old HTML/CSS/JS, so edits looked
 "not applied" until a hard refresh. This sends Cache-Control: no-store on

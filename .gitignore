@@ -58,8 +58,21 @@ tools/
 venv/
 
 # Runtime state and scratch files the backend / tools write locally
-StockMarket/StockMarket/backend/.data_revision
+backend/.data_revision
 *.tmp
 *.bak-*
 db_backups/
 stock_data_active_*.dump.sha256
+
+# From the former StockMarket/StockMarket/.gitignore (merged 2026-12-12 when the repo was flattened)
+__pycache__/
+*.py[cod]
+*.egg-info/
+node_modules/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+*.log
+.pytest_cache/

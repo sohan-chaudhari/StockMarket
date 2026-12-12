@@ -21,11 +21,10 @@ name: Backend CI
 permissions:
   contents: read
 
-# Canonical backend lives at this path due to the repo's nested folder
-# history (see backend/alembic/README and prior session notes) -- every
+# The backend lives at <repo>/backend (the repo was flattened on 2026-12-12) -- every
 # step below runs with this as its working directory.
 env:
-  BACKEND_DIR: StockMarket/StockMarket/backend
+  BACKEND_DIR: backend
   PYTHON_VERSION: "3.13"
 
 jobs:
@@ -112,13 +111,13 @@ jobs:
       - name: Build backend image (BuildKit, matches Dockerfile's cache mount)
         env:
           DOCKER_BUILDKIT: "1"
-        # Context is the parent of backend/ (StockMarket/StockMarket), not
+        # Context is the repo root (the parent of backend/), not
         # backend/ itself -- required because the Dockerfile's own COPY
         # instructions expect frontend/ as a build-context sibling of
         # backend/ (see the Dockerfile's own comment on this). Only builds
         # the image; nothing is run, pushed, or deployed.
         run: |
           docker build \
-            -f StockMarket/StockMarket/backend/Dockerfile \
+            -f backend/Dockerfile \
             -t leverage-backend-ci-build:${{ github.sha }} \
-            StockMarket/StockMarket
+            .
