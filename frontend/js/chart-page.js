@@ -395,6 +395,7 @@
         line.applyOptions({ visible: m === 'line' });
         if (cd) cd.update();
       },
+      startOrder: function () { if (trading && trading.startDraft) trading.startDraft(); },
       tick: tick, resize: fit
     };
   }

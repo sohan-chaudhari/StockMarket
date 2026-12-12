@@ -102,7 +102,7 @@
       if (!(price > 0) || !(last > 0)) return;
       if (!D().getUser().loggedIn) { try { UI().openDialog('authDialogBackdrop'); } catch (e) {} return; }
       if (!canLimit()) { toast('Limit orders are not available', 'The server is not offering limit orders right now. Use the Trade panel for a market order.', 'error'); return; }
-      var buy = price < last;                                  // below the market = buy limit, above = sell (short) limit
+      var buy = price <= last;                                 // below the market = buy limit, above = sell (short) limit
       draft = { side: buy ? 'BUY' : 'SELL', entry: price, qty: 1,
                 sl: snap(price * (buy ? 0.97 : 1.03)), tp: snap(price * (buy ? 1.05 : 0.95)) };
       closeMenu(); sig = ''; schedule();
@@ -138,8 +138,8 @@
         if (p.symbol !== s || !(p.limit > 0)) return;
         var b = p.side !== 'SHORT';
         rows.push({ k: 'o' + p.id, cls: b ? 'lt-buy' : 'lt-sell', price: p.limit, kind: 'order', id: p.id, qty: p.qty, label: (b ? 'Buy' : 'Sell') + ' limit' });
-        if (p.tp > 0) rows.push({ k: 'o' + p.id + 't', cls: 'lt-tp is-solid', price: p.tp, kind: 'ro', qty: p.qty, label: 'TP', entry: p.limit, long: b });
-        if (p.sl > 0) rows.push({ k: 'o' + p.id + 's', cls: 'lt-sl is-solid', price: p.sl, kind: 'ro', qty: p.qty, label: 'SL', entry: p.limit, long: b });
+        if (p.tp > 0) rows.push({ k: 'o' + p.id + 't', cls: 'lt-tp is-solid', price: p.tp, kind: 'plevel', lvl: 'tp', pending: true, id: p.id, qty: p.qty, entry: p.limit, long: b, pos: p });
+        if (p.sl > 0) rows.push({ k: 'o' + p.id + 's', cls: 'lt-sl is-solid', price: p.sl, kind: 'plevel', lvl: 'sl', pending: true, id: p.id, qty: p.qty, entry: p.limit, long: b, pos: p });
       });
       (d.getPositions ? d.getPositions() : []).forEach(function (p) {
         if (p.symbol !== s) return;
@@ -180,8 +180,9 @@
           tag = '<div class="lt-grp"><div class="lt-tag"><span>' + esc(r.qty) + '</span><span>' + esc(r.label) + '</span><span data-cancel="' + esc(r.id) + '" style="cursor:pointer" title="Cancel this order">' + IC('x', 12) + '</span></div></div>';
         } else if (r.kind === 'plevel') {                       // open position's target / stop: drag the grip to move it
           var hint = 'Drag to move the ' + (r.lvl === 'tp' ? 'target' : 'stop-loss');
-          tag = '<div class="lt-hit" data-pgrip="' + esc(r.lvl) + '" data-pid="' + esc(r.id) + '" title="' + hint + '"></div>' +
-            '<div class="lt-grp"><div class="lt-tag" data-pgrip="' + esc(r.lvl) + '" data-pid="' + esc(r.id) + '" title="' + hint + '"><span class="lt-grip">' + IC('grip-vertical', 12) + '</span>' +
+          var pend = r.pending ? ' data-ppend="1"' : '';
+          tag = '<div class="lt-hit" data-pgrip="' + esc(r.lvl) + '" data-pid="' + esc(r.id) + '"' + pend + ' title="' + hint + '"></div>' +
+            '<div class="lt-grp"><div class="lt-tag" data-pgrip="' + esc(r.lvl) + '" data-pid="' + esc(r.id) + '"' + pend + ' title="' + hint + '"><span class="lt-grip">' + IC('grip-vertical', 12) + '</span>' +
             '<span>' + esc(r.qty) + '</span><span data-pnl></span></div></div>';
         } else if (r.kind === 'ro') {                            // pending order's target / stop (read-only)
           tag = '<div class="lt-grp"><div class="lt-tag"><span>' + esc(r.qty) + '</span><span data-pnl></span></div></div>';
@@ -293,7 +294,10 @@
 
     function frame() {
       raf = 0; if (!alive) return;
-      if (draft) {                                              // the order type follows the price: below the last price = buy limit, above = sell limit
+      if (draft && draft.follow && !drag) {                     // started from the Trade button: the entry stays on the live price
+        var fp = lastPrice();
+        if (fp > 0) { var se = snap(fp); if (se !== draft.entry) { draft.entry = se; sig = ''; } }
+      } else if (draft) {                                       // the order type follows the price: below the last price = buy limit, above = sell limit
         var lp = lastPrice();
         if (lp > 0 && draft.entry !== lp) {
           var want = draft.entry < lp ? 'BUY' : 'SELL';
@@ -393,11 +397,12 @@
       var pg = e.target.closest('[data-pgrip]');
       if (pg && !(pdrag && pdrag.saving)) {                      // grab an open position's target / stop
         var pid = pg.getAttribute('data-pid'), lvl = pg.getAttribute('data-pgrip');
-        var pos = (D().getPositions ? D().getPositions() : []).find(function (x) { return String(x.id) === String(pid); });
+        var pend = pg.getAttribute('data-ppend') === '1';
+        var pos = (pend ? (D().getPendingOrders ? D().getPendingOrders() : []) : (D().getPositions ? D().getPositions() : [])).find(function (x) { return String(x.id) === String(pid); });
         if (!pos || !(pos[lvl] > 0)) return;
         e.preventDefault(); e.stopPropagation();
         var rect = host.getBoundingClientRect(), b = plotBounds(rect);
-        pdrag = { id: pos.id, lvl: lvl, price: pos[lvl], start: pos[lvl], entry: pos.entry, long: pos.side !== 'SHORT', qty: pos.qty, pos: pos,
+        pdrag = { id: pos.id, pending: pend, lvl: lvl, price: pos[lvl], start: pos[lvl], entry: pend ? pos.limit : pos.entry, long: pos.side !== 'SHORT', qty: pos.qty, pos: pos,
                   grabOffset: calcGrabOffset(pg, pos[lvl], e.clientY, rect), rect: rect, maxY: Math.max(4, b.h - 2), py: y(pos[lvl]) };
         hideCrosshair(); lockChart(true); dragCursor(true); layout(); return;
       }
@@ -406,6 +411,7 @@
       if (!(curP > 0)) return;
       e.preventDefault(); e.stopPropagation();
       var rect2 = host.getBoundingClientRect(), b2 = plotBounds(rect2);
+      if (kind === 'entry') draft.follow = false;                 // the user took the entry: it stays where they put it
       drag = { kind: kind, grabOffset: calcGrabOffset(g, curP, e.clientY, rect2), rect: rect2, maxY: Math.max(4, b2.h - 2), py: y(curP) };
       hideCrosshair(); lockChart(true); dragCursor(true); layout();
     });
@@ -436,7 +442,8 @@
       if (Math.abs(d.price - d.start) < TICK / 2) { pdrag = null; return; }       // a click on the grip, not a move
       d.saving = true;
       var sl = d.lvl === 'sl' ? d.price : d.pos.sl, tp = d.lvl === 'tp' ? d.price : d.pos.tp;
-      D().orders.setLevels(d.id, sl, tp).then(function (r) {
+      var save = d.pending ? D().orders.setOrderLevels(d.id, d.lvl === 'sl' ? d.price : null, d.lvl === 'tp' ? d.price : null) : D().orders.setLevels(d.id, sl, tp);
+      save.then(function (r) {
         pdrag = null; sig = '';
         if (r && r.ok) toast((d.lvl === 'tp' ? 'Target' : 'Stop-loss') + ' moved', sym() + ' ' + (d.lvl === 'tp' ? 'TP' : 'SL') + ' @ ₹' + fmt(d.price), 'success');
         else toast('Not moved', (r && r.error) || 'The server did not accept the new level.', 'error');
@@ -510,7 +517,15 @@
     global.addEventListener('leverage:orders', onOrders);
     schedule();                                                 // also draws existing pending orders / positions
 
-    return { destroy: function () {
+    return {
+      /* the Trade button: put the order lines on the chart at the current price (quietly does nothing when signed out / no limit orders) */
+      startDraft: function () {
+        var last = lastPrice();
+        if (draft || !(last > 0) || !D().getUser().loggedIn || !canLimit()) return;
+        newDraft(snap(last));
+        if (draft) { draft.side = 'BUY'; draft.follow = true; }     // sits on the live price (a market-style order) until the entry line is dragged
+      },
+      destroy: function () {
       alive = false; if (raf) global.cancelAnimationFrame(raf);
       drag = null; pdrag = null; dragCursor(false); lockChart(false); restoreCrosshair();
       document.removeEventListener('pointerdown', docDown, true); document.removeEventListener('keydown', docKey);

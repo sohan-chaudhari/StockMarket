@@ -8,14 +8,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261212-1026" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261212-1026" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1026" />
-  <link rel="stylesheet" href="css/layout.css?v=20261212-1026" />
-  <link rel="stylesheet" href="css/chart-pro/drawings.css?v=20261212-1026" />
-  <link rel="stylesheet" href="css/chart-pro/drawing-props.css?v=20261212-1026" />
-  <link rel="stylesheet" href="css/chart-page.css?v=20261212-1026" />
-  <script src="js/lightweight-charts.js?v=20261212-1026"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261212-1046" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261212-1046" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1046" />
+  <link rel="stylesheet" href="css/layout.css?v=20261212-1046" />
+  <link rel="stylesheet" href="css/chart-pro/drawings.css?v=20261212-1046" />
+  <link rel="stylesheet" href="css/chart-pro/drawing-props.css?v=20261212-1046" />
+  <link rel="stylesheet" href="css/chart-page.css?v=20261212-1046" />
+  <script src="js/lightweight-charts.js?v=20261212-1046"></script>
 </head>
 <body class="rail-md has-side-rail ch-page" data-rail-watchlist>
   <div id="app-shell-top"></div>
@@ -125,29 +125,29 @@
   <div id="indicatorMenu" class="indicator-menu" style="display:none;"></div>
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261212-1026"></script>
-  <script src="js/config.js?v=20261212-1026"></script>
-  <script src="js/api.js?v=20261212-1026"></script>
-  <script src="js/mock-data.js?v=20261212-1026"></script>
-  <script src="js/data-service.js?v=20261212-1026"></script>
-  <script src="js/live-feed.js?v=20261212-1026"></script>
-  <script src="js/ui-components.js?v=20261212-1026"></script>
-  <script src="js/tool-panels.js?v=20261212-1026"></script>
-  <script src="js/side-panel.js?v=20261212-1026"></script>
+  <script src="js/icons.js?v=20261212-1046"></script>
+  <script src="js/config.js?v=20261212-1046"></script>
+  <script src="js/api.js?v=20261212-1046"></script>
+  <script src="js/mock-data.js?v=20261212-1046"></script>
+  <script src="js/data-service.js?v=20261212-1046"></script>
+  <script src="js/live-feed.js?v=20261212-1046"></script>
+  <script src="js/ui-components.js?v=20261212-1046"></script>
+  <script src="js/tool-panels.js?v=20261212-1046"></script>
+  <script src="js/side-panel.js?v=20261212-1046"></script>
   <!-- Drawing + indicator engines (copied unchanged from the live frontend) -->
-  <script src="js/chart-pro/axis-format.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/tv-icons.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/drawing-core.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/drawings.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/toolbarConfig.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/drawing-toolbar.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/indicators.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/drawing-props.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/drawing-props-wire.js?v=20261212-1026"></script>
-  <script src="js/chart-pro/tool-style-memory.js?v=20261212-1026"></script>
-  <script src="js/candle-countdown.js?v=20261212-1026"></script>
-  <script src="js/chart-trading.js?v=20261212-1026"></script>
-  <script src="js/chart-page.js?v=20261212-1026"></script>
+  <script src="js/chart-pro/axis-format.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/tv-icons.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/drawing-core.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/drawings.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/toolbarConfig.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/drawing-toolbar.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/indicators.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/drawing-props.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/drawing-props-wire.js?v=20261212-1046"></script>
+  <script src="js/chart-pro/tool-style-memory.js?v=20261212-1046"></script>
+  <script src="js/candle-countdown.js?v=20261212-1046"></script>
+  <script src="js/chart-trading.js?v=20261212-1046"></script>
+  <script src="js/chart-page.js?v=20261212-1046"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
@@ -161,6 +161,22 @@
 
       var sheetEl = document.getElementById('rightActionSheet');
       var sheetCtrl = UI.initRightSheet({ onPanelChange: function (panel) { renderSheet(panel); } });
+      /* while the Trade / Alerts / ... panel is open over the chart, the chart ends where the panel begins, so the price axis
+         and the order lines stay visible (it used to slide in over them) */
+      (function () {
+        var main = document.querySelector('.ch-wrapper > .dash-main'), t = 0;
+        function fit() {
+          if (!main) return;
+          main.style.paddingRight = '';
+          if (sheetEl.getAttribute('data-open') !== 'true' || !window.matchMedia('(min-width: 1200px)').matches) return;
+          var over = Math.round(main.getBoundingClientRect().right - sheetEl.getBoundingClientRect().left);
+          if (over > 0 && over < main.clientWidth * 0.6) main.style.paddingRight = over + 'px';
+        }
+        function later() { fit(); clearTimeout(t); t = setTimeout(fit, 380); }       // again once the slide-in has finished
+        new MutationObserver(later).observe(sheetEl, { attributes: true, attributeFilter: ['data-open'] });
+        sheetEl.addEventListener('transitionend', function (e) { if (e.target === sheetEl) fit(); });       // exactly when the slide-in / out ends
+        window.addEventListener('resize', later);
+      })();
 
       /* Watchlist + Top Movers: one rail button shows / hides the panel */
       var sidePanel = LEVERAGE_SIDEPANEL.init({
@@ -234,7 +250,7 @@
           tfOpen(false);
         });
       });
-      document.getElementById('chTradeBtn').addEventListener('click', function () { sheetTicker = inst.symbol; sheetCtrl.open('trade'); });
+      document.getElementById('chTradeBtn').addEventListener('click', function () { sheetTicker = inst.symbol; sheetCtrl.open('trade'); chartCtl.startOrder(); });   /* the order lines appear on the chart too */
 
       /* Positions panel (below the chart) */
       var posBtn = document.getElementById('chPosBtn'), posPanel = document.getElementById('chPositions');

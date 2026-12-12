@@ -1030,6 +1030,7 @@
     close: function (id) { var r = D.closePosition(id); return Promise.resolve(r ? { ok: true, pnl: r.pnl } : { ok: false, error: 'Position not found.' }); },
     setLevels: function (id, sl, tp) { return Promise.resolve(D.updatePositionLevels(id, sl, tp)); },
     pending: function () { return Promise.resolve({ ok: true, orders: [] }); },               // demo limit orders fill at once: nothing ever waits
+    setOrderLevels: function () { return Promise.resolve({ ok: false, error: 'There are no pending orders in demo mode.' }); },
     cancel: function () { return Promise.resolve({ ok: false, error: 'There are no pending orders in demo mode.' }); }
   };
   D.getPendingOrders = function () { return []; };
@@ -1223,6 +1224,19 @@
         }, function (e) { return { ok: false, error: D.auth.errorText(e), status: e.status }; });
       },
       pending: function () { return loadPending(); },
+      /* move the target / stop of a pending limit order (null = leave that one as it is); the server applies the same rules as for an open position */
+      setOrderLevels: function (id, sl, tp) {
+        if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
+        var body = { order_id: Number(id) };
+        if (sl != null) body.stop_loss = Number(sl);
+        if (tp != null) body.take_profit = Number(tp);
+        return API.post('/api/trade/amend-order', body, { retries: 0, timeout: 20000 }).then(function () {
+          return D.trading.refresh().then(function () { return { ok: true }; });
+        }, function (e) {
+          if (e.status === 404) return D.trading.refresh(true).then(function () { return { ok: false, gone: true, status: 404, error: 'That order is no longer pending: it may have just filled.' }; });
+          return { ok: false, error: D.auth.errorText(e), status: e.status };
+        });
+      },
       cancel: function (id) {
         if (!D.getUser().loggedIn) return Promise.resolve(needLogin());
         return API.post('/api/trade/cancel-order', { order_id: Number(id) }, { retries: 0, timeout: 20000 }).then(function (r) {
