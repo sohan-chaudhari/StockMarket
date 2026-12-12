@@ -1089,6 +1089,20 @@ _event_loop_lag_history: "deque" = deque(maxlen=7200)
 _INDEX_DAILY_BACKFILL_INTERVAL_S = 1800
 _last_stack_dump_ts = 0.0
 
+
+def _dump_thread_stacks(max_frames: int = 8) -> None:
+    """Print every thread's Python stack (innermost frames last), GIL-safe."""
+    try:
+        import sys as _sys, traceback as _tb
+        names = {t.ident: t.name for t in threading.enumerate()}
+        out = ["[Monitor] Thread stacks (event loop stalled):"]
+        for ident, frame in _sys._current_frames().items():
+            out.append(f"--- {names.get(ident, '?')} ({ident})")
+            out.extend(l.rstrip() for l in _tb.format_stack(frame)[-max_frames:])
+        print("\n".join(out), flush=True)
+    except Exception as e:
+        print(f"[Monitor] stack dump failed: {e}")
+
 async def _event_loop_lag_probe():
     loop = asyncio.get_event_loop()
     next_expected = loop.time() + _EVENT_LOOP_PROBE_INTERVAL
@@ -1107,15 +1121,19 @@ async def _event_loop_lag_probe():
             if now - _event_loop_lag_last_warn > 60:
                 print(f"[Monitor] Event loop lag {lag_ms:.0f}ms exceeds 500ms threshold")
                 # INCIDENT-DIAGNOSTIC: a synchronous block never appears in asyncio task
-                # stacks, so dump every thread's native stack instead. Bounded: at most one
-                # dump per 60 s, single 1 s timer, repeats disabled. Diagnostics only.
+                # stacks, so dump every thread's stack. Bounded: at most one dump per 60 s.
+                # NOT faulthandler.dump_traceback_later: its watchdog reads other threads'
+                # frames from a C thread without the GIL while they run, and on Windows that
+                # crashed the whole process (exit 0xC0000005, cut off mid-dump) whenever a page
+                # load stalled the loop for 2 s. _dump_thread_stacks takes the GIL, so it is safe.
                 try:
                     global _last_stack_dump_ts
                     _now_dump = time.time()
                     if lag_ms >= 2000 and (_now_dump - _last_stack_dump_ts) >= 60:
                         _last_stack_dump_ts = _now_dump
-                        import faulthandler
-                        faulthandler.dump_traceback_later(1, repeat=False)
+                        _t = threading.Timer(1.0, _dump_thread_stacks)
+                        _t.daemon = True
+                        _t.start()
                 except Exception:
                     pass
                 _event_loop_lag_last_warn = now
