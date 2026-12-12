@@ -165,6 +165,18 @@
         var hist = (opts.history && opts.history.length) ? opts.history : [];
         var all = hist.concat(points);
         series.setData(all.map(function (p) { return { time: p.time, value: p.close }; }));
+        // opts.onHover(bar | null): the bar under the pointer (null when it leaves) - lets a page show that bar's O / H / L / C / V
+        if (typeof opts.onHover === 'function') {
+          var byTime = null, byLen = -1;
+          chart.subscribeCrosshairMove(function (m) {
+            if (destroyed) return;
+            if (!byTime || byLen !== all.length) {                     // rebuilt when older bars were loaded in
+              byTime = {}; byLen = all.length;
+              all.forEach(function (p) { byTime[p.time] = p; });
+            }
+            opts.onHover(m && m.time != null && byTime[m.time] ? byTime[m.time] : null);
+          });
+        }
         // show the chosen period; earlier bars are one scroll / zoom-out away
         showMain = function () {
           if (opts.visibleBars && opts.visibleBars < all.length) chart.timeScale().setVisibleLogicalRange({ from: all.length - opts.visibleBars - 0.5, to: all.length + 1 });

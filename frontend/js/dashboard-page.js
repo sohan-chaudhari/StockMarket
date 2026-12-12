@@ -52,15 +52,37 @@
   var lastBarTime = null;
   var sheetTradeTicker = null;       // the Trade panel starts with nothing picked: the user searches for the stock (it remembers the last pick while this page is open)
 
+  /* price, how many points it is up / down on the day, and the % - one colour for both */
+  function paintQuote(inst, pct, pos) {
+    var cls = 'ui-mono minichart-chg ' + (pos ? 'ui-text-green' : 'ui-text-red');
+    document.getElementById('minichartPrice').textContent = UI.fmtNum(inst.price);
+    var d = document.getElementById('minichartDelta'), c = document.getElementById('minichartChange');
+    var pts = inst.prevClose ? inst.price - inst.prevClose : 0;
+    d.textContent = (pts >= 0 ? '+' : '\u2212') + UI.fmtNum(Math.abs(pts)); d.className = cls;
+    c.textContent = (pos ? '+' : '') + pct.toFixed(2) + '%'; c.className = cls;
+    if (!hoverBar) paintOhlc(null);
+  }
+
+  /* O / H / L / C / V under the chart: the day's values, or the bar under the pointer */
+  var hoverBar = null;
+  function fmtVolume(v) { return v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'K' : String(Math.round(v)); }
+  function paintOhlc(b) {
+    var inst = D.findInstrument(currentIndex);
+    var o = b ? b.open : (inst.open || inst.prevClose || inst.price), h = b ? b.high : (inst.high || inst.price), l = b ? b.low : (inst.low || inst.price);
+    var c = b ? b.close : inst.price, v = b ? b.volume : inst.volume;
+    document.getElementById('mcO').textContent = UI.fmtNum(o);
+    document.getElementById('mcH').textContent = UI.fmtNum(h);
+    document.getElementById('mcL').textContent = UI.fmtNum(l);
+    var cEl = document.getElementById('mcC'); cEl.textContent = UI.fmtNum(c); cEl.style.color = c >= o ? 'var(--market-green)' : 'var(--market-red)';
+    document.getElementById('mcV').textContent = v > 0 ? fmtVolume(v) : '\u2014';
+  }
+
   function renderMinichart() {
     var inst = D.findInstrument(currentIndex);
     var pct = D.pctChange(inst);
     var pos = pct >= 0;
 
-    document.getElementById('minichartPrice').textContent = UI.fmtNum(inst.price);
-    var chgEl = document.getElementById('minichartChange');
-    chgEl.textContent = (pos ? '+' : '') + pct.toFixed(2) + '%';
-    chgEl.className = 'ui-mono minichart-chg ' + (pos ? 'ui-text-green' : 'ui-text-red');
+    paintQuote(inst, pct, pos);
     document.getElementById('minichartOpenLink').href = 'overview.html?ticker=' + encodeURIComponent(currentIndex);
 
     var token = ++miniToken, wantIndex = currentIndex, wantRange = currentRange;
@@ -72,21 +94,14 @@
       lastBarTime = series.length ? series[series.length - 1].time : null;
       if (!series.length) {
         box.innerHTML = '<div class="ui-empty" style="padding:50px 0;"><p>' + (res.error ? 'Could not load chart data.' : 'No chart data for this range yet.') + '</p></div>';
-        ['mcPeak', 'mcLow', 'mcAvg'].forEach(function (id) { document.getElementById(id).textContent = '—'; });
         return;
       }
-      function showStats(list) {                                // Peak / Low / Avg of the bars in view
-        var vals = list.map(function (p) { return p.close; });
-        document.getElementById('mcPeak').textContent = UI.fmtNum(Math.max.apply(null, vals));
-        document.getElementById('mcLow').textContent = UI.fmtNum(Math.min.apply(null, vals));
-        document.getElementById('mcAvg').textContent = UI.fmtNum(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length);
-      }
-      showStats(res.visibleBars ? series.slice(-res.visibleBars) : series);
+      hoverBar = null; paintOhlc(null);
 
       activeChartInstance = C.renderLineAreaChart(
         box, series,
         { isPositive: pos, compact: false, mode: 'area', history: res.history, range: wantRange,
-          bar: res.bar, visibleBars: res.visibleBars, hasMore: res.hasMore, onVisible: showStats,
+          bar: res.bar, visibleBars: res.visibleBars, hasMore: res.hasMore, onHover: function (b) { hoverBar = b; paintOhlc(b); },
           loadOlder: res.bar ? function () { return D.getOlderSeries(wantIndex, wantRange); } : null }
       );
     });
@@ -365,10 +380,7 @@
       var inst = D.findInstrument(currentIndex);
       var pct = D.pctChange(inst);
       var pos = pct >= 0;
-      document.getElementById('minichartPrice').textContent = UI.fmtNum(inst.price);
-      var chgEl = document.getElementById('minichartChange');
-      chgEl.textContent = (pos ? '+' : '') + pct.toFixed(2) + '%';
-      chgEl.className = 'ui-mono minichart-chg ' + (pos ? 'ui-text-green' : 'ui-text-red');
+      paintQuote(inst, pct, pos);
       if (activeChartInstance && activeChartInstance.series && lastBarTime) {
         activeChartInstance.series.update({ time: lastBarTime, value: inst.price });
       }

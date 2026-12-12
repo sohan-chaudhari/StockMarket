@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261212-0942" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261212-0942" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261212-0942" />
-  <link rel="stylesheet" href="css/layout.css?v=20261212-0942" />
-  <script defer src="js/lightweight-charts.js?v=20261212-0942"></script>
+  <link rel="stylesheet" href="css/tokens.css?v=20261212-1026" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261212-1026" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1026" />
+  <link rel="stylesheet" href="css/layout.css?v=20261212-1026" />
+  <script defer src="js/lightweight-charts.js?v=20261212-1026"></script>
 </head>
 <body class="rail-md has-side-rail">
   <div id="app-shell-top"></div>
@@ -37,6 +37,7 @@
                 <option value="MIDCAP">MIDCAP 100</option>
               </select>
               <span class="ui-mono minichart-price" id="minichartPrice">--</span>
+              <span class="ui-mono minichart-chg" id="minichartDelta">--</span>
               <span class="ui-mono minichart-chg" id="minichartChange">--</span>
             </div>
             <div class="ui-toggle-group" id="minichartRangeGroup">
@@ -51,9 +52,11 @@
           </div>
           <div class="ui-card-footer">
             <div class="ui-mono minichart-stats">
-              <span>Peak <span id="mcPeak" class="minichart-stat-val">--</span></span>
-              <span>Low <span id="mcLow" class="minichart-stat-val">--</span></span>
-              <span>Avg <span id="mcAvg" class="minichart-stat-val">--</span></span>
+              <span>O <span id="mcO" class="minichart-stat-val">--</span></span>
+              <span>H <span id="mcH" class="minichart-stat-val">--</span></span>
+              <span>L <span id="mcL" class="minichart-stat-val">--</span></span>
+              <span>C <span id="mcC" class="minichart-stat-val">--</span></span>
+              <span>V <span id="mcV" class="minichart-stat-val">--</span></span>
             </div>
             <a class="panel-link" id="minichartOpenLink" href="overview.html?ticker=NIFTY">View overview <svg data-icon="chevron-right" data-size="14"></svg></a>
           </div>
@@ -181,16 +184,16 @@
   </div>
 
 
-  <script src="js/icons.js?v=20261212-0942"></script>
-  <script src="js/config.js?v=20261212-0942"></script>
-  <script src="js/api.js?v=20261212-0942"></script>
-  <script src="js/mock-data.js?v=20261212-0942"></script>
-  <script src="js/data-service.js?v=20261212-0942"></script>
-  <script src="js/live-feed.js?v=20261212-0942"></script>
-  <script src="js/ui-components.js?v=20261212-0942"></script>
-  <script src="js/tool-panels.js?v=20261212-0942"></script>
-  <script src="js/side-panel.js?v=20261212-0942"></script>
-  <script src="js/chart-helpers.js?v=20261212-0942"></script>
-  <script src="js/dashboard-page.js?v=20261212-0942"></script>
+  <script src="js/icons.js?v=20261212-1026"></script>
+  <script src="js/config.js?v=20261212-1026"></script>
+  <script src="js/api.js?v=20261212-1026"></script>
+  <script src="js/mock-data.js?v=20261212-1026"></script>
+  <script src="js/data-service.js?v=20261212-1026"></script>
+  <script src="js/live-feed.js?v=20261212-1026"></script>
+  <script src="js/ui-components.js?v=20261212-1026"></script>
+  <script src="js/tool-panels.js?v=20261212-1026"></script>
+  <script src="js/side-panel.js?v=20261212-1026"></script>
+  <script src="js/chart-helpers.js?v=20261212-1026"></script>
+  <script src="js/dashboard-page.js?v=20261212-1026"></script>
 </body>
 </html>
