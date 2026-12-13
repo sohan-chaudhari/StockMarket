@@ -99,12 +99,29 @@ Base = declarative_base()
 
 USER_STATEMENT_TIMEOUT_MS = int(os.getenv("USER_STATEMENT_TIMEOUT_MS", "15000"))
 
+# The request timeout is applied with SET LOCAL at the start of every
+# transaction of a request session, never with a plain SET: behind PgBouncer
+# in transaction pooling mode a plain SET stays on the shared server
+# connection and leaks into other clients' transactions (and, even direct,
+# it leaked into whatever later borrowed the same pooled connection).
+# PgBouncer also drops the "options" startup parameter, so the 30s ceiling
+# in _connect_args is set on the database role there instead
+# (ALTER ROLE ... IN DATABASE ... SET statement_timeout).
+from sqlalchemy import event as _sa_event, text as _sa_text
+
+
+@_sa_event.listens_for(SessionLocal, "after_begin")
+def _apply_request_statement_timeout(session, transaction, connection):
+    ms = session.info.get("statement_timeout_ms")
+    if ms:
+        connection.exec_driver_sql(f"SET LOCAL statement_timeout = '{int(ms)}'")
+
+
 def get_db():
     db = SessionLocal()
     try:
         if USER_STATEMENT_TIMEOUT_MS:
-            from sqlalchemy import text as _sa_text
-            db.execute(_sa_text(f"SET statement_timeout = '{USER_STATEMENT_TIMEOUT_MS}'"))
+            db.info["statement_timeout_ms"] = USER_STATEMENT_TIMEOUT_MS
         yield db
     finally:
         db.close()
