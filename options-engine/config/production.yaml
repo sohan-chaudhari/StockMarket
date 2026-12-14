@@ -94,4 +94,4 @@ email:
 auth:
   jwt_secret_key: '${JWT_SECRET_KEY}'
   token_expiry_hours: 24
-paper_trading_enabled: true
+paper_trading_enabled: false   # 2026-12-14: off until we decide on paper trading (4 users have auto-execute on)

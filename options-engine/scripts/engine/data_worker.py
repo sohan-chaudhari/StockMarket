@@ -2538,6 +2538,8 @@ class DataWorker:
             covered: set[str] = set()
             _now_ts = time.time()
             _batch_due = (_now_ts - self._last_batch_ts.get(symbol, 0.0)) >= 300.0
+            if hasattr(self.engine.api_client, "fetch_option_greeks"):
+                _batch_due = True   # LEVERAGE feed: batch data is local, no broker call
             if tokens and _batch_due:
                 # apply_paise_conversion=False: AngelOne's getMarketData already
                 # returns option LTP in rupees; the >500 paise heuristic corrupts

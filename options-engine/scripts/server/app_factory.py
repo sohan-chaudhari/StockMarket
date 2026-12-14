@@ -309,14 +309,19 @@ def create_app():
         engine_state.scheduler.add_job(func=_cleanup_blacklist, trigger="cron", hour=3, minute=0, id="cleanup_blacklist")
         engine_state.scheduler.add_job(func=_cleanup_login_attempts, trigger="cron", hour=3, minute=5, id="cleanup_login_attempts")
         # 2026-11-02: the analytics history tables had no retention policy at all.
-        try:
+        # 2026-12-14: this job DELETES rows; it now only runs when
+        # ENGINE_HISTORY_CLEANUP=1 is set explicitly.
+        if os.environ.get("ENGINE_HISTORY_CLEANUP") != "1":
+            logger.info("[RETENTION] history cleanup NOT registered (set ENGINE_HISTORY_CLEANUP=1 to enable)")
+        else:
+          try:
             engine_state.scheduler.add_job(
                 func=get_db_manager().cleanup_history,
                 trigger="cron", hour=3, minute=15,
                 id="cleanup_history", replace_existing=True,
             )
             logger.info("[RETENTION] daily history cleanup registered (03:15)")
-        except Exception as _ret_err:
+          except Exception as _ret_err:
             logger.warning("[RETENTION] could not register cleanup job: %s", _ret_err)
 
     # Paper trading order monitoring (TP/SL/EOD fills checked every 10s)

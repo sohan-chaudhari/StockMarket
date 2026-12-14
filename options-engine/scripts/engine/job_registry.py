@@ -42,6 +42,13 @@ JOBS_DEF = [
 ]
 
 
+# Off in ENGINE_FEED=leverage mode (see create_scheduler).
+FEED_DISABLED_JOBS = (
+    "fetch_historical_all", "persist_live_candles", "fetch_futures_oi",
+    "compute_vol_surface", "eod_backfill",
+)
+
+
 def _is_market_hours() -> bool:
     """Return True during NSE trading hours (weekdays 09:15–15:30 IST)."""
     now = datetime.now(IST)
@@ -97,7 +104,18 @@ def create_scheduler(engine, scheduler_config: dict | None = None) -> Background
     Returns:
         A configured BackgroundScheduler (not yet started).
     """
-    config = scheduler_config or {}
+    config = dict(scheduler_config or {})
+    try:
+        from src.api.leverage_feed_client import feed_enabled
+        if feed_enabled():
+            # Jobs that need AngelOne directly, or write index candles that now
+            # come from the workspace DB, are off; the chain refreshes every 20s.
+            for _jid in FEED_DISABLED_JOBS:
+                config[_jid] = {"enabled": False}
+            config["fetch_greeks"] = {"seconds": 20}
+            logger.info("[Scheduler] LEVERAGE feed: disabled %s", ", ".join(FEED_DISABLED_JOBS))
+    except Exception as _e:
+        logger.warning("[Scheduler] feed check failed: %s", _e)
     stagger = config.get("cooldown_on_startup", 5)
     monitor = JobMonitor()
 

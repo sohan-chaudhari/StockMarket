@@ -532,6 +532,13 @@ class SignalEngine:
         from src.api.angelone_client import get_angel_client
         import os
 
+        # ENGINE_FEED=leverage: market data comes from the LEVERAGE backend
+        # (which holds the AngelOne session); no broker login here.
+        from src.api.leverage_feed_client import feed_enabled, LeverageFeedClient
+        if feed_enabled():
+            logger.warning("[LEVERAGE-FEED] ENGINE_FEED=leverage — using the LEVERAGE backend, no AngelOne login")
+            return LeverageFeedClient()
+
         # WEEKEND_MODE bypass: when set, skip AngelOne login. The diagnostic
         # (inject_index_tick + SSE) doesn't need a live broker connection.
         # All real-WS tick paths are also blocked in data_worker when
@@ -570,6 +577,13 @@ class SignalEngine:
         trigger a re-login instead of silently serving a frozen chain.
         """
         from scripts.engine.greeks_fetcher import fetch_option_greeks_ex
+
+        if hasattr(self.api_client, "fetch_option_greeks"):   # LEVERAGE feed
+            contracts, reason = self.api_client.fetch_option_greeks(symbol)
+            self.last_greeks_reason = reason
+            if reason not in ("ok", "empty", "no_expiries"):
+                logger.warning("[GREEKS] %s feed fetch failed: reason=%s", symbol, reason)
+            return contracts
 
         contracts, reason = fetch_option_greeks_ex(
             self.api_client, self.auth_token, self.api_client.config,
