@@ -245,6 +245,7 @@ from routers.auth_router import router as auth_router
 from routers.trade_router import router as trade_router
 from routers.option_chain_router import router as option_chain_router
 from routers.watchlist_router import router as watchlist_router
+from routers.options_engine_router import router as options_engine_router
 from price_poller import PricePoller, CriticalIndexPoller
 
 # ── Dynamic ticker viewership manager ──
@@ -2597,6 +2598,7 @@ app.include_router(trade_router, prefix="/api/trade")
 # can be added (and flagged) under the same namespace.
 app.include_router(option_chain_router, prefix="/api/options")
 app.include_router(watchlist_router, prefix="/api/watchlist")
+app.include_router(options_engine_router, prefix="/api/engine")
 
 # ==================== BATCH LIVE PRICES ====================
 
