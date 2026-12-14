@@ -31,7 +31,7 @@ Key rules:
 import threading
 import time
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass
 
 from config import load_retention_policy
@@ -64,6 +64,59 @@ class RetentionRule:
     # week is present among the source rows; otherwise it is kept as it is.
     keep_existing: bool = False
     rebuild_lower_if_complete: bool = False
+    # Ticker scoping. only_tickers limits the rule to those tickers; exclude_tickers skips them. Used to keep the index
+    # candles the option engine reads (and their ETF volume source) at 5m longer than everything else: the general 5m rule
+    # excludes them and a second 5m rule, with a longer window, applies only to them. A scoped rule needs its own job_name
+    # so its retention_jobs checkpoint/completion rows are not confused with the general rule's.
+    only_tickers: Optional[Tuple[str, ...]] = None
+    exclude_tickers: Tuple[str, ...] = ()
+    job_name: Optional[str] = None
+
+    @property
+    def job_type(self) -> str:
+        return retention_job_type(self.source_tf, self.target_tf, self.job_name)
+
+
+def retention_job_type(source_tf: str, target_tf: str, job_name: Optional[str] = None) -> str:
+    """The retention_jobs.job_type for a policy rule (also used by the scheduler's once-a-day check)."""
+    return job_name or f"{source_tf}_to_{target_tf}"
+
+
+def rules_from_policy(cfg: Optional[dict] = None) -> List[RetentionRule]:
+    """Build RetentionRules from the policy. The one builder used by the service and by the manual
+    tools (run_retention_step.py, retention_dryrun.py), so none of them can drop a field such as
+    the ticker scoping."""
+    if cfg is None:
+        cfg = load_retention_policy()
+    return [
+        RetentionRule(
+            source_tf=entry["source_tf"],
+            target_tf=entry["target_tf"],
+            after_days=entry.get("after_days", 0),
+            after_trading_sessions=entry.get("after_trading_sessions"),
+            batch_size=entry.get("batch_size", 200),
+            volume_tolerance=float(entry.get("volume_tolerance", 0.0)),
+            keep_higher_existing=bool(entry.get("keep_higher_existing", False)),
+            keep_existing=bool(entry.get("keep_existing", False)),
+            rebuild_lower_if_complete=bool(entry.get("rebuild_lower_if_complete", False)),
+            only_tickers=tuple(entry["only_tickers"]) if entry.get("only_tickers") else None,
+            exclude_tickers=tuple(entry.get("exclude_tickers") or ()),
+            job_name=entry.get("job_name"),
+        )
+        for entry in cfg.get("retention_policy", [])
+    ]
+
+
+def rule_ticker_scope_sql(rule: RetentionRule) -> Tuple[str, dict]:
+    """SQL fragment (" AND ...") + params limiting a raw candles query to the rule's tickers."""
+    sql, params = "", {}
+    if rule.only_tickers is not None:
+        sql += " AND ticker = ANY(:only_tickers)"
+        params["only_tickers"] = list(rule.only_tickers)
+    if rule.exclude_tickers:
+        sql += " AND NOT (ticker = ANY(:exclude_tickers))"
+        params["exclude_tickers"] = list(rule.exclude_tickers)
+    return sql, params
 
 
 class RetentionService:
@@ -80,21 +133,7 @@ class RetentionService:
 
     # ── Policy ──────────────────────────────────────────────────────────
     def load_policy(self) -> List[RetentionRule]:
-        cfg = load_retention_policy()
-        return [
-            RetentionRule(
-                source_tf=entry["source_tf"],
-                target_tf=entry["target_tf"],
-                after_days=entry.get("after_days", 0),
-                after_trading_sessions=entry.get("after_trading_sessions"),
-                batch_size=entry.get("batch_size", 200),
-                volume_tolerance=float(entry.get("volume_tolerance", 0.0)),
-                keep_higher_existing=bool(entry.get("keep_higher_existing", False)),
-                keep_existing=bool(entry.get("keep_existing", False)),
-                rebuild_lower_if_complete=bool(entry.get("rebuild_lower_if_complete", False)),
-            )
-            for entry in cfg.get("retention_policy", [])
-        ]
+        return rules_from_policy()
 
     @staticmethod
     def _session_cutoff(sessions: int, now: datetime) -> datetime:
@@ -181,7 +220,7 @@ class RetentionService:
         total_source = 0
         total_target = 0
         last_ticker = None
-        job_type = f"{rule.source_tf}_to_{rule.target_tf}"
+        job_type = rule.job_type
         self._kept_for_review = {}
         self._rebuilt = {}
         try:
@@ -304,6 +343,10 @@ class RetentionService:
                 Candle.timestamp < cutoff,
                 Candle.is_completed == True,
             )
+            if rule.only_tickers is not None:
+                query = query.filter(Candle.ticker.in_(rule.only_tickers))
+            if rule.exclude_tickers:
+                query = query.filter(Candle.ticker.notin_(rule.exclude_tickers))
             if last_ticker:
                 query = query.filter(Candle.ticker > last_ticker)
             rows = query.distinct().order_by(Candle.ticker.asc()).limit(batch_size).all()

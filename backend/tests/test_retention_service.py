@@ -25,6 +25,10 @@ class TestRetentionService(unittest.TestCase):
             resample_svc=self.resample_svc,
         )
 
+    def _general_policy(self):
+        """The policy minus ticker-scoped rules (the option-engine 5m rule): the all-tickers pyramid."""
+        return [r for r in self.service.load_policy() if r.only_tickers is None]
+
     # ── Policy ─────────────────────────────────────────────────────────
     def test_load_policy(self):
         """Chain A rules use after_trading_sessions; Chain B rules use
@@ -33,7 +37,7 @@ class TestRetentionService(unittest.TestCase):
         precedence: a populated after_trading_sessions always wins, so a
         Chain B rule meant to use after_days must leave it unset)."""
         rules = self.service.load_policy()
-        self.assertEqual(len(rules), 6)
+        self.assertEqual(len(rules), 7)
         intraday_tfs = {"5m", "15m", "30m", "1h"}
         daily_tfs = {"1D", "1W"}
         for rule in rules:
@@ -49,7 +53,7 @@ class TestRetentionService(unittest.TestCase):
 
     def test_intraday_chain_pyramid_order(self):
         """Chain A: ascending single-source pyramid 5m→15m→30m→1h→4h."""
-        rules = self.service.load_policy()
+        rules = self._general_policy()
         intraday = [r for r in rules if r.source_tf in ("5m", "15m", "30m", "1h")]
         sources = [r.source_tf for r in intraday]
         targets = [r.target_tf for r in intraday]
@@ -58,7 +62,7 @@ class TestRetentionService(unittest.TestCase):
 
     def test_intraday_chain_boundaries_increasing(self):
         """Boundaries must be strictly increasing (60 < 120 < 180 < 365 sessions)"""
-        rules = self.service.load_policy()
+        rules = self._general_policy()
         intraday = [r for r in rules if r.source_tf in ("5m", "15m", "30m", "1h")]
         sessions = [r.after_trading_sessions for r in intraday]
         self.assertEqual(sessions, [60, 120, 180, 365])
@@ -87,7 +91,7 @@ class TestRetentionService(unittest.TestCase):
         return datetime.combine(cur, datetime.min.time())
 
     def test_5m_to_15m_boundary(self):
-        rules = {(r.source_tf, r.target_tf): r for r in self.service.load_policy()}
+        rules = {(r.source_tf, r.target_tf): r for r in self._general_policy()}
         rule = rules[("5m", "15m")]
         self.assertEqual(rule.after_trading_sessions, 60)
         now = datetime(2026, 8, 10, 2, 0, 0)
@@ -95,7 +99,7 @@ class TestRetentionService(unittest.TestCase):
             self.assertEqual(self.service._compute_cutoff(rule, now), self._sessions_back(now, 60))
 
     def test_15m_to_30m_boundary(self):
-        rules = {(r.source_tf, r.target_tf): r for r in self.service.load_policy()}
+        rules = {(r.source_tf, r.target_tf): r for r in self._general_policy()}
         rule = rules[("15m", "30m")]
         self.assertEqual(rule.after_trading_sessions, 120)
         now = datetime(2026, 8, 10, 2, 0, 0)
@@ -103,7 +107,7 @@ class TestRetentionService(unittest.TestCase):
             self.assertEqual(self.service._compute_cutoff(rule, now), self._sessions_back(now, 120))
 
     def test_30m_to_1h_boundary(self):
-        rules = {(r.source_tf, r.target_tf): r for r in self.service.load_policy()}
+        rules = {(r.source_tf, r.target_tf): r for r in self._general_policy()}
         rule = rules[("30m", "1h")]
         self.assertEqual(rule.after_trading_sessions, 180)
         now = datetime(2026, 8, 10, 2, 0, 0)
@@ -111,7 +115,7 @@ class TestRetentionService(unittest.TestCase):
             self.assertEqual(self.service._compute_cutoff(rule, now), self._sessions_back(now, 180))
 
     def test_1h_to_4h_boundary(self):
-        rules = {(r.source_tf, r.target_tf): r for r in self.service.load_policy()}
+        rules = {(r.source_tf, r.target_tf): r for r in self._general_policy()}
         rule = rules[("1h", "4h")]
         self.assertEqual(rule.after_trading_sessions, 365)
         now = datetime(2026, 8, 10, 2, 0, 0)
@@ -154,7 +158,7 @@ class TestRetentionService(unittest.TestCase):
     def test_1d_to_1w_boundary_cutoff(self):
         """1D->1W cutoff is aligned to the Monday of the 730-day boundary week,
         preventing partial-week promotion (B-1 fix)."""
-        rules = {(r.source_tf, r.target_tf): r for r in self.service.load_policy()}
+        rules = {(r.source_tf, r.target_tf): r for r in self._general_policy()}
         rule = rules[("1D", "1W")]
         now = datetime(2026, 8, 10, 2, 0, 0)
         cutoff = self.service._compute_cutoff(rule, now)
@@ -165,7 +169,7 @@ class TestRetentionService(unittest.TestCase):
     def test_1w_to_1m_boundary_cutoff(self):
         """1W->1M cutoff is aligned to the first day of the 1825-day boundary
         month, preventing partial-month promotion (B-1 fix)."""
-        rules = {(r.source_tf, r.target_tf): r for r in self.service.load_policy()}
+        rules = {(r.source_tf, r.target_tf): r for r in self._general_policy()}
         rule = rules[("1W", "1M")]
         now = datetime(2026, 8, 10, 2, 0, 0)
         cutoff = self.service._compute_cutoff(rule, now)
@@ -340,7 +344,7 @@ class TestRetentionService(unittest.TestCase):
                    return_value=datetime(2026, 8, 8, 2, 0, 0)):
             self.service.run_cycle()
         self.assertEqual(captured, [
-            ("1W", "1M"), ("1D", "1W"), ("1h", "4h"), ("30m", "1h"), ("15m", "30m"), ("5m", "15m"),
+            ("1W", "1M"), ("1D", "1W"), ("1h", "4h"), ("30m", "1h"), ("15m", "30m"), ("5m", "15m"), ("5m", "15m"),
         ])
 
     # ── Rolling-boundary scenarios (item requirement: prove the configured
@@ -502,7 +506,110 @@ class TestRetentionService(unittest.TestCase):
 
     def test_get_stats_policy_count(self):
         stats = self.service.get_stats()
-        self.assertEqual(stats["policy_rules"], 6)
+        self.assertEqual(stats["policy_rules"], 7)
+
+
+
+class TestOptionEngineTickerScoping(unittest.TestCase):
+    """NIFTY / BANKNIFTY and their volume source NIFTYBEES / BANKBEES keep 5m for 125 sessions
+    (the option engine reads up to 120 days of 5m); every other ticker keeps 60."""
+
+    OPT = ("NIFTY", "BANKNIFTY", "NIFTYBEES", "BANKBEES")
+
+    def setUp(self):
+        self.service = RetentionService(db_session_factory=MagicMock(), resample_svc=MagicMock())
+        self.rules_5m = [r for r in self.service.load_policy() if (r.source_tf, r.target_tf) == ("5m", "15m")]
+
+    def test_two_disjoint_5m_rules(self):
+        self.assertEqual(len(self.rules_5m), 2)
+        general = [r for r in self.rules_5m if r.only_tickers is None][0]
+        option = [r for r in self.rules_5m if r.only_tickers is not None][0]
+        self.assertEqual(general.after_trading_sessions, 60)
+        self.assertEqual(set(general.exclude_tickers), set(self.OPT))
+        self.assertEqual(option.after_trading_sessions, 125)
+        self.assertEqual(set(option.only_tickers), set(self.OPT))
+        self.assertEqual(option.exclude_tickers, ())
+
+    def test_job_types_are_distinct_and_general_name_unchanged(self):
+        general = [r for r in self.rules_5m if r.only_tickers is None][0]
+        option = [r for r in self.rules_5m if r.only_tickers is not None][0]
+        self.assertEqual(general.job_type, "5m_to_15m")
+        self.assertEqual(option.job_type, "5m_to_15m_option_engine")
+        all_types = [r.job_type for r in self.service.load_policy()]
+        self.assertEqual(len(all_types), len(set(all_types)), "every rule needs its own retention_jobs job_type")
+
+    def test_scheduler_tier_names_match_rule_job_types(self):
+        """main.py's once-a-day check builds tier names with retention_job_type(); they must be the
+        job_type values _downgrade() writes, or the cycle would never be seen as done."""
+        from config import load_retention_policy
+        from retention_service import retention_job_type
+        tiers = [retention_job_type(e["source_tf"], e["target_tf"], e.get("job_name"))
+                 for e in load_retention_policy()["retention_policy"]]
+        self.assertEqual(tiers, [r.job_type for r in self.service.load_policy()])
+
+    def test_option_rule_cutoff_is_125_sessions_back(self):
+        option = [r for r in self.rules_5m if r.only_tickers is not None][0]
+        now = datetime(2026, 12, 14, 18, 0, 0)
+        with patch("exchange_calendar.nse_calendar.is_trading_day", side_effect=lambda d: d.weekday() < 5):
+            cutoff = self.service._compute_cutoff(option, now)
+            general = [r for r in self.rules_5m if r.only_tickers is None][0]
+            self.assertLess(cutoff, self.service._compute_cutoff(general, now))
+        kept_weekdays = sum(1 for i in range((now.date() - cutoff.date()).days)
+                            if (cutoff.date() + timedelta(days=i)).weekday() < 5)
+        self.assertEqual(kept_weekdays, 125)
+
+    def _filters_sql(self, rule):
+        """Compile the SQL _next_ticker_batch() builds for `rule`, against a real SQLAlchemy query."""
+        from sqlalchemy.dialects import postgresql
+        from sqlalchemy.orm import Session
+        session = Session()
+        captured = {}
+
+        class _Q:
+            def __init__(self, q): self.q = q
+            def filter(self, *a): return _Q(self.q.filter(*a))
+            def distinct(self): return _Q(self.q.distinct())
+            def order_by(self, *a): return _Q(self.q.order_by(*a))
+            def limit(self, n):
+                captured["sql"] = str(self.q.limit(n).statement.compile(
+                    dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+                return self
+            def all(self): return []
+
+        fake_db = MagicMock()
+        fake_db.query.side_effect = lambda *a: _Q(session.query(*a))
+        svc = RetentionService(db_session_factory=lambda: fake_db, resample_svc=MagicMock())
+        svc._next_ticker_batch(rule, datetime(2026, 9, 1), None)
+        return captured["sql"]
+
+    def test_next_ticker_batch_applies_scoping(self):
+        general = [r for r in self.rules_5m if r.only_tickers is None][0]
+        option = [r for r in self.rules_5m if r.only_tickers is not None][0]
+        g_sql, o_sql = self._filters_sql(general), self._filters_sql(option)
+        self.assertIn("NOT IN", g_sql)
+        for t in self.OPT:
+            self.assertIn(f"'{t}'", g_sql)
+            self.assertIn(f"'{t}'", o_sql)
+        self.assertRegex(o_sql, r"candles\.ticker IN \(")
+        self.assertNotIn("NOT IN", o_sql)
+
+    def test_unscoped_rule_has_no_ticker_filter(self):
+        rule = RetentionRule(source_tf="15m", target_tf="30m", after_trading_sessions=120)
+        sql = self._filters_sql(rule)
+        self.assertNotIn("candles.ticker IN", sql)
+        self.assertNotIn("NOT IN", sql)
+
+    def test_scope_sql_for_raw_queries(self):
+        from retention_service import rule_ticker_scope_sql
+        option = [r for r in self.rules_5m if r.only_tickers is not None][0]
+        general = [r for r in self.rules_5m if r.only_tickers is None][0]
+        o_sql, o_params = rule_ticker_scope_sql(option)
+        g_sql, g_params = rule_ticker_scope_sql(general)
+        self.assertEqual(o_sql, " AND ticker = ANY(:only_tickers)")
+        self.assertEqual(set(o_params["only_tickers"]), set(self.OPT))
+        self.assertEqual(g_sql, " AND NOT (ticker = ANY(:exclude_tickers))")
+        self.assertEqual(set(g_params["exclude_tickers"]), set(self.OPT))
+        self.assertEqual(rule_ticker_scope_sql(RetentionRule("15m", "30m")), ("", {}))
 
 
 if __name__ == "__main__":

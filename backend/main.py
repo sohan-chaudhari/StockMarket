@@ -12473,7 +12473,8 @@ async def startup():
         today_local = database.get_ist_now().date()     # same basis as job start_time (engine uses datetime.now())
         start_dt = datetime.combine(today_local, datetime.min.time())
         end_dt = start_dt + timedelta(days=1)
-        tiers = [f"{r['source_tf']}_to_{r['target_tf']}"
+        from retention_service import retention_job_type
+        tiers = [retention_job_type(r["source_tf"], r["target_tf"], r.get("job_name"))
                  for r in load_retention_policy()["retention_policy"]]
         with SessionLocal() as db:
             done = db.execute(

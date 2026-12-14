@@ -24,7 +24,7 @@ from sqlalchemy import text
 from database import SessionLocal
 from config import load_retention_policy
 from aggregator import ist_now_naive
-from retention_service import RetentionService, RetentionRule
+from retention_service import RetentionService, RetentionRule, rules_from_policy, rule_ticker_scope_sql
 
 INTRADAY_MIN = {"5m": 5, "15m": 15, "30m": 30, "1h": 60, "4h": 240}
 
@@ -41,21 +41,8 @@ def load_holidays_like_the_server():
 
 
 def load_rules():
-    cfg = load_retention_policy()
-    return [
-        RetentionRule(
-            source_tf=e["source_tf"],
-            target_tf=e["target_tf"],
-            after_days=e.get("after_days", 0),
-            after_trading_sessions=e.get("after_trading_sessions"),
-            batch_size=e.get("batch_size", 200),
-            volume_tolerance=float(e.get("volume_tolerance", 0.0)),
-            keep_higher_existing=bool(e.get("keep_higher_existing", False)),
-            keep_existing=bool(e.get("keep_existing", False)),
-            rebuild_lower_if_complete=bool(e.get("rebuild_lower_if_complete", False)),
-        )
-        for e in cfg.get("retention_policy", [])
-    ]
+    # The service's own builder, so ticker scoping (only_tickers / exclude_tickers) is never dropped.
+    return rules_from_policy(load_retention_policy())
 
 
 def bucket_expr(tf_min: int) -> str:
@@ -72,12 +59,13 @@ def dry_intraday(db, rule, cutoff):
     src_min, tgt_min = INTRADAY_MIN[src], INTRADAY_MIN[tgt]
     ratio = max(1, tgt_min // src_min)
 
+    scope_sql, scope_params = rule_ticker_scope_sql(rule)
     src_rows = db.execute(
         text(
             'SELECT count(*) FROM candles WHERE timeframe=:src '
-            'AND "timestamp" < :cutoff AND is_completed'
+            'AND "timestamp" < :cutoff AND is_completed' + scope_sql
         ),
-        {"src": src, "cutoff": cutoff},
+        {"src": src, "cutoff": cutoff, **scope_params},
     ).scalar() or 0
     if src_rows == 0:
         return None
@@ -86,7 +74,7 @@ def dry_intraday(db, rule, cutoff):
     WITH src AS (
         SELECT ticker, volume, {bucket_expr(tgt_min)} AS bucket
         FROM candles
-        WHERE timeframe = :src AND "timestamp" < :cutoff AND is_completed
+        WHERE timeframe = :src AND "timestamp" < :cutoff AND is_completed{scope_sql}
     ),
     g AS (
         SELECT ticker, bucket, sum(volume) AS v, count(*) AS n
@@ -112,7 +100,7 @@ def dry_intraday(db, rule, cutoff):
     """
     tol = float(getattr(rule, "volume_tolerance", 0.0) or 0.0)
     keephigh = bool(getattr(rule, "keep_higher_existing", False))
-    r = db.execute(text(sql), {"src": src, "tgt": tgt, "cutoff": cutoff, "tol": tol, "keephigh": keephigh}).one()
+    r = db.execute(text(sql), {"src": src, "tgt": tgt, "cutoff": cutoff, "tol": tol, "keephigh": keephigh, **scope_params}).one()
     return {
         "src_rows": src_rows,
         "buckets": r[0],
@@ -129,12 +117,13 @@ def dry_intraday(db, rule, cutoff):
 def dry_calendar(db, rule, cutoff):
     """1D->1W / 1W->1M : count source rows and existing targets in range only."""
     src, tgt = rule.source_tf, rule.target_tf
+    scope_sql, scope_params = rule_ticker_scope_sql(rule)
     src_rows = db.execute(
         text(
             'SELECT count(*) FROM candles WHERE timeframe=:src '
-            'AND "timestamp" < :cutoff AND is_completed'
+            'AND "timestamp" < :cutoff AND is_completed' + scope_sql
         ),
-        {"src": src, "cutoff": cutoff},
+        {"src": src, "cutoff": cutoff, **scope_params},
     ).scalar() or 0
     return {"src_rows": src_rows} if src_rows else None
 
@@ -157,13 +146,15 @@ def main():
     for r in rules:
         unit = (f"{r.after_trading_sessions} sessions"
                 if r.after_trading_sessions else f"{r.after_days} days")
-        print(f"  {r.source_tf:>3} -> {r.target_tf:<3}   after {unit}")
+        scope = (f"   only {','.join(r.only_tickers)}" if r.only_tickers is not None else "") + \
+                (f"   except {','.join(r.exclude_tickers)}" if r.exclude_tickers else "")
+        print(f"  {r.source_tf:>3} -> {r.target_tf:<3}   after {unit}{scope}")
 
     # Same execution order as run_cycle(): top tier first.
     for rule in reversed(rules):
         cutoff = svc._compute_cutoff(rule, now)
         live_start = now.replace(hour=9, minute=15, second=0, microsecond=0)
-        label = f"{rule.source_tf} -> {rule.target_tf}"
+        label = f"{rule.source_tf} -> {rule.target_tf}  ({rule.job_type})"
 
         print("\n" + "-" * 78)
         print(f"{label}    cutoff = {cutoff:%Y-%m-%d %H:%M}")

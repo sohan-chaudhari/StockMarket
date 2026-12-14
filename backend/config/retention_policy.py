@@ -21,6 +21,8 @@
 # are present. Chain A's rules keep using after_trading_sessions as before;
 # only Chain B's two rules changed.
 
+OPTION_ENGINE_5M_TICKERS = ("NIFTY", "BANKNIFTY", "NIFTYBEES", "BANKBEES")
+
 RETENTION_POLICY = {
     # Two INDEPENDENT retention chains, both using the generic session-based
     # RetentionRule/RetentionService engine (see retention_service.py) — no
@@ -61,7 +63,13 @@ RETENTION_POLICY = {
         # volume_tolerance: an already-existing 15m candle (typically the broker-built one for the core tickers) within 2% of the
         # volume summed from the 5m rows is kept as authoritative; one outside 2% is never overwritten and its 5m rows are kept
         # for manual review (see RetentionRule.volume_tolerance in retention_service.py).
-        {"source_tf": "5m",  "target_tf": "15m", "after_trading_sessions": 60,  "batch_size": 100, "volume_tolerance": 0.02},
+        {"source_tf": "5m",  "target_tf": "15m", "after_trading_sessions": 60,  "batch_size": 100, "volume_tolerance": 0.02,
+         "exclude_tickers": OPTION_ENGINE_5M_TICKERS},
+        # The option engine reads NIFTY / BANKNIFTY 5m (up to 120 days for its cache, daily RSI and signal chart) with the
+        # 5m volume of NIFTYBEES / BANKBEES as their volume, so those four keep 5m for 125 sessions (~6 months) instead
+        # of 60, then roll into 15m like everything else. Own job_name: a separate retention_jobs checkpoint/journal.
+        {"source_tf": "5m",  "target_tf": "15m", "after_trading_sessions": 125, "batch_size": 100, "volume_tolerance": 0.02,
+         "only_tickers": OPTION_ENGINE_5M_TICKERS, "job_name": "5m_to_15m_option_engine"},
         # keep_higher_existing + volume_tolerance: the existing 30m/1h candle (vendor bar) is authoritative when it holds more volume than
         # the retention-built sources or is within 2% below it; only an existing candle >2% LOWER is left for manual review.
         {"source_tf": "15m", "target_tf": "30m", "after_trading_sessions": 120, "batch_size": 100, "volume_tolerance": 0.02, "keep_higher_existing": True},
