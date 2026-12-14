@@ -4,6 +4,7 @@
  */
 import { useSyncExternalStore } from "react"
 import { EXPIRIES, UNDERLYINGS } from "@/data/mock"
+import { liveExpiries } from "@/data/live"
 import { useOptions } from "@/options/context"
 import { legsFromTemplate, newLegId, type BuilderLeg } from "./math"
 import { TEMPLATES } from "./templates"
@@ -19,9 +20,11 @@ export interface Draft {
 
 const KEY = "lv-options-drafts-v1"
 
-function sample(id: string, name: string, symbol: string, expiry: number, tpl: string, savedOn: string): Draft {
-  const u = UNDERLYINGS.find((x) => x.symbol === symbol)!
-  const exp = EXPIRIES[expiry]
+function sample(id: string, name: string, symbol: string, expiry: number, tpl: string, savedOn: string): Draft | null {
+  const u = UNDERLYINGS.find((x) => x.symbol === symbol)
+  const list = liveExpiries(symbol) ?? EXPIRIES
+  const exp = list[Math.min(expiry, list.length - 1)]
+  if (!u || !exp) return null // e.g. FINNIFTY once the live index list is in
   return { id, name, symbol, expiryId: exp.id, savedOn, legs: legsFromTemplate(TEMPLATES.find((x) => x.id === tpl)!, u, exp) }
 }
 
@@ -29,13 +32,13 @@ const seeds = () => [
   sample("d1", "Weekly iron condor", "NIFTY", 0, "iron-condor", "9 Dec 2026"),
   sample("d2", "Bank breakout straddle", "BANKNIFTY", 2, "long-straddle", "8 Dec 2026"),
   sample("d3", "FinNifty floor trade", "FINNIFTY", 1, "bull-put-spread", "4 Dec 2026"),
-]
+].filter((d): d is Draft => d !== null)
 
 const isDraft = (d: Draft) =>
   typeof d?.id === "string" &&
   typeof d.name === "string" &&
   UNDERLYINGS.some((u) => u.symbol === d.symbol) &&
-  EXPIRIES.some((e) => e.id === d.expiryId) &&
+  /^\d{4}-\d{2}-\d{2}$/.test(d.expiryId ?? "") && // any index's expiry, not just the active list
   Array.isArray(d.legs) &&
   d.legs.every((l) => Number.isFinite(l?.strike) && Number.isFinite(l.price) && Number.isFinite(l.lots))
 

@@ -7,7 +7,8 @@ import { useOptions } from "@/options/context"
 import { DraftRow } from "./DraftRow"
 import { useDrafts } from "./store"
 
-const FILTERS = ["All", ...UNDERLYINGS.map((u) => u.symbol)]
+// index filter is built per render: the index list is live (FINNIFTY has no options data)
+const filters = () => ["All", ...UNDERLYINGS.map((u) => u.symbol)]
 
 export function Drafts() {
   const { go } = useOptions()
@@ -18,7 +19,7 @@ export function Drafts() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-3 border-b border-border pb-2">
-        <PillTabs size="sm" label="Filter drafts by index" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f, label: f }))} />
+        <PillTabs size="sm" label="Filter drafts by index" value={filter} onChange={setFilter} options={filters().map((f) => ({ value: f, label: f }))} />
         <span className="t-micro ml-auto whitespace-nowrap">
           <span className="ui-mono text-foreground">{visible.length}</span> saved on this device
         </span>

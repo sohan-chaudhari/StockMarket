@@ -1,0 +1,378 @@
+/**
+ * Live market data for the Options UI, from the LEVERAGE backend (same origin):
+ *
+ *   GET  /api/options/underlyings              lot sizes, which indices have options
+ *   GET  /api/options/expiries?underlying=X    real expiry dates
+ *   GET  /api/options/chain?underlying&expiry  CE/PE LTP, OI, volume, IV, bid/ask, Greeks (AngelOne)
+ *   POST /api/live-prices                      index spot + previous close
+ *
+ * Shape: the rest of the app was written against the synchronous lists in
+ * `mock.ts` (EXPIRIES, UNDERLYINGS) and synchronous chain builders. To avoid
+ * rewriting every page, this module UPDATES THOSE LISTS IN PLACE when live data
+ * arrives and bumps a version number; OptionsProvider re-renders on the version,
+ * so every page reads real values on its next render.
+ *
+ * When the backend can't be reached (e.g. `vite` dev without the backend) the
+ * lists keep their sample values and `feed().state` is "sample", which the
+ * header shows. Nothing here ever invents a market value: fields the backend
+ * does not send (option price change until it sends prev_close, OI change) are 0
+ * and reported in `feed().missing`.
+ */
+import { useSyncExternalStore } from "react"
+import { EXPIRIES, UNDERLYINGS, blackScholes, type ChainRow, type Expiry, type Leg, type OptType, type Underlying } from "./mock"
+
+export type FeedState = "loading" | "live" | "stale" | "sample"
+
+export interface Feed {
+  state: FeedState
+  /** When the active chain was last fetched (ms epoch), null before the first fetch. */
+  updatedAt: number | null
+  /** Provider time of the active chain ("as_of" / fetched-at), as the backend sent it. */
+  asOf: string | null
+  /** Fields the backend does not send yet; shown as 0 in the UI. */
+  missing: string[]
+  error: string | null
+}
+
+const CHAIN_WINDOW = 30 // strikes either side of the spot: the wide chain views show ±30
+const CHAIN_REFRESH_MS = 20_000 // the backend caches the chain 20 s; asking faster buys nothing
+const OTHER_CHAIN_MAX_AGE_MS = 60_000 // a non-active expiry viewed on another tab
+const SPOT_REFRESH_MS = 5_000
+
+const DAY_MS = 86_400_000
+const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+interface ChainEntry {
+  rows: ChainRow[]
+  fetchedAt: number
+  asOf: string | null
+  stale: boolean
+}
+
+let version = 0
+let feedState: Feed = { state: "loading", updatedAt: null, asOf: null, missing: [], error: null }
+let started = false
+let active = { symbol: "NIFTY", expiryId: "" }
+const expiriesBySymbol = new Map<string, Expiry[]>()
+const chains = new Map<string, ChainEntry>()
+const inflight = new Set<string>()
+const listeners = new Set<() => void>()
+
+const key = (symbol: string, expiryId: string) => `${symbol}|${expiryId}`
+
+/** False only when this index's expiry list is loaded and does not contain the id. */
+const validExpiry = (symbol: string, expiryId: string) => {
+  const list = expiriesBySymbol.get(symbol)
+  return !!expiryId && (!list || list.some((e) => e.id === expiryId))
+}
+
+function bump() {
+  version++
+  listeners.forEach((l) => l())
+}
+
+function setFeed(patch: Partial<Feed>) {
+  feedState = { ...feedState, ...patch }
+  bump()
+}
+
+export function feed(): Feed {
+  return feedState
+}
+
+/** Re-render on every live update. Returns the current version number. */
+export function useLiveVersion(): number {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    () => version,
+  )
+}
+
+/* ---------------- fetch helpers ---------------- */
+
+async function getJson(url: string, init?: RequestInit): Promise<any> {
+  const res = await fetch(url, { credentials: "same-origin", ...init })
+  if (!res.ok) throw new Error(`${res.status} ${url.split("?")[0]}`)
+  return res.json()
+}
+
+/* ---------------- mapping ---------------- */
+
+/** Calendar days from today (IST) to an expiry date "YYYY-MM-DD"; 0 on expiry day. */
+export function daysTo(expiryId: string, now = Date.now()): number {
+  const ist = new Date(now + 5.5 * 3600_000)
+  const today = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate())
+  const [y, m, d] = expiryId.split("-").map(Number)
+  return Math.max(0, Math.round((Date.UTC(y, m - 1, d) - today) / DAY_MS))
+}
+
+/** Backend expiry dates → the app's Expiry shape. The last expiry of a month is the monthly. */
+export function toExpiries(ids: string[], now = Date.now()): Expiry[] {
+  const sorted = [...ids].filter((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)).sort()
+  return sorted.map((id, i) => {
+    const [y, m, d] = id.split("-").map(Number)
+    const dt = new Date(Date.UTC(y, m - 1, d))
+    const next = sorted[i + 1]
+    const monthly = !next || next.slice(0, 7) !== id.slice(0, 7)
+    return {
+      id,
+      label: `${WEEKDAY[dt.getUTCDay()]}, ${d} ${MONTH[m - 1]}`,
+      days: daysTo(id, now),
+      kind: monthly ? "Monthly" : "Weekly",
+    }
+  })
+}
+
+const n = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
+
+/**
+ * One backend chain side → Leg. OI and volume arrive as QUANTITY; the app works in
+ * contracts, so they are divided by the lot size. Returns null when the side has no price.
+ */
+export function toLeg(side: any, type: OptType, u: Underlying, strike: number, days: number): Leg | null {
+  if (!side) return null
+  const ltp = n(side.ltp)
+  if (ltp === null) return null
+  const lot = u.lotSize || 1
+  const prev = n(side.prev_close)
+  const g = side.greeks ?? side
+  return {
+    ltp,
+    chg: prev !== null && prev > 0 ? ltp - prev : 0,
+    chgPct: prev !== null && prev > 0 ? ((ltp - prev) / prev) * 100 : 0,
+    oi: Math.round((n(side.oi) ?? 0) / lot),
+    // The backend's `oi_change` is the change since ITS PREVIOUS FETCH (seconds ago),
+    // not since the day began, so it is not used. 0 until a start-of-day OI snapshot exists.
+    oiChg: 0,
+    iv: n(side.iv) ?? 0,
+    delta: n(g.delta) ?? 0,
+    theta: n(g.theta) ?? 0,
+    gamma: n(g.gamma) ?? 0,
+    vega: n(g.vega) ?? 0,
+    volume: Math.round((n(side.volume) ?? 0) / lot),
+    bid: n(side.bid) ?? ltp,
+    ask: n(side.ask) ?? ltp,
+    // model price at the ATM IV, like the sample data (a model value, not a quote)
+    theo: Math.max(0.05, blackScholes(type, u.spot, strike, Math.max(days, 0) / 365, u.atmIv).price),
+  }
+}
+
+/** Backend chain payload → ChainRow[] (strikes missing either side's price are left out). */
+export function toRows(payload: any, u: Underlying, days: number): ChainRow[] {
+  const rows: ChainRow[] = []
+  for (const s of payload?.strikes ?? []) {
+    const strike = n(s?.strike)
+    if (strike === null) continue
+    const ce = toLeg(s.ce, "CE", u, strike, days)
+    const pe = toLeg(s.pe, "PE", u, strike, days)
+    if (ce && pe) rows.push({ strike, ce, pe })
+  }
+  return rows.sort((a, b) => a.strike - b.strike)
+}
+
+/** Strike step = smallest gap between consecutive strikes. */
+export function stepOf(rows: ChainRow[], fallback: number): number {
+  let step = Infinity
+  for (let i = 1; i < rows.length; i++) {
+    const d = rows[i].strike - rows[i - 1].strike
+    if (d > 0 && d < step) step = d
+  }
+  return Number.isFinite(step) ? step : fallback
+}
+
+/** ATM IV as a decimal (mean of CE/PE IV at the strike nearest spot). */
+export function atmIvOf(rows: ChainRow[], spot: number): number | null {
+  if (!rows.length) return null
+  const atm = rows.reduce((a, r) => (Math.abs(r.strike - spot) < Math.abs(a.strike - spot) ? r : a))
+  const ivs = [atm.ce.iv, atm.pe.iv].filter((v) => v > 0)
+  return ivs.length ? ivs.reduce((a, b) => a + b, 0) / ivs.length / 100 : null
+}
+
+/* ---------------- loaders ---------------- */
+
+function underlying(symbol: string) {
+  return UNDERLYINGS.find((x) => x.symbol === symbol)
+}
+
+/** Replace a list's contents without changing the array object other modules hold. */
+function replaceInPlace<T>(arr: T[], items: T[]) {
+  arr.splice(0, arr.length, ...items)
+}
+
+async function loadUnderlyings() {
+  const data = await getJson("/api/options/underlyings")
+  const list: any[] = (data?.underlyings ?? []).filter((x: any) => x?.has_expiries)
+  if (!list.length) throw new Error("no option underlyings")
+  const next: Underlying[] = []
+  for (const x of list) {
+    const sym = String(x.underlying)
+    const known = underlying(sym)
+    const base: Underlying = known ?? { symbol: sym, name: sym, spot: 0, prevClose: 0, step: 50, lotSize: 1, atmIv: 0.13 }
+    if (n(x.lot_size)) base.lotSize = x.lot_size
+    next.push(base)
+  }
+  replaceInPlace(UNDERLYINGS, next) // e.g. drops FINNIFTY: the backend has no options for it
+}
+
+async function loadSpots() {
+  const syms = UNDERLYINGS.map((u) => u.symbol)
+  const data = await getJson("/api/live-prices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tickers: syms }),
+  })
+  let changed = false
+  for (const u of UNDERLYINGS) {
+    const q = data?.[u.symbol]
+    const spot = n(q?.current_price ?? q?.current)
+    const prev = n(q?.prev_close)
+    if (spot && spot > 0 && spot !== u.spot) {
+      u.spot = spot
+      changed = true
+    }
+    if (prev && prev > 0 && prev !== u.prevClose) {
+      u.prevClose = prev
+      changed = true
+    }
+  }
+  if (changed) bump()
+}
+
+async function loadExpiries(symbol: string) {
+  const data = await getJson(`/api/options/expiries?underlying=${encodeURIComponent(symbol)}`)
+  const list = toExpiries(data?.expiries ?? [])
+  if (!list.length) throw new Error(`no expiries for ${symbol}`)
+  expiriesBySymbol.set(symbol, list)
+  if (symbol === active.symbol) replaceInPlace(EXPIRIES, list)
+}
+
+async function loadChain(symbol: string, expiryId: string) {
+  const k = key(symbol, expiryId)
+  if (inflight.has(k)) return
+  const u = underlying(symbol)
+  if (!u || !validExpiry(symbol, expiryId)) return // e.g. a NIFTY weekly asked for BANKNIFTY
+  inflight.add(k)
+  try {
+    const qs = `underlying=${encodeURIComponent(symbol)}&expiry=${encodeURIComponent(expiryId)}&window=${CHAIN_WINDOW}`
+    const data = await getJson(`/api/options/chain?${qs}`)
+    if (data?.mock) throw new Error("backend is in mock mode")
+    const rows = toRows(data, u, daysTo(expiryId))
+    if (!rows.length) throw new Error("empty chain")
+    const isActive = symbol === active.symbol && expiryId === active.expiryId
+    if (isActive) {
+      u.step = stepOf(rows, u.step)
+      const iv = atmIvOf(rows, u.spot)
+      if (iv) u.atmIv = iv
+    }
+    const entry: ChainEntry = { rows, fetchedAt: Date.now(), asOf: data?.provider_fetched_at ?? data?.as_of ?? null, stale: !!data?.stale }
+    chains.set(k, entry)
+    if (isActive) {
+      const missing: string[] = []
+      if (!rows.some((r) => r.ce.chg !== 0 || r.pe.chg !== 0)) missing.push("option price change")
+      if (!rows.some((r) => r.ce.oiChg !== 0 || r.pe.oiChg !== 0)) missing.push("OI change")
+      setFeed({ state: entry.stale ? "stale" : "live", updatedAt: entry.fetchedAt, asOf: entry.asOf, missing, error: null })
+    } else {
+      bump()
+    }
+  } catch (e) {
+    if (symbol === active.symbol && expiryId === active.expiryId) {
+      // keep showing the last live chain if there is one; otherwise sample data
+      const had = chains.has(k)
+      setFeed({ state: had ? "stale" : "sample", error: e instanceof Error ? e.message : String(e) })
+    }
+  } finally {
+    inflight.delete(k)
+  }
+}
+
+/* ---------------- public API ---------------- */
+
+/**
+ * Live chain rows for one expiry, or null (then the caller uses sample rows).
+ * Asks for the chain in the background when it is missing or old.
+ */
+export function liveChain(symbol: string, expiryId: string): ChainRow[] | null {
+  const entry = chains.get(key(symbol, expiryId))
+  const age = entry ? Date.now() - entry.fetchedAt : Infinity
+  const isActive = symbol === active.symbol && expiryId === active.expiryId
+  if (feedState.state !== "sample" && validExpiry(symbol, expiryId) && age > (isActive ? CHAIN_REFRESH_MS : OTHER_CHAIN_MAX_AGE_MS)) {
+    queueMicrotask(() => void loadChain(symbol, expiryId))
+  }
+  return entry ? entry.rows : null
+}
+
+/** Expiries the backend lists for this index (null until loaded). */
+export function liveExpiries(symbol: string): Expiry[] | null {
+  return expiriesBySymbol.get(symbol) ?? null
+}
+
+/** The page's selected index / expiry: their chain refreshes every 20 s. */
+export function setActive(symbol: string, expiryId: string) {
+  if (symbol === active.symbol && expiryId === active.expiryId) return
+  const symbolChanged = symbol !== active.symbol
+  active = { symbol, expiryId }
+  if (symbolChanged) {
+    const list = expiriesBySymbol.get(symbol)
+    if (list) {
+      replaceInPlace(EXPIRIES, list)
+      bump()
+    } else if (started) {
+      void loadExpiries(symbol).then(bump, () => undefined)
+    }
+  }
+  if (started && expiryId) void loadChain(symbol, expiryId)
+}
+
+/** Start polling once (idempotent). Safe to call from every mount. */
+export function startLive() {
+  if (started) return
+  started = true
+  void (async () => {
+    try {
+      await loadUnderlyings()
+      await Promise.all([loadSpots(), ...UNDERLYINGS.map((u) => loadExpiries(u.symbol))])
+      bump()
+    } catch (e) {
+      setFeed({ state: "sample", error: e instanceof Error ? e.message : String(e) })
+      return
+    }
+    const tick = () => {
+      if (document.visibilityState === "hidden") return
+      void loadSpots().catch(() => undefined)
+    }
+    setInterval(tick, SPOT_REFRESH_MS)
+    setInterval(() => {
+      if (document.visibilityState === "hidden" || !active.expiryId) return
+      void loadChain(active.symbol, active.expiryId)
+    }, CHAIN_REFRESH_MS)
+    if (active.expiryId) void loadChain(active.symbol, active.expiryId)
+  })()
+}
+
+/**
+ * An Expiry for any id: the active index's list first, then any index's list, then
+ * one built from the date itself (so a saved draft for another index or an old
+ * expiry never crashes a lookup).
+ */
+export function expiryFor(id: string | undefined | null): Expiry {
+  if (id) {
+    const hit = EXPIRIES.find((e) => e.id === id)
+    if (hit) return hit
+    for (const list of expiriesBySymbol.values()) {
+      const other = list.find((e) => e.id === id)
+      if (other) return other
+    }
+    const built = toExpiries([id])[0]
+    if (built) return built
+  }
+  return EXPIRIES[0]
+}
+
+/** The index for a symbol, or the first one (never undefined). */
+export function underlyingFor(symbol: string | undefined | null): Underlying {
+  return (symbol && UNDERLYINGS.find((x) => x.symbol === symbol)) || UNDERLYINGS[0]
+}

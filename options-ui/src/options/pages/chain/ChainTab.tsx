@@ -86,7 +86,7 @@ export function ChainTab({
           label="Expirations"
           values={expiryIds}
           onChange={onExpiryIds}
-          options={expiryOptions}
+          options={expiryOptions()}
           summary={expiryIds.length === 1 ? shortDate(nearest) : `${expiryIds.length} expiries`}
         />
         <MiniToggle label="Strikes shown" value={range} onChange={(v) => onSettings({ range: v })} options={RANGES} />

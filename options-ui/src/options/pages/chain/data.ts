@@ -1,6 +1,7 @@
 /** Derived synthetic data for the chain views. Everything is computed from `@/data/mock`, so it never changes between loads. */
 import { EXPIRIES, blackScholes, buildChain, type ChainRow, type Expiry, type Leg, type MarketRead, type OptType, type Side, type Underlying } from "@/data/mock"
 import { int, num } from "@/lib/format"
+import { expiryFor, liveChain } from "@/data/live"
 
 const CORE = 12
 const WIDE = 30
@@ -10,6 +11,8 @@ const WIDE = 30
  * site uses (same OI and volume), the outer rows only extend the table.
  */
 export function fullChain(u: Underlying, exp: Expiry): ChainRow[] {
+  const live = liveChain(u.symbol, exp.id) // ±30 strikes from the backend
+  if (live) return live
   const core = new Map(buildChain(u, exp, CORE).map((r) => [r.strike, r]))
   return buildChain(u, exp, WIDE).map((r) => core.get(r.strike) ?? r)
 }
@@ -21,9 +24,10 @@ export const around = (u: Underlying, rows: ChainRow[], n: number) => rows.filte
 
 export const coreRows = (u: Underlying, rows: ChainRow[]) => around(u, rows, CORE)
 
-export const expiryById = (id: string) => EXPIRIES.find((e) => e.id === id) ?? EXPIRIES[0]
+export const expiryById = (id: string) => expiryFor(id)
 export const shortDate = (e: Expiry) => e.label.split(", ")[1] ?? e.label
-export const expiryOptions = EXPIRIES.map((e) => ({ value: e.id, label: e.label, hint: `${e.days} DTE` }))
+/** Current expiry list as select options (a function: the list is live). */
+export const expiryOptions = () => EXPIRIES.map((e) => ({ value: e.id, label: e.label, hint: `${e.days} DTE` }))
 
 export const expectedMove = (u: Underlying, exp: Expiry) => u.spot * u.atmIv * Math.sqrt(exp.days / 365)
 

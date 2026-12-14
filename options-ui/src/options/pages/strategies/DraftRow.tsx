@@ -16,7 +16,7 @@ import { Stats } from "@/components/tv/layout"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { EXPIRIES, UNDERLYINGS } from "@/data/mock"
+import { expiryFor, underlyingFor } from "@/data/live"
 import { int, inr, num } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { LegChips } from "./LegChips"
@@ -66,8 +66,8 @@ function Rename({ draft }: { draft: Draft }) {
 export function DraftRow({ draft }: { draft: Draft }) {
   const load = useLoadIntoBuilder()
   const [expanded, setExpanded] = useState(false)
-  const u = UNDERLYINGS.find((x) => x.symbol === draft.symbol)!
-  const expiry = EXPIRIES.find((e) => e.id === draft.expiryId)!
+  const u = underlyingFor(draft.symbol)
+  const expiry = expiryFor(draft.expiryId)
   const active = draft.legs.filter((l) => !l.off)
   const a = analyze(active, u, expiry)
   const money = (v: number | null) => (v === null ? "Unlimited" : inr(v, 0))

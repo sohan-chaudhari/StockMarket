@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Switch } from "@/components/ui/switch"
 import { EXPIRIES } from "@/data/mock"
+import { expiryFor } from "@/data/live"
 import { int } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useOptions } from "@/options/context"
@@ -201,7 +202,7 @@ export function FinderFilters({
         values={f.expiries}
         onChange={(expiries) => set({ expiries })}
         options={EXPIRIES.map((e) => ({ value: e.id, label: shortExpiry(e), hint: `${e.days} days` }))}
-        summary={f.expiries.length === 1 ? `Expiry ${shortExpiry(EXPIRIES.find((e) => e.id === f.expiries[0])!)}` : `${f.expiries.length} expiries`}
+        summary={f.expiries.length === 1 ? `Expiry ${shortExpiry(expiryFor(f.expiries[0]))}` : `${f.expiries.length} expiries`}
       />
       <FilterMulti
         compact

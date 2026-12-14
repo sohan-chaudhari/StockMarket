@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { EXPIRIES, UNDERLYINGS, buildChain, type OptType } from "@/data/mock"
+import { expiryFor, liveChain } from "@/data/live"
 import { inr, num } from "@/lib/format"
 import { useOptions } from "@/options/context"
 import { orderError } from "@/options/shared/orders"
@@ -45,8 +46,8 @@ function OrderForm({ onDone }: { onDone: () => void }) {
   const [typedTp, setTp] = useState<string | null>(null)
   const [error, setError] = useState("")
 
-  const exp = EXPIRIES.find((e) => e.id === expiryId)!
-  const chain = useMemo(() => buildChain(NIFTY, exp), [exp])
+  const exp = expiryFor(expiryId)
+  const chain = useMemo(() => liveChain(NIFTY.symbol, exp.id) ?? buildChain(NIFTY, exp), [exp])
   const row = chain.find((r) => r.strike === Number(strike))
   const ltp = row ? (type === "CE" ? row.ce.ltp : row.pe.ltp) : null
   const limit = typedLimit ?? (ltp ? ltp.toFixed(2) : "")

@@ -19,8 +19,8 @@ export interface Underlying {
 }
 
 export const UNDERLYINGS: Underlying[] = [
-  { symbol: "NIFTY", name: "NIFTY 50", spot: 24736.32, prevClose: 24542.4, step: 50, lotSize: 75, atmIv: 0.128 },
-  { symbol: "BANKNIFTY", name: "NIFTY BANK", spot: 52890.15, prevClose: 52512.05, step: 100, lotSize: 35, atmIv: 0.142 },
+  { symbol: "NIFTY", name: "NIFTY 50", spot: 24736.32, prevClose: 24542.4, step: 50, lotSize: 65, atmIv: 0.128 },
+  { symbol: "BANKNIFTY", name: "NIFTY BANK", spot: 52890.15, prevClose: 52512.05, step: 100, lotSize: 30, atmIv: 0.142 },
   { symbol: "FINNIFTY", name: "NIFTY FIN SERVICE", spot: 24312.8, prevClose: 24189.4, step: 50, lotSize: 65, atmIv: 0.135 },
 ]
 

@@ -14,7 +14,7 @@ const ROW = "h-[22px]"
 export function Heatmap({ u, defaultExpiries, onShow }: { u: Underlying; defaultExpiries: number; onShow: ShowInChain }) {
   const [metric, setMetric] = useState<Metric>("volume")
   const [range, setRange] = useState<Exclude<StrikeRange, "all">>("10")
-  const [ids, setIds] = useState(() => expiryOptions.slice(0, defaultExpiries).map((o) => o.value))
+  const [ids, setIds] = useState(() => expiryOptions().slice(0, defaultExpiries).map((o) => o.value))
 
   const columns = useMemo(
     () => ids.map((id) => ({ expiry: expiryById(id), byStrike: new Map(around(u, fullChain(u, expiryById(id)), Number(range)).map((r) => [r.strike, r])) })),
@@ -70,7 +70,7 @@ export function Heatmap({ u, defaultExpiries, onShow }: { u: Underlying; default
             { value: "oi", label: "OI" },
           ]}
         />
-        <FilterMulti label="Expirations" values={ids} onChange={setIds} options={expiryOptions} summary={ids.length === 1 ? shortDate(expiryById(ids[0])) : `${ids.length} expiries`} />
+        <FilterMulti label="Expirations" values={ids} onChange={setIds} options={expiryOptions()} summary={ids.length === 1 ? shortDate(expiryById(ids[0])) : `${ids.length} expiries`} />
         <FilterSelect
           label="Strikes shown"
           value={range}

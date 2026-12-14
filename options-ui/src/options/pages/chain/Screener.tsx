@@ -274,7 +274,7 @@ export function Screener({
           onChange={pickPreset}
           options={(Object.keys(PRESETS) as Preset[]).map((p) => ({ value: p, label: PRESETS[p].label, title: PRESETS[p].rule }))}
         />
-        <FilterSelect label="Expiry" value={expiryId} onChange={onExpiry} options={expiryOptions} className="h-6 px-2 text-[12px]" />
+        <FilterSelect label="Expiry" value={expiryId} onChange={onExpiry} options={expiryOptions()} className="h-6 px-2 text-[12px]" />
         <FilterSelect
           label="Calls or puts"
           value={side}

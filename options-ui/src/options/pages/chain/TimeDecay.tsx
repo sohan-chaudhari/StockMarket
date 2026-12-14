@@ -108,7 +108,7 @@ export function TimeDecay({
             setPicked(null)
             setStampedAt(hhmm())
           }}
-          options={expiryOptions}
+          options={expiryOptions()}
         />
         <MiniToggle
           label="Filter"

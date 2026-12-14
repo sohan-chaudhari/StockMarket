@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { EXPIRIES, POSITIONS, UNDERLYINGS, buildChain, readMarket, type StrategyLeg } from "@/data/mock"
+import { liveChain, setActive, startLive, useLiveVersion } from "@/data/live"
 import { OptionsContext, type OptionsContextValue, type PageId, type SheetId } from "./context"
 
 const PAGE_IDS: PageId[] = ["today", "chain", "insights", "strategies", "paper"]
@@ -55,9 +56,29 @@ export function OptionsProvider({ children }: { children: ReactNode }) {
     window.scrollTo({ top: 0 })
   }, [])
 
-  const u = UNDERLYINGS.find((x) => x.symbol === symbol)!
-  const expiry = EXPIRIES.find((e) => e.id === expiryId)!
-  const chain = useMemo(() => buildChain(u, expiry), [u, expiry])
+  // Live data (src/data/live.ts) updates the shared lists in place and bumps `live`;
+  // fresh copies of u / expiry make every page's useMemo([u, expiry]) recompute.
+  const live = useLiveVersion()
+  useEffect(() => startLive(), [])
+  const baseU = UNDERLYINGS.find((x) => x.symbol === symbol) ?? UNDERLYINGS[0]
+  const baseExpiry = EXPIRIES.find((e) => e.id === expiryId) ?? EXPIRIES[0]
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const u = useMemo(() => ({ ...baseU }), [baseU, live])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const expiry = useMemo(() => ({ ...baseExpiry }), [baseExpiry, live])
+  // The selected expiry may not exist for another index (BANKNIFTY has monthlies only).
+  useEffect(() => {
+    if (baseU.symbol !== symbol) setSymbolRaw(baseU.symbol)
+    if (baseExpiry.id !== expiryId) setExpiryRaw(baseExpiry.id)
+  }, [baseU.symbol, symbol, baseExpiry.id, expiryId])
+  useEffect(() => setActive(u.symbol, expiry.id), [u.symbol, expiry.id])
+  const chain = useMemo(() => {
+    const rows = liveChain(u.symbol, expiry.id)
+    if (!rows) return buildChain(u, expiry)
+    const atm = Math.round(u.spot / u.step) * u.step
+    const core = rows.filter((r) => Math.abs(r.strike - atm) <= 12 * u.step)
+    return core.length ? core : rows
+  }, [u, expiry])
   const read = useMemo(() => readMarket(u, expiry, chain), [u, expiry, chain])
 
   const value: OptionsContextValue = {

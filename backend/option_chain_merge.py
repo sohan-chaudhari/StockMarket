@@ -72,6 +72,9 @@ def _empty_side() -> dict:
         "token": None, "symbol": None,
         "ltp": None, "oi": None, "oi_change": None, "oi_change_percent": None,
         "volume": None, "iv": None, "bid": None, "ask": None,
+        # previous session's close of THIS contract (FULL quote "close"); the
+        # UI derives the day's price change from it. None when not quoted.
+        "prev_close": None,
         "delta": None, "gamma": None, "theta": None, "vega": None,
         "greeks": None,
         "quote_state": "unavailable",
@@ -240,6 +243,8 @@ def merge_chain(*,
                     qchanged = True
             if qrow.get("oi_change_percent") is not None:
                 side["oi_change_percent"] = qrow["oi_change_percent"]
+            if qrow.get("close") is not None and qrow["close"] > 0:
+                side["prev_close"] = qrow["close"]
             # Absolute change only from a same-session, same-day snapshot.
             side["oi_change"] = oi_change(previous_snapshot, key, side["oi"],
                                           today, session)

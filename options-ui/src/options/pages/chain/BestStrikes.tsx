@@ -161,7 +161,7 @@ export function BestStrikes({
             onChange={setChosen}
             options={(["rise", "fall", "decay"] as const).map((w) => ({ value: w, label: WANT_TEXT[w] }))}
           />
-          <FilterSelect label="Expiry" value={expiryId} onChange={onExpiry} options={expiryOptions} />
+          <FilterSelect label="Expiry" value={expiryId} onChange={onExpiry} options={expiryOptions()} />
         </>
       }
     >

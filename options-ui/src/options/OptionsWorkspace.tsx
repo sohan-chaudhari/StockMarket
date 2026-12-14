@@ -3,6 +3,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { FilterSelect, PillTabs } from "@/components/tv/controls"
 import { ErrorBoundary } from "@/components/tv/ErrorBoundary"
 import { EXPIRIES, UNDERLYINGS } from "@/data/mock"
+import { feed, type Feed } from "@/data/live"
 import { num, pct, toneClass } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useOptions, type PageId } from "./context"
@@ -14,6 +15,28 @@ const ChainView = lazy(() => import("./pages/chain/ChainView").then((m) => ({ de
 const InsightsPage = lazy(() => import("./pages/insights/InsightsPage").then((m) => ({ default: m.InsightsPage })))
 const StrategiesPage = lazy(() => import("./pages/strategies/StrategiesPage").then((m) => ({ default: m.StrategiesPage })))
 const PaperPage = lazy(() => import("./pages/paper/PaperPage").then((m) => ({ default: m.PaperPage })))
+
+const timeIst = (ms: number) =>
+  new Date(ms).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })
+
+/** Where the numbers come from: live backend data, a delayed snapshot, or built-in sample data. */
+function FeedChip({ f }: { f: Feed }) {
+  const missing = f.missing.length ? ` Not available yet (shown as 0): ${f.missing.join(", ")}.` : ""
+  const view =
+    f.state === "live"
+      ? { dot: "bg-[var(--ui-green,#26a69a)]", text: `Live${f.updatedAt ? ` · ${timeIst(f.updatedAt)}` : ""}`, title: `Option chain from AngelOne via the LEVERAGE backend, refreshed every 20 s.${missing}` }
+      : f.state === "stale"
+        ? { dot: "bg-amber-500", text: `Delayed${f.updatedAt ? ` · ${timeIst(f.updatedAt)}` : ""}`, title: `Showing the last good option chain; the latest refresh failed${f.error ? ` (${f.error})` : ""}.${missing}` }
+        : f.state === "loading"
+          ? { dot: "bg-secondary-text animate-pulse", text: "Connecting…", title: "Loading live option data" }
+          : { dot: "bg-secondary-text", text: "Sample data", title: `Live data unavailable${f.error ? ` (${f.error})` : ""}. Prices on this page are examples, not market data.` }
+  return (
+    <span className="t-micro inline-flex items-center gap-1.5 whitespace-nowrap" title={view.title} role="status">
+      <span className={cn("inline-block size-1.5 rounded-full", view.dot)} />
+      {view.text}
+    </span>
+  )
+}
 
 const PAGES: { value: PageId; label: string }[] = [
   { value: "today", label: "Overview" },
@@ -56,7 +79,9 @@ export function OptionsWorkspace() {
           </button>
         )}
         <span className="flex-1" />
-        <span className="t-micro hidden items-center gap-3 xl:flex">
+        <FeedChip f={feed()} />
+        {/* VIX and IV rank are not in the live feed yet: shown only with sample data */}
+        <span className={cn("t-micro hidden items-center gap-3", feed().state === "sample" && "xl:flex")}>
           <span title="India VIX: how jumpy the market expects to be">
             VIX <b className="ui-mono text-foreground">{num(read.vix, 1)}</b>
           </span>
@@ -72,6 +97,15 @@ export function OptionsWorkspace() {
           options={EXPIRIES.map((e) => ({ value: e.id, label: e.label, hint: `${e.days} days` }))}
         />
       </div>
+
+      {/* While live data is on, say plainly which panels are still examples (they are wired next). */}
+      {(feed().state === "live" || feed().state === "stale") && page !== "chain" && (
+        <p className="t-micro border-b border-border py-1 text-secondary-text" role="note">
+          <b className="text-foreground">Live:</b> index price, option chain, Greeks, OI, PCR, max pain, support/resistance.{" "}
+          <b className="text-amber-500">Sample, not market data yet:</b> model call &amp; signal history, candle chart, OI/flow and
+          volatility history, paper trading.
+        </p>
+      )}
 
       {/* ov-tabbody: each page fades up as it mounts; switching pages swaps the child, so it animates every time. */}
       <div className="ov-page ov-tabbody">
