@@ -6,6 +6,7 @@ Handles all database interactions with connection pooling
 import collections
 import json
 import logging
+import os
 import threading
 import time
 from contextlib import contextmanager
@@ -18,6 +19,16 @@ import psycopg2
 from psycopg2.extras import RealDictCursor, execute_values
 
 logger = logging.getLogger(__name__)
+
+
+def _db_read_only() -> bool:
+    """DB_READ_ONLY=1 makes every pooled connection read-only.
+
+    For running this engine against a shared database (e.g. a restored copy
+    behind PgBouncer) without any risk of writing to it: Postgres itself
+    refuses every INSERT/UPDATE/DELETE/DDL, whichever code path attempts it.
+    """
+    return os.environ.get("DB_READ_ONLY") == "1"
 
 
 class PoolTimeout(Exception):
@@ -137,6 +148,12 @@ class ManagedConnectionPool:
 
     def _new_connection(self):
         conn = psycopg2.connect(**self._connect_kwargs)
+        if _db_read_only():
+            # Every transaction on this connection becomes READ ONLY. With
+            # autocommit off (as here), psycopg2 >= 2.7 sends this with each
+            # BEGIN instead of changing the session, so it is safe behind a
+            # transaction-pooling PgBouncer: nothing leaks to other clients.
+            conn.set_session(readonly=True)
         self._birth[id(conn)] = time.monotonic()
         self.connections_created += 1
         return conn
