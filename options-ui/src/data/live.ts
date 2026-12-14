@@ -90,6 +90,9 @@ export const isLiveFeed = () => feedState.state === "live" || feedState.state ==
 
 /** True when the live chain carries no OI change, so "added today" figures would all read 0. */
 export const noOiChange = () => isLiveFeed() && feedState.missing.includes("OI change")
+/** IST "HH:MM" the day's OI baseline was first taken (OI change is measured since then). */
+let oiSinceAt: string | null = null
+export const oiSince = () => (isLiveFeed() ? oiSinceAt : null)
 
 /** Re-render on every live update. Returns the current version number. */
 export function useLiveVersion(): number {
@@ -155,9 +158,9 @@ export function toLeg(side: any, type: OptType, u: Underlying, strike: number, d
     chg: prev !== null && prev > 0 ? ltp - prev : 0,
     chgPct: prev !== null && prev > 0 ? ((ltp - prev) / prev) * 100 : 0,
     oi: Math.round((n(side.oi) ?? 0) / lot),
-    // The backend's `oi_change` is the change since ITS PREVIOUS FETCH (seconds ago),
-    // not since the day began, so it is not used. 0 until a start-of-day OI snapshot exists.
-    oiChg: 0,
+    // Change since the start of the trading day (the backend keeps a day-open OI
+    // baseline). The backend's `oi_change` is per-fetch (seconds), so it is not used.
+    oiChg: Math.round((n(side.oi_day_change) ?? 0) / lot),
     iv: n(side.iv) ?? 0,
     delta: n(g.delta) ?? 0,
     theta: n(g.theta) ?? 0,
@@ -287,7 +290,8 @@ async function loadChain(symbol: string, expiryId: string) {
     if (isActive) {
       const missing: string[] = []
       if (!rows.some((r) => r.ce.chg !== 0 || r.pe.chg !== 0)) missing.push("option price change")
-      if (!rows.some((r) => r.ce.oiChg !== 0 || r.pe.oiChg !== 0)) missing.push("OI change")
+      oiSinceAt = typeof data?.oi_day_baseline_at === "string" ? data.oi_day_baseline_at : null
+      if (!oiSinceAt) missing.push("OI change")
       setFeed({ state: entry.stale ? "stale" : "live", updatedAt: entry.fetchedAt, asOf: entry.asOf, missing, error: null })
     } else {
       bump()

@@ -580,6 +580,15 @@ def live_chain(underlying: str,
             previous_snapshot=previous, session=sid,
         )
 
+        # OI change since the start of the trading day (baseline kept on disk).
+        try:
+            import option_oi_baseline
+            import database as _db
+            oi_day_since = option_oi_baseline.apply(und, exp, as_of, merged["rows"],
+                                                    now=_db.get_ist_now())
+        except Exception:
+            oi_day_since = None
+
         payload = {
             "underlying": und,
             "expiry": exp.isoformat(),
@@ -593,6 +602,7 @@ def live_chain(underlying: str,
             "data_age_sec": 0.0,
             "strike_count": len(merged["rows"]),
             "strikes": merged["rows"],
+            "oi_day_baseline_at": oi_day_since,
             "unavailable_fields": _unavailable_fields(merged["rows"]),
             "stats": merged["stats"],
             "issues": merged["issues"],

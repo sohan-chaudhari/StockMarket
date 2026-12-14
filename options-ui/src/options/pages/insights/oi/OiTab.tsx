@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react"
 import { FilterSelect, PillTabs } from "@/components/tv/controls"
-import { noOiChange } from "@/data/live"
+import { noOiChange, oiSince } from "@/data/live"
 import { EChart } from "@/components/tv/EChart"
 import { int, num, oiShort } from "@/lib/format"
 import { useOptions } from "@/options/context"
@@ -129,9 +129,9 @@ export function OiTab({ tabs }: { tabs: ReactNode }) {
       <StatBar
         items={[
           { label: <Term k="PCR">Put/Call ratio</Term>, value: num(pcr), sub: pcr > 1 ? "More puts open" : "More calls open", tone: pcr > 1.15 ? "up" : pcr < 0.85 ? "down" : undefined },
-          { label: "Call OI", value: oiShort(callOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(callChg)} today` },
-          { label: "Put OI", value: oiShort(putOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(putChg)} today` },
-          { label: "Most OI added today", value: noOiChange() ? "n/a yet" : added.name, sub: noOiChange() ? "needs a start-of-day OI snapshot" : signedOi(added.chg) },
+          { label: "Call OI", value: oiShort(callOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(callChg)} ${oiSince() ? `since ${oiSince()}` : "today"}` },
+          { label: "Put OI", value: oiShort(putOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(putChg)} ${oiSince() ? `since ${oiSince()}` : "today"}` },
+          { label: "Most OI added today", value: noOiChange() ? "n/a yet" : added.name, sub: noOiChange() ? "OI change starts at the next market open" : signedOi(added.chg) },
         ]}
       />
 

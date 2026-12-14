@@ -6,7 +6,6 @@ import { num } from "@/lib/format"
 import { useOptions } from "@/options/context"
 import { ADX_HELP, TREND_WORDS, autoCheck, trendZone } from "@/options/shared/rules"
 import { usePaper } from "../paper/store"
-import { DAYS } from "./candles"
 import { type Signal } from "./data"
 
 function Help({ tip, children }: { tip: string; children: ReactNode }) {
@@ -74,14 +73,14 @@ function Reasons({ signal }: { signal: Signal }) {
 export function CallEvidence({ signal }: { signal: Signal }) {
   const { u, read, go } = useOptions()
   const { config } = usePaper()
-  const day = DAYS[signal.day]
   const auto = autoCheck(config, {
     symbol: u.symbol,
     wait: signal.call === "WAIT",
     score: signal.score,
     adx: signal.adx,
     minute: 9 * 60 + 15 + signal.bar * 5,
-    expiryDay: new Date(Date.UTC(2026, day.month, day.day)).getUTCDay() === 2,
+    // Tuesday expiry: from the call's own time (IST), so engine calls work too.
+    expiryDay: new Date(signal.ts + 5.5 * 3600_000).getUTCDay() === 2,
   })
   const trend = TREND_WORDS[trendZone(signal.adx)]
 

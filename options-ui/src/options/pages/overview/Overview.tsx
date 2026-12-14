@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import type { EChartsCoreOption } from "echarts/core"
-import { isLiveFeed } from "@/data/live"
+import { isLiveFeed, liveCandles } from "@/data/live"
+import { engineCombos, engineFlows, engineIvRank, enginePcrToday, useEngineVersion } from "@/data/engine"
+import { EXPIRIES } from "@/data/mock"
+import { engineCall, engineHistory } from "@/options/shared/engineSignal"
 import { Layers, RotateCcw } from "lucide-react"
 import { FilterMulti, MiniToggle } from "@/components/tv/controls"
 import { EChart } from "@/components/tv/EChart"
@@ -11,6 +14,7 @@ import { cn } from "@/lib/utils"
 import { useOptions } from "@/options/context"
 import { keyLevels } from "@/options/shared/levels"
 import { useKept } from "@/options/shared/useKept"
+import { istTime } from "../insights/common"
 import { fiiDiiHistory } from "../insights/data/market"
 import { buildSession } from "../insights/data/session"
 import { exposures } from "../insights/data/dealer"
@@ -38,19 +42,35 @@ import { useSize } from "./useSize"
 export function Overview() {
   const { u, expiry, chain, read, go, addLeg } = useOptions()
   const { config } = usePaper()
+  const eng = useEngineVersion()
   const today = useMemo(() => buildToday(u), [u])
+  // Real calls from the Options engine when it answers; the sample calls otherwise.
+  const calls = useMemo(() => {
+    const now = engineCall(u, expiry.label)
+    if (!now) return null
+    const past = engineHistory(u, expiry.label) ?? []
+    return [now, ...past.filter((s) => s.id !== now.id)]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [u, expiry.label, eng])
+  const ivRank = engineIvRank(u.symbol)
+  const ivShown = !isLiveFeed() || ivRank !== null
   const levels = useMemo(() => keyLevels(u, expiry, chain, read), [u, expiry, chain, read])
   const session = useMemo(() => buildSession(u, expiry, chain), [u, expiry, chain])
   const iv = useMemo(() => ivData(u, chain, read.ivRank), [u, chain, read.ivRank])
   const skew = useMemo(() => skewData(u, chain), [u, chain])
-  const fii = useMemo(() => fiiDiiHistory().slice(-10), [])
+  const liveFlows = engineFlows()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fii = useMemo(() => (liveFlows?.length ? liveFlows : fiiDiiHistory()).slice(-10), [eng])
+  const fiiSample = isLiveFeed() && !liveFlows?.length
   const [oiView, setOiView] = useKept<Measure | "movers">("overview.oiView", "total")
   const measure: Measure = oiView === "movers" ? "total" : oiView
   const [tf, setTf] = useKept<Timeframe>("overview.tf", "5m")
   const [layers, setLayers] = useKept<Layer[]>("overview.layers", DEFAULT_LAYERS)
   const [resetKey, setResetKey] = useState(0)
   const [details, setDetails] = useState(false)
-  const signal = today.signals[0]
+  const signals = calls ?? today.signals
+  const signal = signals[0]
+  const callSample = isLiveFeed() && !calls
   const desktop = useDesktop()
 
   const atm = Math.round(u.spot / u.step) * u.step
@@ -65,8 +85,30 @@ export function Overview() {
     const atm = strCentre
     const s = premiumSeries(u, expiry, { ce: atm, pe: atm }, path).map(Number)
     const g = premiumSeries(u, expiry, { ce: atm + wing, pe: atm - wing }, path).map(Number)
-    return { times: path.map((t) => t.label), straddle: s, strangle: g, spot: path.map((t) => Math.round(t.spot)), names: [`Straddle ${int(atm)}`, `Strangle ${int(atm - wing)}/${int(atm + wing)}`] as [string, string] }
-  }, [u, expiry, strCentre, wingSteps])
+    const names = [`Straddle ${int(atm)}`, `Strangle ${int(atm - wing)}/${int(atm + wing)}`] as [string, string]
+    // Real premiums from the engine (nearest expiry only), today's points.
+    if (isLiveFeed() && expiry.id === EXPIRIES[0]?.id) {
+      const live = engineCombos(u.symbol, [[atm, atm], [atm + wing, atm - wing]])
+      const sv = live?.[String(atm)] ?? []
+      const gv = live?.[`${atm + wing}/${atm - wing}`] ?? []
+      if (sv.length >= 2) {
+        const bars = liveCandles(u.symbol) ?? []
+        const spotAt = (t: number) => {
+          let c = u.spot
+          for (const b of bars) if (b.time * 1000 <= t) c = b.close
+          return Math.round(c)
+        }
+        const gAt = (t: number) => {
+          let v: number | null = null
+          for (const p of gv) if (p.t <= t) v = p.v
+          return v ?? NaN
+        }
+        return { live: true, times: sv.map((p) => istTime(p.t / 1000)), straddle: sv.map((p) => p.v), strangle: sv.map((p) => gAt(p.t)), spot: sv.map((p) => spotAt(p.t)), names }
+      }
+    }
+    return { live: false, times: path.map((t) => t.label), straddle: s, strangle: g, spot: path.map((t) => Math.round(t.spot)), names }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [u, expiry, strCentre, wingSteps, eng])
   const straddleChart = useCallback((box: Box) => straddleDayOption(combo, box), [combo])
 
   const builds = useMemo(
@@ -87,13 +129,28 @@ export function Overview() {
     },
     [chain, atm, u.step, u.spot, u.symbol, measure, levels.ceiling, levels.floor],
   )
-  const pcrChart = useCallback((box: Box) => pcrDayOption(session, box), [session])
+  // Today's PCR from the engine's snapshots when it has them; the sample day otherwise.
+  const pcrSession = useMemo(() => {
+    const pts = isLiveFeed() ? enginePcrToday(u.symbol) : null
+    if (!pts) return null
+    const bars = liveCandles(u.symbol) ?? []
+    const spotAt = (t: number) => {
+      let c = u.spot
+      for (const b of bars) if (b.time * 1000 <= t) c = b.close
+      return c
+    }
+    return { ...session, times: pts.map((p) => p.t / 1000), pcrOi: pts.map((p) => p.pcr), spot: pts.map((p) => spotAt(p.t)) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, u.symbol, eng])
+  const pcrS = pcrSession ?? session
+  const pcrSample = isLiveFeed() && !pcrSession
+  const pcrChart = useCallback((box: Box) => pcrDayOption(pcrS, box), [pcrS])
   const atmIv = iv.current
   const smileChart = useCallback((box: Box) => smileOption(skew, u.spot, atmIv, box), [skew, u.spot, atmIv])
   const flowChart = useCallback((box: Box) => fiiDiiOption(fii, box), [fii])
 
-  const pcrNow = session.pcrOi[session.pcrOi.length - 1]
-  const pcrOpen = session.pcrOi[0]
+  const pcrNow = pcrS.pcrOi[pcrS.pcrOi.length - 1]
+  const pcrOpen = pcrS.pcrOi[0]
   const fiiSum = fii.reduce((s, d) => s + d.fii, 0)
   const diiSum = fii.reduce((s, d) => s + d.dii, 0)
 
@@ -153,14 +210,14 @@ export function Overview() {
       title: "Volatility",
       rows: [
         { label: "ATM IV", value: `${num(iv.current, 1)}%`, sub: iv.regime.toLowerCase(), help: "Implied volatility of at-the-money options: the move the market is pricing in." },
-        ...(isLiveFeed() ? [] : [{ label: "IV rank", value: `${read.ivRank}/100`, sub: read.ivRank < 35 ? "options cheap" : read.ivRank > 65 ? "options dear" : "normal", meter: read.ivRank, help: "Where today's IV sits in its past-year range. Low = options cheap, good for buying; high = dear, better for selling." }]),
+        ...(!ivShown ? [] : [{ label: "IV rank", value: `${read.ivRank}/100`, sub: `${read.ivRank < 35 ? "options cheap" : read.ivRank > 65 ? "options dear" : "normal"}${ivRank ? ` · ${ivRank.days}-day range` : ""}`, meter: read.ivRank, help: ivRank ? `Where today's IV sits between its lowest and highest of the last ${ivRank.days} trading days the engine has recorded (a full year once that history builds up). Low = options cheap, good for buying; high = dear, better for selling.` : "Where today's IV sits in its past-year range. Low = options cheap, good for buying; high = dear, better for selling." }]),
       ],
     },
   ]
 
   const summary = [
     `Index sits between the floor ${int(levels.floor)} and ceiling ${int(levels.ceiling)}.`,
-    isLiveFeed() ? "" : read.ivRank < 35 ? `IV rank ${read.ivRank}: premiums are low for their past-year range.` : read.ivRank > 65 ? `IV rank ${read.ivRank}: premiums are high for their past-year range.` : `IV rank ${read.ivRank}: premiums are near normal.`,
+    !ivShown ? "" : read.ivRank < 35 ? `IV rank ${read.ivRank}: premiums are low for their past-year range.` : read.ivRank > 65 ? `IV rank ${read.ivRank}: premiums are high for their past-year range.` : `IV rank ${read.ivRank}: premiums are near normal.`,
     levels.flip === null ? "" : u.spot > levels.flip ? "Above the gamma flip, moves tend to be calmer." : "Below the gamma flip, moves can be sharper.",
   ]
     .filter(Boolean)
@@ -238,7 +295,7 @@ export function Overview() {
       case "pcr":
         return (
           <Tile
-            title="PCR today"
+            title={pcrSample ? "PCR today (sample)" : "PCR today"}
             hint="Put-call ratio (blue, left scale) with the index (grey) behind it. A rising PCR means more puts are being written, which usually supports the index. Dashed line = 1.0."
             ctl={ctl}
             onOpen={() => go("insights", "flow")}
@@ -251,7 +308,7 @@ export function Overview() {
         const step = (d: number) => setStrOffset(Math.max(-10, Math.min(10, strOffset + d)))
         return (
           <Tile
-            title="Straddle & strangle"
+            title={isLiveFeed() && !combo.live ? "Straddle & strangle (sample)" : "Straddle & strangle"}
             hint={`Combined price of the ${int(strCentre)} call + put (straddle) and of the strangle ${int(Number(wingSteps) * u.step)} points out each side, through the day. Falling = option sellers winning; rising = buyers winning. Use the arrows to move the strike.`}
             ctl={ctl}
             onOpen={() => go("strategies", "straddle")}
@@ -292,7 +349,7 @@ export function Overview() {
       case "flows":
         return (
           <Tile
-            title={isLiveFeed() ? "FII / DII (sample)" : "FII / DII"}
+            title={fiiSample ? "FII / DII (sample)" : "FII / DII"}
             hint="Net cash-market buying (+) or selling (−) by foreign (FII) and domestic (DII) funds, ₹ crore, last 10 sessions. The white dots are both added together."
             ctl={ctl}
             onOpen={() => go("insights", "flow")}
@@ -312,7 +369,7 @@ export function Overview() {
         )
       case "call":
         return (
-          <Tile title={isLiveFeed() ? "Model call (sample)" : "Model call"} hint="What the model would trade now: entry, stop-loss and three targets. Practice money only." ctl={ctl} onOpen={() => setDetails(true)} openLabel="Why? See the full reasoning">
+          <Tile title={callSample ? "Model call (sample)" : "Model call"} hint="What the model would trade now: entry, stop-loss and three targets. Practice money only." ctl={ctl} onOpen={() => setDetails(true)} openLabel="Why? See the full reasoning">
             <ModelCall signal={signal} strong={config.min_signal_score} onDetails={() => setDetails(true)} onBuild={buildFromCall} />
           </Tile>
         )
@@ -347,7 +404,7 @@ export function Overview() {
             <SheetDescription>What the confidence is built from, why each target and the stop sit where they do, and the risk in rupees. Practice money only.</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-4 p-4">
-            <DetailsBody signals={today.signals} strong={config.min_signal_score} />
+            <DetailsBody signals={signals} strong={config.min_signal_score} />
           </div>
         </SheetContent>
       </Sheet>

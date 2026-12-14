@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { EXPIRIES, POSITIONS, UNDERLYINGS, buildChain, readMarket, type StrategyLeg } from "@/data/mock"
 import { feed, liveChain, setActive, startLive, useLiveVersion } from "@/data/live"
+import { engineIvRank, engineVix, startEngine, useEngineVersion } from "@/data/engine"
 import { OptionsContext, type OptionsContextValue, type PageId, type SheetId } from "./context"
 
 const PAGE_IDS: PageId[] = ["today", "chain", "insights", "strategies", "paper"]
@@ -60,6 +61,9 @@ export function OptionsProvider({ children }: { children: ReactNode }) {
   // fresh copies of u / expiry make every page's useMemo([u, expiry]) recompute.
   const live = useLiveVersion()
   useEffect(() => startLive(), [])
+  // The Options engine (model call, VIX, IV rank, FII/DII), through /api/engine.
+  const eng = useEngineVersion()
+  useEffect(() => startEngine((sym) => UNDERLYINGS.find((x) => x.symbol === sym)?.spot ?? 0), [])
   const baseU = UNDERLYINGS.find((x) => x.symbol === symbol) ?? UNDERLYINGS[0]
   const baseExpiry = EXPIRIES.find((e) => e.id === expiryId) ?? EXPIRIES[0]
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -79,7 +83,13 @@ export function OptionsProvider({ children }: { children: ReactNode }) {
     const core = rows.filter((r) => Math.abs(r.strike - atm) <= 12 * u.step)
     return core.length ? core : rows
   }, [u, expiry])
-  const read = useMemo(() => readMarket(u, expiry, chain), [u, expiry, chain])
+  const read = useMemo(() => {
+    const r = readMarket(u, expiry, chain)
+    const vix = engineVix()
+    const rank = engineIvRank(u.symbol)
+    return { ...r, ...(vix ? { vix } : {}), ...(rank ? { ivRank: rank.rank } : {}) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [u, expiry, chain, eng])
 
   const value: OptionsContextValue = {
     u,

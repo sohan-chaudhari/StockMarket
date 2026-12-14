@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { FilterSelect, PillTabs } from "@/components/tv/controls"
-import { noOiChange } from "@/data/live"
+import { noOiChange, oiSince } from "@/data/live"
 import { int, num, oiShort, signed } from "@/lib/format"
 import { useOptions } from "@/options/context"
 import { Term } from "@/options/Term"
@@ -114,8 +114,8 @@ export function FlowTab({ tabs }: { tabs: ReactNode }) {
       ? [
           { label: <Term k="PCR">Put/Call (OI)</Term>, value: num(pcr, 3), sub: `${signed(pcrChg, 3)} since the open`, tone: pcr > 1.15 ? ("up" as const) : pcr < 0.85 ? ("down" as const) : undefined },
           { label: "Put/Call (volume)", value: num(putVol / callVol, 3), sub: `${oiShort(putVol)} put · ${oiShort(callVol)} call` },
-          { label: "Call OI", value: oiShort(callOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(callChg)} today` },
-          { label: "Put OI", value: oiShort(putOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(putChg)} today` },
+          { label: "Call OI", value: oiShort(callOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(callChg)} ${oiSince() ? `since ${oiSince()}` : "today"}` },
+          { label: "Put OI", value: oiShort(putOi), sub: noOiChange() ? "change: n/a yet" : `${signedOi(putChg)} ${oiSince() ? `since ${oiSince()}` : "today"}` },
         ]
       : inner === "strikes"
         ? [

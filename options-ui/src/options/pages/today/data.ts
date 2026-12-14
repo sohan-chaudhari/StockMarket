@@ -23,7 +23,7 @@ import {
 import { SPECS, pillars, type Spec } from "./specs"
 
 export type Call = "BUY CALL" | "BUY PUT" | "WAIT"
-export type Outcome = "open" | "target" | "stop" | "time" | "skipped"
+export type Outcome = "open" | "target" | "stop" | "time" | "skipped" | "logged"  // logged = engine call with no tracked result
 
 export interface PriceLevel {
   index: number // index level

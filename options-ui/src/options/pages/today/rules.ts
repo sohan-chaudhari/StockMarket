@@ -11,6 +11,8 @@ export function outcomeText(s: Signal) {
       return "Stop-loss hit"
     case "time":
       return "Closed at 3:00 PM"
+    case "logged":
+      return "Result not tracked"
     default:
       return "No trade"
   }

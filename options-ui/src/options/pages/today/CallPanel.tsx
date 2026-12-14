@@ -1,6 +1,5 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { isLiveFeed } from "@/data/live"
 import { ChevronDown } from "lucide-react"
 import { EXPIRIES } from "@/data/mock"
 import { FilterSelect } from "@/components/tv/controls"
@@ -22,22 +21,25 @@ export function CallPanel({
   signals,
   signal,
   onSelect,
+  sample = false,
 }: {
   signals: Signal[]
   signal: Signal
   onSelect: (id: string) => void
+  /** true while these are example calls (the engine is not reachable) */
+  sample?: boolean
 }) {
   const { config } = usePaper()
   const [latest, previous] = signals
   const [details, setDetails] = useState(false)
-  const view = signal.id === latest.id ? "latest" : signal.id === previous.id ? "previous" : "other"
+  const view = signal.id === latest.id ? "latest" : signal.id === previous?.id ? "previous" : "other"
 
   return (
     <section aria-label="Model call" className="flex min-w-0 flex-col">
       <div className="flex items-center justify-between gap-2 pb-1">
         <h2 className="t-h3">
           Model call
-          {isLiveFeed() && (
+          {sample && (
             <span className="t-micro ml-2 rounded-[3px] border border-amber-500/40 px-1 py-px font-normal text-amber-500" title="The model is not connected to live data yet: this call, its prices and the past calls are examples.">
               sample
             </span>
@@ -47,7 +49,7 @@ export function CallPanel({
           label="Which call to show"
           value={view}
           onChange={(v) => {
-            if (v !== "other") onSelect(v === "previous" ? previous.id : latest.id)
+            if (v !== "other") onSelect(v === "previous" && previous ? previous.id : latest.id)
           }}
           options={[
             { value: "latest", label: "Latest call" },

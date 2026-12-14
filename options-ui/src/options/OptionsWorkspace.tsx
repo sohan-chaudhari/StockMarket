@@ -4,6 +4,8 @@ import { FilterSelect, PillTabs } from "@/components/tv/controls"
 import { ErrorBoundary } from "@/components/tv/ErrorBoundary"
 import { EXPIRIES, UNDERLYINGS } from "@/data/mock"
 import { feed, type Feed } from "@/data/live"
+import { engineAvailable, engineIvRank, engineVix } from "@/data/engine"
+import { noOiChange } from "@/data/live"
 import { num, pct, toneClass } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { useOptions, type PageId } from "./context"
@@ -80,8 +82,8 @@ export function OptionsWorkspace() {
         )}
         <span className="flex-1" />
         <FeedChip f={feed()} />
-        {/* VIX and IV rank are not in the live feed yet: shown only with sample data */}
-        <span className={cn("t-micro hidden items-center gap-3", feed().state === "sample" && "xl:flex")}>
+        {/* VIX and IV rank come from the Options engine; with live data they show only once it answers */}
+        <span className={cn("t-micro hidden items-center gap-3", (feed().state === "sample" || (engineVix() !== null && engineIvRank(u.symbol) !== null)) && "xl:flex")}>
           <span title="India VIX: how jumpy the market expects to be">
             VIX <b className="ui-mono text-foreground">{num(read.vix, 1)}</b>
           </span>
@@ -98,13 +100,11 @@ export function OptionsWorkspace() {
         />
       </div>
 
-      {/* While live data is on, say plainly which panels are still examples (they are wired next). */}
+      {/* While live data is on, say plainly which panels are still examples. */}
       {(feed().state === "live" || feed().state === "stale") && page !== "chain" && (
         <p className="t-micro border-b border-border py-1 text-secondary-text" role="note">
-          <b className="text-foreground">Live:</b> index price &amp; candles, option chain, Greeks, OI, PCR, max pain, floor/ceiling,
-          expected move, current straddle prices.{" "}
-          <b className="text-amber-500">Sample, not market data yet:</b> model call &amp; past calls, IV rank, OI change, intraday
-          PCR/straddle/IV history, FII/DII, paper trading.
+          <b className="text-foreground">Live:</b> {liveParts().live.join(", ")}.{" "}
+          <b className="text-amber-500">Sample, not market data yet:</b> {liveParts().sample.join(", ")}.
         </p>
       )}
 
@@ -122,4 +122,15 @@ export function OptionsWorkspace() {
       </div>
     </div>
   )
+}
+
+/** Which parts of the page are live right now (the engine needs the site login). */
+function liveParts(): { live: string[]; sample: string[] } {
+  const live = ["index price & candles", "option chain", "Greeks", "OI", "PCR", "max pain", "floor/ceiling", "expected move", "current straddle prices"]
+  const sample: string[] = []
+  ;(noOiChange() ? sample : live).push("OI change")
+  if (engineAvailable()) live.push("model call & past calls", "VIX", "IV rank", "FII/DII (Overview)")
+  else sample.push("model call & past calls (log in to see the engine's calls)", "IV rank", "FII/DII")
+  sample.push("intraday PCR/straddle history until the engine saves its snapshots", "IV history, FII derivatives & participant data on Insights", "paper trading")
+  return { live, sample }
 }

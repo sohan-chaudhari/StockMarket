@@ -31,7 +31,7 @@ export function CallWhy({ signal, strong }: { signal: Signal; strong: number }) 
             {signal.type && <span className="ui-mono"> · {int(signal.strike)} {signal.type}</span>}
           </p>
           <p className="text-secondary-text">
-            Confidence <b style={{ color: tone }}>{word}</b> ({signal.score}/100). Auto-trade acts from <span className="ui-mono">{strong}</span>. Made {signal.when} with {u.symbol} at <span className="ui-mono">{num(signal.spotAt)}</span>.
+            Confidence <b style={{ color: tone }}>{word}</b> ({signal.score}/100). Auto-trade acts from <span className="ui-mono">{strong}</span>. Made {signal.when}{signal.spotAt > 0 && <> with {u.symbol} at <span className="ui-mono">{num(signal.spotAt)}</span></>}.
           </p>
         </div>
       </section>

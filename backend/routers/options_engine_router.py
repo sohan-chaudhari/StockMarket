@@ -39,6 +39,7 @@ ALLOWED_GET_PREFIXES = frozenset({
     "ready", "signal_archive", "signals", "status",
 })
 STREAM_PATHS = frozenset({"price_stream"})
+ENGINE_SYMBOLS = frozenset({"NIFTY", "BANKNIFTY"})
 
 TOKEN_TTL = timedelta(minutes=5)
 _TIMEOUT = httpx.Timeout(30.0, connect=3.0)
@@ -82,6 +83,10 @@ async def engine_get(path: str, request: Request,
     clean = check_path(path)
     url = f"{_engine_url()}/api/{clean}"
     headers = {"Authorization": f"Bearer {engine_token(current_user)}"}
+    # The engine picks the index for some routes (e.g. /api/signals) from X-Symbol.
+    sym = (request.headers.get("x-symbol") or "").strip().upper()
+    if sym in ENGINE_SYMBOLS:
+        headers["X-Symbol"] = sym
     params = list(request.query_params.multi_items())
 
     if clean.split("/")[0] in STREAM_PATHS:
