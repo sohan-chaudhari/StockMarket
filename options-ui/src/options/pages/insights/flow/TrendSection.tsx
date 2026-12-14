@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { isLiveFeed } from "@/data/live"
 import { chartTheme, EChart } from "@/components/tv/EChart"
 import { int, num, oiShort } from "@/lib/format"
 import { alpha, token } from "@/lib/theme"
@@ -97,13 +98,16 @@ export function TrendView({ session, start }: { session: Session; start: number 
   const latest = buckets[buckets.length - 1]
   const note = `${Math.abs(shift) >= 5 ? "Sudden OI shift" : "No sudden OI jump"}: total OI ${shift >= 0 ? "+" : ""}${num(shift, 1)}% in 15 min${latest ? `, ${BUILD[latest.build].label.toLowerCase()}` : ""}.`
 
+  // The intraday path is modelled (it ends at the live chain's totals) until the engine's
+  // saved snapshots are wired in, so say so while the live feed is on.
+  const tag = isLiveFeed() ? " (sample)" : ""
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="grid min-h-0 flex-1 gap-x-6 @4xl:grid-cols-2">
         <Card
           title={
             <>
-              <Term k="PCR">Put/Call ratio</Term> through the day
+              <Term k="PCR">Put/Call ratio</Term> through the day{tag}
             </>
           }
           hint="Rising = puts added faster than calls, often read as a floor building."
@@ -113,7 +117,7 @@ export function TrendView({ session, start }: { session: Session; start: number 
           <EChart option={pcr} height="100%" className="h-full min-h-[220px]" label="Put/Call ratio by open interest and by volume, with the index" />
         </Card>
         <Card
-          title="Call OI vs put OI"
+          title={`Call OI vs put OI${tag}`}
           hint="Whichever line climbs faster shows where fresh positions go."
           actions={<Legend className="mt-0" items={[{ color: "call", label: "Calls" }, { color: "put", label: "Puts" }]} />}
           className="min-h-0"
@@ -121,7 +125,7 @@ export function TrendView({ session, start }: { session: Session; start: number 
           <EChart option={oi} height="100%" className="h-full min-h-[220px]" label="Total call and put open interest through the day" />
         </Card>
       </div>
-      <Card title="Build-up through the day" hint={note} className="h-[160px] shrink-0">
+      <Card title={`Build-up through the day${tag}`} hint={note} className="h-[160px] shrink-0">
         <EChart option={strip} height="100%" className="h-full min-h-[110px]" label="Open interest added or removed every 15 minutes" />
       </Card>
     </div>

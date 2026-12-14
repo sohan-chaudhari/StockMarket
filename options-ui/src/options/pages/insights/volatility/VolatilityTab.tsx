@@ -1,3 +1,4 @@
+import { isLiveFeed } from "@/data/live"
 import { useMemo, useState, type ReactNode } from "react"
 import { ArrowRight } from "lucide-react"
 import { PillTabs } from "@/components/tv/controls"
@@ -84,7 +85,7 @@ export function VolatilityTab({ tabs }: { tabs: ReactNode }) {
         <div className="flex min-h-0 flex-1 flex-col gap-4 @4xl:flex-row">
           <Card
             className="min-h-0 flex-1"
-            title="IV history"
+            title={isLiveFeed() ? "IV history (sample)" : "IV history"}
             hint={range === "today" ? "How option prices moved through today's session." : "Shaded: bottom and top 35% of the 1-year range, labelled Cheap and Expensive."}
             actions={<Legend className="mt-0" items={[{ color: "muted", label: "Dashed: today's close" }]} />}
           >

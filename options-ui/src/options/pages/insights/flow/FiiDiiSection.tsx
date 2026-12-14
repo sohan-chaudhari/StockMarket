@@ -1,4 +1,6 @@
 import { useMemo } from "react"
+import { engineFlows, useEngineVersion } from "@/data/engine"
+import { isLiveFeed } from "@/data/live"
 import { chartTheme, EChart } from "@/components/tv/EChart"
 import { int } from "@/lib/format"
 import { Card, signedCr, sum, type Tone } from "../common"
@@ -6,7 +8,11 @@ import { FII_SEGMENTS, fiiDiiHistory } from "../data/market"
 
 /** Cash-market net buying of FII and DII per session, with running totals. */
 export function FiiCard({ days }: { days: number }) {
-  const history = useMemo(() => fiiDiiHistory(), [])
+  const eng = useEngineVersion()
+  // Real FII/DII sessions from the Options engine when it answers; the sample otherwise.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const history = useMemo(() => engineFlows() ?? fiiDiiHistory(), [eng])
+  const sample = isLiveFeed() && !engineFlows()
   const shown = useMemo(() => history.slice(-days), [history, days])
   const option = useMemo(() => {
     const t = chartTheme()
@@ -45,7 +51,7 @@ export function FiiCard({ days }: { days: number }) {
   return (
     <Card
       className="min-h-0"
-      title="FII and DII: the big money"
+      title={sample ? "FII and DII: the big money (sample)" : "FII and DII: the big money"}
       hint={hint}
       actions={<span className="t-micro shrink-0 font-normal">Today: FII {signedCr(today.fii)} · DII {signedCr(today.dii)}</span>}
     >
@@ -78,7 +84,7 @@ export function FiiSegmentsCard() {
     }
   }, [])
   return (
-    <Card className="min-h-0" title="FII futures and options today" hint="₹ crore, net. Green is buying, red is selling.">
+    <Card className="min-h-0" title={isLiveFeed() ? "FII futures and options today (sample)" : "FII futures and options today"} hint="₹ crore, net. Green is buying, red is selling.">
       <EChart option={segments} height="100%" className="h-full min-h-[120px] flex-1" label="FII net in index and stock futures and options" />
     </Card>
   )

@@ -129,8 +129,8 @@ function liveParts(): { live: string[]; sample: string[] } {
   const live = ["index price & candles", "option chain", "Greeks", "OI", "PCR", "max pain", "floor/ceiling", "expected move", "current straddle prices"]
   const sample: string[] = []
   ;(noOiChange() ? sample : live).push("OI change")
-  if (engineAvailable()) live.push("model call & past calls", "VIX", "IV rank", "FII/DII (Overview)")
+  if (engineAvailable()) live.push("model call & past calls", "VIX", "IV rank", "FII/DII cash flows")
   else sample.push("model call & past calls (log in to see the engine's calls)", "IV rank", "FII/DII")
-  sample.push("intraday PCR/straddle history until the engine saves its snapshots", "IV history, FII derivatives & participant data on Insights", "paper trading")
+  sample.push("intraday PCR/OI/straddle history until the engine saves its snapshots", "IV history, futures OI, FII derivatives & long/short positions on Insights", "paper trading")
   return { live, sample }
 }

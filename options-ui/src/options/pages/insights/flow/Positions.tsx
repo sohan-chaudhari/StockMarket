@@ -1,3 +1,4 @@
+import { isLiveFeed } from "@/data/live"
 import { useState } from "react"
 import { PillTabs } from "@/components/tv/controls"
 import { num, oiShort, toneClass } from "@/lib/format"
@@ -12,7 +13,7 @@ export function PositionsCard() {
   return (
     <Card
       className="min-h-0"
-      title="Long vs short positions"
+      title={isLiveFeed() ? "Long vs short positions (sample)" : "Long vs short positions"}
       hint="Who holds which side in index contracts."
       actions={
         <PillTabs<Instrument>

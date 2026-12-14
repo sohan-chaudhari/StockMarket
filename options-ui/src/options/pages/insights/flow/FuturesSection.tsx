@@ -1,3 +1,4 @@
+import { isLiveFeed } from "@/data/live"
 import { useMemo } from "react"
 import { chartTheme, EChart } from "@/components/tv/EChart"
 import { Empty } from "@/components/ui/empty"
@@ -56,7 +57,7 @@ export function FuturesCard({ points, span, symbolNote }: { points: FuturePoint[
 
   const hint = `${BUILD[read.build].label}, ${read.bullish ? "often read as bullish" : "often read as bearish"}. ${symbolNote}`
   return (
-    <Card className="min-h-0" title="Futures open interest" hint={hint} actions={<span className="t-micro shrink-0 font-normal">OI {pct(read.oiPct, 1)}</span>}>
+    <Card className="min-h-0" title={isLiveFeed() ? "Futures open interest (sample)" : "Futures open interest"} hint={hint} actions={<span className="t-micro shrink-0 font-normal">OI {pct(read.oiPct, 1)}</span>}>
       <EChart option={option} height="100%" className="h-full min-h-[180px] flex-1" label="Futures open interest and futures price" />
     </Card>
   )
