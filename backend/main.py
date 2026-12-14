@@ -11417,6 +11417,22 @@ async def _daily_bar_refresh_loop():
                                       f"candidate(s), {r['elapsed']}s)")
                         except Exception as _pd_err:
                             print(f"[ProviderDaily] error: {_pd_err}")
+                        # With the exchange's daily volume in place, fill 09:15 5m bars
+                        # stored with volume 0 (Yahoo reports the opening bar as 0 for
+                        # most NSE stocks). Only zero bars on well-covered days change;
+                        # see opening_volume_repair.py for the rule.
+                        try:
+                            import opening_volume_repair as _ovr
+                            _dates = _ovr.recent_session_dates(now_ist.date(),
+                                                               include_today=hm >= (15, 35))
+                            _ov = await asyncio.to_thread(_ovr.repair_dates, _dates)
+                            if not _ov.get("ok"):
+                                print(f"[OpeningVolume] error: {_ov.get('error')}")
+                            elif _ov.get("bars"):
+                                print(f"[OpeningVolume] filled {_ov['bars']} opening 5m bar(s), "
+                                      f"{_ov['volume']} shares, per date {_ov['per_date']}")
+                        except Exception as _ov_err:
+                            print(f"[OpeningVolume] error: {_ov_err}")
         except asyncio.CancelledError:
             raise
         except Exception as e:

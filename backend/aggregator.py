@@ -494,10 +494,20 @@ class Live5mBuilder:
                 prev_day_vol = self._last_day_volume.get(ticker)
                 prev_vol_day = self._last_day_volume_day.get(ticker)
                 if prev_day_vol is None or prev_vol_day != today:
-                    # First observation for this ticker, or a new session (the
-                    # cumulative counter reset to ~0) — do NOT dump the whole
-                    # day's volume into one bucket.
-                    vol_increment = 0
+                    # First observation for this ticker today. Pre-open ticks never
+                    # reach this code (rejected by the market-hour guard above), so
+                    # when this tick is in the session's FIRST bucket, everything the
+                    # counter holds -- the pre-open auction quantity and the trades
+                    # since 09:15 -- was traded in this bucket: attribute all of it.
+                    # (Adding 0 here left the 09:15 bar with volume 0 for 99% of
+                    # live-built ticker-days, ~7% of the day's volume, against the
+                    # NSE bhavcopy.) Any LATER bucket (a mid-session restart) still
+                    # adds 0: the counter then also holds earlier buckets' volume,
+                    # which must not be dumped into one bucket.
+                    if snapped_5m == nse_session_open_epoch(tick_ts, open_sec):
+                        vol_increment = max(0, int(day_volume))
+                    else:
+                        vol_increment = 0
                     self._last_day_volume[ticker] = day_volume
                     self._last_day_volume_day[ticker] = today
                 elif day_volume < prev_day_vol:

@@ -13,7 +13,7 @@ never double-count. Omitting `day_volume` preserves the legacy per-tick
 behaviour (existing tests rely on that).
 """
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from aggregator import Live5mBuilder
@@ -87,6 +87,62 @@ class TestCandleVolumeDelta(unittest.TestCase):
         self.builder.process_tick("SBIN", 100.0, volume=100, tick_ts=ts)
         res = self.builder.process_tick("SBIN", 100.0, volume=50, tick_ts=ts + 1)
         self.assertEqual(res["5m"]["volume"], 150)
+
+
+
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _at(y, mo, d, h, mi, s=0):
+    """True epoch of an IST wall-clock time (independent of the host timezone)."""
+    return datetime(y, mo, d, h, mi, s, tzinfo=_IST).timestamp()
+
+
+class TestOpeningBucketVolume(unittest.TestCase):
+    """The first tick of the day carries the cumulative day volume, which already holds the
+    pre-open auction and the first trades. In the session's FIRST bucket (09:15) all of it
+    belongs to that bucket; in a later bucket (mid-session restart) it must still add 0."""
+
+    def setUp(self):
+        self.builder = Live5mBuilder()
+
+    def tearDown(self):
+        self.builder._flush_worker_running = False
+        if self.builder._flush_thread.is_alive():
+            self.builder._flush_thread.join(timeout=3)
+
+    @patch("aggregator.is_trading_day", return_value=True)
+    def test_first_tick_in_0915_bucket_keeps_the_opening_volume(self, _td):
+        res = self.builder.process_tick("SBIN", 800.0, tick_ts=_at(2026, 12, 14, 9, 15, 3), day_volume=50_000)
+        self.assertEqual(res["5m"]["volume"], 50_000)
+        res = self.builder.process_tick("SBIN", 801.0, tick_ts=_at(2026, 12, 14, 9, 17), day_volume=62_500)
+        self.assertEqual(res["5m"]["volume"], 62_500)
+
+    @patch("aggregator.is_trading_day", return_value=True)
+    def test_quiet_stock_single_tick_in_0915_is_not_zero(self, _td):
+        """The live shape that produced volume 0: one tick in the whole 09:15 bucket."""
+        res = self.builder.process_tick("CUPID", 95.0, tick_ts=_at(2026, 12, 14, 9, 18, 40), day_volume=3_200)
+        self.assertEqual(res["5m"]["volume"], 3_200)
+
+    @patch("aggregator.is_trading_day", return_value=True)
+    def test_restart_mid_session_still_adds_nothing_for_the_first_tick(self, _td):
+        res = self.builder.process_tick("SBIN", 800.0, tick_ts=_at(2026, 12, 14, 10, 2), day_volume=5_000_000)
+        self.assertEqual(res["5m"]["volume"], 0)
+        res = self.builder.process_tick("SBIN", 800.5, tick_ts=_at(2026, 12, 14, 10, 3), day_volume=5_001_000)
+        self.assertEqual(res["5m"]["volume"], 1_000)
+
+    @patch("aggregator.is_trading_day", return_value=True)
+    def test_first_tick_in_0920_bucket_adds_nothing(self, _td):
+        """Boundary: 09:20:00 is the second bucket -- the counter then also holds 09:15's volume."""
+        res = self.builder.process_tick("SBIN", 800.0, tick_ts=_at(2026, 12, 14, 9, 20, 0), day_volume=80_000)
+        self.assertEqual(res["5m"]["volume"], 0)
+
+    @patch("aggregator.is_trading_day", return_value=True)
+    def test_next_session_opening_bucket_uses_that_days_counter(self, _td):
+        self.builder.process_tick("SBIN", 800.0, tick_ts=_at(2026, 12, 11, 15, 20), day_volume=9_000_000)
+        self.builder.process_tick("SBIN", 800.0, tick_ts=_at(2026, 12, 11, 15, 21), day_volume=9_100_000)
+        res = self.builder.process_tick("SBIN", 805.0, tick_ts=_at(2026, 12, 14, 9, 16), day_volume=40_000)
+        self.assertEqual(res["5m"]["volume"], 40_000)
 
 
 if __name__ == "__main__":
