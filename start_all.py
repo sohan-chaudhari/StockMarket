@@ -1,6 +1,7 @@
 ﻿"""LEVERAGE + SCANX unified launcher.
 
-Starts both backends and stays in the foreground until Ctrl+C.
+Starts the Stock Market and News Sentiment backends, plus the Options engine when
+it is installed, and stays in the foreground until Ctrl+C.
 
 Note on what you'll see: the Stock Market backend does a large warm-up before it
 binds port 8000, so there is a long gap with no output of its own. This launcher
@@ -22,8 +23,11 @@ _HERE = os.path.dirname(os.path.abspath(__file__))                  # leverage-d
 STOCK_BACKEND_DIR = os.path.join(_HERE, "backend")
 NEWS_BACKEND_DIR = os.path.join(_HERE, "news-sentiment", "backend")
 
+OPTIONS_ENGINE_DIR = os.path.join(_HERE, "options-engine")
+
 STOCK_PORT = 8000
 NEWS_PORT = 8003
+OPTIONS_PORT = 5001
 
 project_root = os.path.dirname(os.path.abspath(__file__))      # leverage-dev (repo root)
 repo_root = project_root
@@ -138,7 +142,17 @@ def free_port(port, timeout=20):
 
 
 def port_is_serving(port):
+    import urllib.error
     import urllib.request
+    if port == OPTIONS_PORT:
+        # /api/health answers 503 while the broker login is off — still "serving".
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=2.0):
+                return True
+        except urllib.error.HTTPError:
+            return True
+        except Exception:
+            return False
     try:
         url = f"http://127.0.0.1:{port}/api/time" if port == 8000 else f"http://127.0.0.1:{port}/docs"
         with urllib.request.urlopen(url, timeout=1.0) as resp:
@@ -184,6 +198,50 @@ def start_news_sentiment():
     return _spawn(NEWS_BACKEND_DIR, "app.main:app", NEWS_PORT)
 
 
+def _read_env_file(path):
+    """KEY=VALUE lines of a .env file (comments/blank lines skipped, quotes stripped)."""
+    values = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            values[key.strip()] = value.strip().strip('"').strip("'")
+    return values
+
+
+def options_engine_python():
+    """The engine has its own Python 3.12 venv (its pinned libraries need it)."""
+    for p in (os.path.join(OPTIONS_ENGINE_DIR, ".venv", "bin", "python"),
+              os.path.join(OPTIONS_ENGINE_DIR, ".venv", "Scripts", "python.exe")):
+        if os.path.exists(p):
+            return p
+    return ""
+
+
+def start_options_engine():
+    """Start the Options engine (Flask/waitress on 5001), or return None to skip it.
+
+    Optional: the Stock Market site runs without it. Its .env is exported into the
+    child's environment first, because the engine reads WEEKEND_MODE before it
+    loads .env itself. An engine already answering on 5001 is reused, not killed.
+    """
+    py = options_engine_python()
+    env_file = os.path.join(OPTIONS_ENGINE_DIR, ".env")
+    if not py or not os.path.exists(env_file):
+        log("Options engine: not installed (options-engine/.venv or .env missing) - skipped.")
+        return None
+    if port_is_serving(OPTIONS_PORT):
+        log(f"Options engine: already running on port {OPTIONS_PORT} - reusing it.")
+        return None
+    log(f"Starting Options engine on port {OPTIONS_PORT}...")
+    env = os.environ.copy()
+    env.update(_read_env_file(env_file))
+    env.pop("PYTHONPATH", None)
+    return subprocess.Popen([py, "-u", "run_server.py"], cwd=OPTIONS_ENGINE_DIR, env=env)
+
+
 def start_stock_market():
     log(f"Starting Stock Market backend on port {STOCK_PORT}...")
     free_port(STOCK_PORT)
@@ -226,8 +284,12 @@ if __name__ == "__main__":
         p_stock = start_stock_market()
         processes.append(("Stock Market", p_stock, STOCK_PORT))
 
+        p_options = start_options_engine()
+        if p_options is not None:
+            processes.append(("Options Engine", p_options, OPTIONS_PORT))
+
         log()
-        log("Both processes launched. Waiting for them to accept connections")
+        log("Processes launched. Waiting for them to accept connections")
         log("(the Stock Market backend warms a large ticker set first - this can take a few minutes).")
         log()
 
@@ -237,20 +299,27 @@ if __name__ == "__main__":
 
         log()
         if all(ready.values()):
-            log("Both platforms are running:")
+            log("All platforms are running:")
         else:
             log("Launcher finished starting, but not everything came up:")
         log(f"   - Stock Market:   http://127.0.0.1:{STOCK_PORT}   [{'ready' if ready.get('Stock Market') else 'NOT READY'}]")
         log(f"   - News Sentiment: http://127.0.0.1:{NEWS_PORT}   [{'ready' if ready.get('News Sentiment') else 'NOT READY'}]")
+        if "Options Engine" in ready:
+            log(f"   - Options Engine: http://127.0.0.1:{OPTIONS_PORT}   [{'ready' if ready['Options Engine'] else 'NOT READY'}]")
         log()
-        log("Press Ctrl+C to stop both services.")
+        log("Press Ctrl+C to stop all services.")
         log()
 
         while True:
             time.sleep(1)
-            for name, proc, _port in processes:
+            for name, proc, _port in list(processes):
                 if proc.poll() is not None:
                     log(f"{name} stopped unexpectedly (exit code {proc.poll()})")
+                    if name == "Options Engine":
+                        # Optional service: keep the site up without it.
+                        processes.remove((name, proc, _port))
+                        log("  The Stock Market site keeps running without the Options engine.")
+                        continue
                     raise KeyboardInterrupt
 
     except KeyboardInterrupt:
