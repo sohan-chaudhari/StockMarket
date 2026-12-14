@@ -47,8 +47,9 @@ class ManagedConnectionPool:
     """
 
     def __init__(self, minconn=1, maxconn=10, max_overflow=0,
-                 recycle_seconds=300, acquire_timeout=5,
+                 recycle_seconds=300, acquire_timeout=5, read_only=False,
                  **connect_kwargs):
+        self._read_only = bool(read_only)
         self._maxconn = maxconn
         self._max_overflow = max_overflow
         self._capacity = maxconn + max_overflow
@@ -148,7 +149,7 @@ class ManagedConnectionPool:
 
     def _new_connection(self):
         conn = psycopg2.connect(**self._connect_kwargs)
-        if _db_read_only():
+        if self._read_only or _db_read_only():
             # Every transaction on this connection becomes READ ONLY. With
             # autocommit off (as here), psycopg2 >= 2.7 sends this with each
             # BEGIN instead of changing the session, so it is safe behind a
@@ -438,7 +439,13 @@ class DatabaseManager:
         whose close is already in the past (the in-progress bar is legitimately
         absent — the DB stores closed bars only), and filters the trading
         session in IST.
+
+        With INDEX_CANDLES_SOURCE=workspace this returns [] — filling index bars
+        is the platform's job, and refetching them here would only spend
+        AngelOne calls on bars that are never written.
         """
+        if self._index_source() is not None:
+            return []
         query = """
             WITH bounds AS (
                 SELECT date_trunc('hour', NOW() - (%s || ' days')::interval) AS start_ts,
@@ -464,10 +471,68 @@ class DatabaseManager:
         gaps = self.execute_query(query, (days, ticker_id), fetch=True)
         return [row["ts"] for row in gaps] if gaps else []
 
+    # ── Index candle source (INDEX_CANDLES_SOURCE=workspace) ─────────────
+    _workspace_source = None
+    _workspace_lock = threading.Lock()
+    _insert_skip_logged = False
+
+    def _index_source(self):
+        """The workspace candle source when INDEX_CANDLES_SOURCE=workspace, else None."""
+        from src.database import workspace_candles
+        if not workspace_candles.enabled():
+            return None
+        if DatabaseManager._workspace_source is None:
+            with DatabaseManager._workspace_lock:
+                if DatabaseManager._workspace_source is None:
+                    DatabaseManager._workspace_source = workspace_candles.WorkspaceCandleSource()
+        return DatabaseManager._workspace_source
+
+    @staticmethod
+    def _as_ist(ts) -> pd.Timestamp:
+        """Naive values mean IST (this engine's session time zone)."""
+        t = pd.Timestamp(ts)
+        return t.tz_localize("Asia/Kolkata") if t.tzinfo is None else t.tz_convert("Asia/Kolkata")
+
     def get_optimized_ohlc(
         self, ticker_id: int, start_time: datetime, end_time: datetime, limit: int | None = None
     ) -> pd.DataFrame:
-        """Fetch historical candles from optimized table."""
+        """Fetch historical candles.
+
+        With INDEX_CANDLES_SOURCE=workspace, bars at or after the oldest bar the
+        platform's `workspace` DB holds come from there (with ETF volume); any
+        older part of the range still comes from intraday_candles_5m, so long
+        look-backs (Global SMC) keep their history.
+        """
+        src = self._index_source()
+        if src is None:
+            return self._legacy_ohlc(ticker_id, start_time, end_time, limit)
+        cutoff = src.earliest_time(ticker_id)
+        if cutoff is None:
+            logger.warning("[WORKSPACE-CANDLES] no workspace bars for ticker_id=%s — using intraday_candles_5m", ticker_id)
+            return self._legacy_ohlc(ticker_id, start_time, end_time, limit)
+        cutoff = self._as_ist(cutoff)
+        parts = []
+        if self._as_ist(start_time) < cutoff:
+            old = self._legacy_ohlc(ticker_id, start_time, min(self._as_ist(end_time), cutoff), limit)
+            if not old.empty:
+                old = old[old["time"] < cutoff]
+                parts.append(old)
+        if self._as_ist(end_time) >= cutoff:
+            rows = src.get_ohlc(ticker_id, max(self._as_ist(start_time), cutoff), end_time, limit)
+            if rows:
+                parts.append(pd.DataFrame(rows))
+        if not parts:
+            return pd.DataFrame()
+        df = pd.concat(parts, ignore_index=True) if len(parts) > 1 else parts[0].reset_index(drop=True)
+        df["time"] = pd.to_datetime(df["time"])
+        if limit is not None:
+            df = df.head(int(limit)).reset_index(drop=True)
+        return df
+
+    def _legacy_ohlc(
+        self, ticker_id: int, start_time: datetime, end_time: datetime, limit: int | None = None
+    ) -> pd.DataFrame:
+        """Original behaviour: read intraday_candles_5m."""
         if limit is not None:
             query = """
                 SELECT time, open, high, low, close, volume
@@ -492,7 +557,15 @@ class DatabaseManager:
         return pd.DataFrame()
 
     def insert_optimized_candles(self, ticker_id: int, rows: list[tuple]):
-        """Bulk insert candles into optimized table."""
+        """Bulk insert candles into optimized table.
+
+        No-op with INDEX_CANDLES_SOURCE=workspace: the platform owns those bars.
+        """
+        if self._index_source() is not None:
+            if not DatabaseManager._insert_skip_logged:
+                DatabaseManager._insert_skip_logged = True
+                logger.info("[WORKSPACE-CANDLES] index candle writes skipped — the platform's workspace DB owns them")
+            return
         query = """
             INSERT INTO intraday_candles_5m (time, ticker_id, open, high, low, close, volume)
             VALUES %s
@@ -502,6 +575,11 @@ class DatabaseManager:
 
     def get_latest_candle_time(self, ticker_id: int) -> datetime | None:
         """Get the latest candle timestamp for a ticker."""
+        src = self._index_source()
+        if src is not None:
+            latest = src.latest_time(ticker_id)
+            if latest is not None:
+                return latest
         query = """
             SELECT MAX(time) as max_time FROM intraday_candles_5m WHERE ticker_id = %s
         """
@@ -509,6 +587,21 @@ class DatabaseManager:
         if row and row.get("max_time"):
             return row["max_time"]
         return None
+
+    def get_recent_index_closes(self, ticker_id: int, limit: int) -> list[dict]:
+        """Newest-first [{time, close}] for RSI (rsi_from_history.py)."""
+        src = self._index_source()
+        if src is not None:
+            return src.recent_closes(ticker_id, limit)
+        return self.execute_query(
+            """
+            SELECT time, close FROM intraday_candles_5m
+            WHERE ticker_id = %s
+            ORDER BY time DESC LIMIT %s
+            """,
+            (ticker_id, limit),
+            fetch="all",
+        ) or []
 
     def get_global_smc_cache(self, ticker_id: int, timeframe: str) -> dict | None:
         """Load cached global SMC data for a ticker and timeframe."""

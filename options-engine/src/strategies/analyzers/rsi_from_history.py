@@ -30,15 +30,20 @@ def _fetch_recent_closes(db_manager, symbol: str, limit: int) -> pd.Series:
     if ticker_id is None or db_manager is None:
         return pd.Series(dtype=float)
     try:
-        rows = db_manager.execute_query(
-            """
-            SELECT time, close FROM intraday_candles_5m
-            WHERE ticker_id = %s
-            ORDER BY time DESC LIMIT %s
-            """,
-            (ticker_id, limit),
-            fetch="all",
-        )
+        # Class-level check: a test double (MagicMock) "has" every attribute.
+        if callable(getattr(type(db_manager), "get_recent_index_closes", None)):
+            # Honours INDEX_CANDLES_SOURCE (workspace or intraday_candles_5m).
+            rows = db_manager.get_recent_index_closes(ticker_id, limit)
+        else:
+            rows = db_manager.execute_query(
+                """
+                SELECT time, close FROM intraday_candles_5m
+                WHERE ticker_id = %s
+                ORDER BY time DESC LIMIT %s
+                """,
+                (ticker_id, limit),
+                fetch="all",
+            )
     except Exception as e:
         logger.debug(f"[RSI] intraday_candles_5m fetch failed for {symbol}: {e}")
         return pd.Series(dtype=float)
