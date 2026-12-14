@@ -7,7 +7,7 @@ import { num } from "@/lib/format"
 import type { Levels } from "@/options/shared/levels"
 import { aggregate, type Candle, type Timeframe, type Zone } from "./candles"
 import { drawLayers, ist, makeChart, type Layer } from "./chart"
-import { liveCandles, useLiveVersion } from "@/data/live"
+import { isLiveFeed, liveCandles, useLiveVersion } from "@/data/live"
 import type { Signal } from "./data"
 
 export const LAYERS: { value: Layer; label: string }[] = [
@@ -75,9 +75,12 @@ export function CandleChart({
   useLiveVersion()
   const live = liveCandles(symbol)
   const isLive = !!live && live.length > 0
-  candles = isLive ? live : candles
-  zones = isLive ? [] : zones
-  const layers = (layersProp ?? layersOwn).filter((l) => !isLive || l === "walls")
+  // Live feed on but the real candles not in yet (the first load takes a few seconds):
+  // draw nothing rather than the sample day, which would show a wrong date and price.
+  const waiting = isLiveFeed() && !isLive
+  candles = isLive ? live : waiting ? [] : candles
+  zones = isLive || waiting ? [] : zones
+  const layers = (layersProp ?? layersOwn).filter((l) => !(isLive || waiting) || l === "walls")
   const [hover, setHover] = useState<number | null>(null)
   const [reset, setReset] = useState(0)
   const bars = useMemo(() => aggregate(candles, tf), [candles, tf])
@@ -117,20 +120,22 @@ export function CandleChart({
   // Layers: price lines, zones and the marker where the call was made.
   useEffect(() => {
     const { chart, series } = api.current!
-    const undraw = drawLayers(chart, series, { bars, layers, levels, zones, signal, showSignal: !isLive })
+    const undraw = drawLayers(chart, series, { bars, layers, levels, zones, signal, showSignal: !isLive && !waiting })
     // On unmount the chart is already gone, and its lines with it.
     return () => {
       if (api.current) undraw()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bars.length, layers.join(), levels, zones, signal, isLive])
+  }, [bars.length, layers.join(), levels, zones, signal, isLive, waiting])
 
   const bar = bars.find((b) => b.time === hover) ?? bars[bars.length - 1]
-  const tone = bar.close >= bar.open ? "ui-text-green" : "ui-text-red"
+  const tone = bar && bar.close >= bar.open ? "ui-text-green" : "ui-text-red"
   const shownZones = zones.filter((z) => layers.includes(z.kind === "gap" ? "gaps" : "zones"))
   const last = candles[candles.length - 1]
 
-  const ohlc = (
+  const ohlc = !bar ? (
+    <span>Loading live candles…</span>
+  ) : (
     <>
       <span>{ist(bar.time, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
       {(["open", "high", "low", "close"] as const).map((k) => (
@@ -144,7 +149,7 @@ export function CandleChart({
     <div
       ref={box}
       role="img"
-      aria-label={`${symbol} ${tf} candle chart. Last price ${num(last.close)}, floor ${levels.floor}, ceiling ${levels.ceiling}.`}
+      aria-label={`${symbol} ${tf} candle chart. Last price ${last ? num(last.close) : "loading"}, floor ${levels.floor}, ceiling ${levels.ceiling}.`}
       className="absolute inset-0 min-w-0"
     />
   )

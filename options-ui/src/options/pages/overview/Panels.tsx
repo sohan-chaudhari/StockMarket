@@ -17,11 +17,15 @@ import { useSize } from "./useSize"
 export function ModelCall({ signal, strong, onDetails, onBuild }: { signal: Signal; strong: number; onDetails: () => void; onBuild: () => void }) {
   const { u } = useOptions()
   if (!signal.type) {
+    // "engine-idle" = the engine is connected but makes no calls outside market hours.
+    const closed = signal.id === "engine-idle"
     return (
       <div className="flex h-full flex-col gap-2 px-2 pb-2">
-        <p className="text-[13px] font-bold text-secondary-text">WAIT · no trade now</p>
-        <p className="text-[12px] text-secondary-text">The model needs a clearer setup before it calls a trade.</p>
-        <ConfidencePill score={signal.score} strong={strong} />
+        <p className="text-[13px] font-bold text-secondary-text">{closed ? "WAIT · market closed" : "WAIT · no trade now"}</p>
+        <p className="text-[12px] text-secondary-text">
+          {closed ? "The model makes calls only while the market is open (09:15–15:30 IST, weekdays). The next call comes after the open." : "The model needs a clearer setup before it calls a trade."}
+        </p>
+        {!closed && <ConfidencePill score={signal.score} strong={strong} />}
         <Button variant="outline" size="xs" className="self-start" onClick={onDetails}>
           Why? Details
         </Button>
