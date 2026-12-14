@@ -101,9 +101,10 @@ export function OptionsWorkspace() {
       {/* While live data is on, say plainly which panels are still examples (they are wired next). */}
       {(feed().state === "live" || feed().state === "stale") && page !== "chain" && (
         <p className="t-micro border-b border-border py-1 text-secondary-text" role="note">
-          <b className="text-foreground">Live:</b> index price, option chain, Greeks, OI, PCR, max pain, support/resistance.{" "}
-          <b className="text-amber-500">Sample, not market data yet:</b> model call &amp; signal history, candle chart, OI/flow and
-          volatility history, paper trading.
+          <b className="text-foreground">Live:</b> index price &amp; candles, option chain, Greeks, OI, PCR, max pain, floor/ceiling,
+          expected move, current straddle prices.{" "}
+          <b className="text-amber-500">Sample, not market data yet:</b> model call &amp; past calls, IV rank, OI change, intraday
+          PCR/straddle/IV history, FII/DII, paper trading.
         </p>
       )}
 

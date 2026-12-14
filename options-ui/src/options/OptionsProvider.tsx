@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { EXPIRIES, POSITIONS, UNDERLYINGS, buildChain, readMarket, type StrategyLeg } from "@/data/mock"
-import { liveChain, setActive, startLive, useLiveVersion } from "@/data/live"
+import { feed, liveChain, setActive, startLive, useLiveVersion } from "@/data/live"
 import { OptionsContext, type OptionsContextValue, type PageId, type SheetId } from "./context"
 
 const PAGE_IDS: PageId[] = ["today", "chain", "insights", "strategies", "paper"]
@@ -109,5 +109,13 @@ export function OptionsProvider({ children }: { children: ReactNode }) {
     setSheetTab,
   }
 
+  // Until the first live data (or the sample fallback) is in, show nothing rather than a
+  // second of made-up prices that then jump to the real ones.
+  if (feed().state === "loading")
+    return (
+      <div className="grid h-full min-h-[200px] place-items-center text-secondary-text" role="status">
+        Connecting to live market data…
+      </div>
+    )
   return <OptionsContext.Provider value={value}>{children}</OptionsContext.Provider>
 }

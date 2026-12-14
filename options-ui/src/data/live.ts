@@ -85,6 +85,12 @@ export function feed(): Feed {
   return feedState
 }
 
+/** True while the page shows backend data (live or the last good snapshot). */
+export const isLiveFeed = () => feedState.state === "live" || feedState.state === "stale"
+
+/** True when the live chain carries no OI change, so "added today" figures would all read 0. */
+export const noOiChange = () => isLiveFeed() && feedState.missing.includes("OI change")
+
 /** Re-render on every live update. Returns the current version number. */
 export function useLiveVersion(): number {
   return useSyncExternalStore(
@@ -339,6 +345,10 @@ export function setActive(symbol: string, expiryId: string) {
 export function startLive() {
   if (started) return
   started = true
+  // never sit on "Connecting…" forever if the backend hangs
+  setTimeout(() => {
+    if (feedState.state === "loading") setFeed({ state: "sample", error: "no answer from the backend in 10 s" })
+  }, 10_000)
   void (async () => {
     try {
       await loadUnderlyings()

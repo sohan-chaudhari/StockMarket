@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import type { EChartsCoreOption } from "echarts/core"
+import { isLiveFeed } from "@/data/live"
 import { Layers, RotateCcw } from "lucide-react"
 import { FilterMulti, MiniToggle } from "@/components/tv/controls"
 import { EChart } from "@/components/tv/EChart"
@@ -152,14 +153,14 @@ export function Overview() {
       title: "Volatility",
       rows: [
         { label: "ATM IV", value: `${num(iv.current, 1)}%`, sub: iv.regime.toLowerCase(), help: "Implied volatility of at-the-money options: the move the market is pricing in." },
-        { label: "IV rank", value: `${read.ivRank}/100`, sub: read.ivRank < 35 ? "options cheap" : read.ivRank > 65 ? "options dear" : "normal", meter: read.ivRank, help: "Where today's IV sits in its past-year range. Low = options cheap, good for buying; high = dear, better for selling." },
+        ...(isLiveFeed() ? [] : [{ label: "IV rank", value: `${read.ivRank}/100`, sub: read.ivRank < 35 ? "options cheap" : read.ivRank > 65 ? "options dear" : "normal", meter: read.ivRank, help: "Where today's IV sits in its past-year range. Low = options cheap, good for buying; high = dear, better for selling." }]),
       ],
     },
   ]
 
   const summary = [
     `Index sits between the floor ${int(levels.floor)} and ceiling ${int(levels.ceiling)}.`,
-    read.ivRank < 35 ? `IV rank ${read.ivRank}: premiums are low for their past-year range.` : read.ivRank > 65 ? `IV rank ${read.ivRank}: premiums are high for their past-year range.` : `IV rank ${read.ivRank}: premiums are near normal.`,
+    isLiveFeed() ? "" : read.ivRank < 35 ? `IV rank ${read.ivRank}: premiums are low for their past-year range.` : read.ivRank > 65 ? `IV rank ${read.ivRank}: premiums are high for their past-year range.` : `IV rank ${read.ivRank}: premiums are near normal.`,
     levels.flip === null ? "" : u.spot > levels.flip ? "Above the gamma flip, moves tend to be calmer." : "Below the gamma flip, moves can be sharper.",
   ]
     .filter(Boolean)
@@ -291,7 +292,7 @@ export function Overview() {
       case "flows":
         return (
           <Tile
-            title="FII / DII"
+            title={isLiveFeed() ? "FII / DII (sample)" : "FII / DII"}
             hint="Net cash-market buying (+) or selling (−) by foreign (FII) and domestic (DII) funds, ₹ crore, last 10 sessions. The white dots are both added together."
             ctl={ctl}
             onOpen={() => go("insights", "flow")}
@@ -311,7 +312,7 @@ export function Overview() {
         )
       case "call":
         return (
-          <Tile title="Model call" hint="What the model would trade now: entry, stop-loss and three targets. Practice money only." ctl={ctl} onOpen={() => setDetails(true)} openLabel="Why? See the full reasoning">
+          <Tile title={isLiveFeed() ? "Model call (sample)" : "Model call"} hint="What the model would trade now: entry, stop-loss and three targets. Practice money only." ctl={ctl} onOpen={() => setDetails(true)} openLabel="Why? See the full reasoning">
             <ModelCall signal={signal} strong={config.min_signal_score} onDetails={() => setDetails(true)} onBuild={buildFromCall} />
           </Tile>
         )
