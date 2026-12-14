@@ -7,6 +7,7 @@ import { num } from "@/lib/format"
 import type { Levels } from "@/options/shared/levels"
 import { aggregate, type Candle, type Timeframe, type Zone } from "./candles"
 import { drawLayers, ist, makeChart, type Layer } from "./chart"
+import { liveCandles, useLiveVersion } from "@/data/live"
 import type { Signal } from "./data"
 
 export const LAYERS: { value: Layer; label: string }[] = [
@@ -68,7 +69,15 @@ export function CandleChart({
   const [tfOwn, setTf] = useState<Timeframe>("5m")
   const [layersOwn, setLayers] = useState<Layer[]>(DEFAULT_LAYERS)
   const tf = tfProp ?? tfOwn
-  const layers = layersProp ?? layersOwn
+  // Real 5m candles from the backend (the dashboard's source), last one moving with the live
+  // price. The sample candles stay only as a fallback. On live candles the sample model call
+  // (entry/stop/targets, zones, marker) is not drawn: only the real chain levels are.
+  useLiveVersion()
+  const live = liveCandles(symbol)
+  const isLive = !!live && live.length > 0
+  candles = isLive ? live : candles
+  zones = isLive ? [] : zones
+  const layers = (layersProp ?? layersOwn).filter((l) => !isLive || l === "walls")
   const [hover, setHover] = useState<number | null>(null)
   const [reset, setReset] = useState(0)
   const bars = useMemo(() => aggregate(candles, tf), [candles, tf])
@@ -84,29 +93,37 @@ export function CandleChart({
     }
   }, [])
 
-  // Candles and visible range: jumps to the selected call's day.
+  // Candles, then the visible range. The range is set only when the view changes (index,
+  // timeframe, selected call, reset), so live updates every few seconds don't yank the
+  // chart back while the user is scrolling through history.
+  const viewKey = `${symbol}|${tf}|${isLive ? "live" : signal.id}|${reset}|${resetKey}`
+  const viewSet = useRef("")
   useEffect(() => {
     const { chart, series } = api.current!
     series.setData(bars.map((b) => ({ ...b, time: b.time as Time })))
+    if (viewSet.current === viewKey) return
+    viewSet.current = viewKey
     const width = box.current!.clientWidth || 600
     const n = Math.min(WINDOW[tf], Math.max(30, Math.floor(width / 7)))
     const last = bars.length - 1
     let at = 0
-    while (at < last && bars[at + 1].time <= signal.ts) at++
+    if (isLive) at = last // live: open on the latest candle
+    else while (at < last && bars[at + 1].time <= signal.ts) at++
     const to = Math.min(last + 4, Math.max(at + n * 0.35, n - 1))
     chart.timeScale().setVisibleLogicalRange({ from: to - n, to })
     chart.priceScale("right").applyOptions({ autoScale: true })
-  }, [bars, tf, signal, reset, resetKey])
+  }, [bars, viewKey, tf, isLive, signal.ts])
 
   // Layers: price lines, zones and the marker where the call was made.
   useEffect(() => {
     const { chart, series } = api.current!
-    const undraw = drawLayers(chart, series, { bars, layers, levels, zones, signal })
+    const undraw = drawLayers(chart, series, { bars, layers, levels, zones, signal, showSignal: !isLive })
     // On unmount the chart is already gone, and its lines with it.
     return () => {
       if (api.current) undraw()
     }
-  }, [bars, layers, levels, zones, signal])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bars.length, layers.join(), levels, zones, signal, isLive])
 
   const bar = bars.find((b) => b.time === hover) ?? bars[bars.length - 1]
   const tone = bar.close >= bar.open ? "ui-text-green" : "ui-text-red"

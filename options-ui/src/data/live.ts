@@ -37,7 +37,7 @@ export interface Feed {
 const CHAIN_WINDOW = 30 // strikes either side of the spot: the wide chain views show ±30
 const CHAIN_REFRESH_MS = 20_000 // the backend caches the chain 20 s; asking faster buys nothing
 const OTHER_CHAIN_MAX_AGE_MS = 60_000 // a non-active expiry viewed on another tab
-const SPOT_REFRESH_MS = 5_000
+const SPOT_REFRESH_MS = 2_000 // in-memory on the backend (latest AngelOne tick), cheap to ask
 
 const DAY_MS = 86_400_000
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
@@ -243,7 +243,10 @@ async function loadSpots() {
       changed = true
     }
   }
-  if (changed) bump()
+  if (changed) {
+    for (const u of UNDERLYINGS) applySpot(u.symbol)
+    bump()
+  }
 }
 
 async function loadExpiries(symbol: string) {
@@ -382,4 +385,90 @@ export function expiryFor(id: string | undefined | null): Expiry {
 /** The index for a symbol, or the first one (never undefined). */
 export function underlyingFor(symbol: string | undefined | null): Underlying {
   return (symbol && UNDERLYINGS.find((x) => x.symbol === symbol)) || UNDERLYINGS[0]
+}
+
+/* ---------------- index candles (same source as the dashboard chart) ---------------- */
+
+export interface LiveCandle {
+  time: number // unix seconds, UTC (bar start)
+  open: number
+  high: number
+  low: number
+  close: number
+}
+
+const BAR_S = 300 // 5 minutes
+const CANDLE_HISTORY = 1500 // ~20 sessions of 5m bars
+const CANDLE_REFRESH_MS = 30_000 // re-read the last bars from the backend (they can be corrected)
+const candleStore = new Map<string, { bars: LiveCandle[]; fetchedAt: number }>()
+const candleInflight = new Set<string>()
+
+function toCandles(rows: any[]): LiveCandle[] {
+  const out: LiveCandle[] = []
+  for (const r of rows ?? []) {
+    const t = n(r?.time), o = n(r?.open), h = n(r?.high), l = n(r?.low), c = n(r?.close)
+    if (t === null || !(o! > 0 && h! > 0 && l! > 0 && c! > 0)) continue
+    out.push({ time: t, open: o!, high: h!, low: l!, close: c! })
+  }
+  return out
+}
+
+function mergeCandles(base: LiveCandle[], extra: LiveCandle[]): LiveCandle[] {
+  const map = new Map<number, LiveCandle>()
+  for (const b of base) map.set(b.time, b)
+  for (const b of extra) map.set(b.time, b) // the backend's copy wins
+  return [...map.values()].sort((a, b) => a.time - b.time)
+}
+
+async function loadCandles(symbol: string) {
+  if (candleInflight.has(symbol)) return
+  candleInflight.add(symbol)
+  try {
+    const have = candleStore.get(symbol)
+    const limit = have ? 30 : CANDLE_HISTORY
+    const data = await getJson(`/api/stock-data/intraday/paginated?ticker=${encodeURIComponent(symbol)}&interval=5m&limit=${limit}`)
+    const rows = toCandles(data?.data)
+    if (!rows.length) return
+    candleStore.set(symbol, { bars: mergeCandles(have?.bars ?? [], rows), fetchedAt: Date.now() })
+    applySpot(symbol)
+    bump()
+  } catch {
+    /* keep what we have; the chart falls back to sample candles if it has nothing */
+  } finally {
+    candleInflight.delete(symbol)
+  }
+}
+
+/** NSE session for an IST date: 09:15 to 15:30. */
+function inSession(tSec: number): boolean {
+  const ist = new Date((tSec + 19800) * 1000)
+  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes()
+  const wd = ist.getUTCDay()
+  return wd !== 0 && wd !== 6 && mins >= 555 && mins < 930
+}
+
+/** Move the forming 5m candle with the live index price, like the dashboard does with its ticks. */
+function applySpot(symbol: string) {
+  const entry = candleStore.get(symbol)
+  const u = underlying(symbol)
+  if (!entry || !u || !(u.spot > 0) || !entry.bars.length) return
+  const now = Math.floor(Date.now() / 1000)
+  if (!inSession(now)) return
+  const slot = now - (now % BAR_S)
+  // a new array each time, so charts holding the old one re-render
+  const bars = entry.bars
+  const last = bars[bars.length - 1]
+  if (last.time === slot) {
+    if (last.close === u.spot) return
+    entry.bars = [...bars.slice(0, -1), { ...last, high: Math.max(last.high, u.spot), low: Math.min(last.low, u.spot), close: u.spot }]
+  } else if (slot > last.time) {
+    entry.bars = [...bars, { time: slot, open: last.close, high: Math.max(last.close, u.spot), low: Math.min(last.close, u.spot), close: u.spot }]
+  }
+}
+
+/** Live 5m candles for an index (null until loaded). Starts and keeps them fresh. */
+export function liveCandles(symbol: string): LiveCandle[] | null {
+  const entry = candleStore.get(symbol)
+  if (!entry || Date.now() - entry.fetchedAt > CANDLE_REFRESH_MS) queueMicrotask(() => void loadCandles(symbol))
+  return entry ? entry.bars : null
 }

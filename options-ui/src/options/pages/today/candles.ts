@@ -163,15 +163,22 @@ export type Timeframe = "5m" | "15m" | "1h"
 
 const GROUP: Record<Timeframe, number> = { "5m": 1, "15m": 3, "1h": 12 }
 
-/** Roll 5-minute candles up, never across a day boundary. */
+/** Roll 5-minute candles up, never across a day boundary. Buckets start at 09:15 IST, by time
+ *  (not by position), so real data with missing bars still groups correctly. */
 export function aggregate(candles: Candle[], tf: Timeframe): Candle[] {
   const n = GROUP[tf]
   if (n === 1) return candles
+  const size = n * 300
   const out: Candle[] = []
-  for (let i = 0; i < candles.length; i++) {
-    const c = candles[i]
-    if ((i % BARS_PER_DAY) % n === 0) out.push({ ...c })
-    else {
+  let key = NaN
+  for (const c of candles) {
+    const ist = c.time + 19800
+    const dayStart = ist - (ist % 86400) + 9 * 3600 + 15 * 60 // 09:15 IST, as IST seconds
+    const k = dayStart + Math.floor((ist - dayStart) / size) * size - 19800
+    if (k !== key) {
+      key = k
+      out.push({ ...c, time: k })
+    } else {
       const g = out[out.length - 1]
       g.high = Math.max(g.high, c.high)
       g.low = Math.min(g.low, c.low)

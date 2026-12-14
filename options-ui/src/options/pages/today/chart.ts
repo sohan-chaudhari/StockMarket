@@ -94,12 +94,15 @@ export function drawLayers(
     levels,
     zones,
     signal,
+    showSignal = true,
   }: {
     bars: Candle[]
     layers: Layer[]
     levels: Levels
     zones: Zone[]
     signal: Signal
+    /** false on live candles: the model call is still sample data and would sit on real prices */
+    showSignal?: boolean
   }
 ) {
   const green = token("--market-green")
@@ -160,7 +163,7 @@ export function drawLayers(
   )
   series.attachPrimitive(prim)
 
-  const markers = createSeriesMarkers(series, [
+  const markers = createSeriesMarkers(series, showSignal ? [
     {
       time: snap(signal.ts) as Time,
       position: signal.type === "PE" ? "aboveBar" : "belowBar",
@@ -168,7 +171,7 @@ export function drawLayers(
       color: signal.type === "PE" ? red : signal.type === "CE" ? green : muted,
       text: signal.type ? "Call" : "Wait",
     },
-  ])
+  ] : [])
 
   // Keep the drawn levels on screen, not just the candles.
   series.applyOptions({
