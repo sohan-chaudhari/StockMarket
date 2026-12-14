@@ -1,0 +1,433 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * LEVERAGE design tokens — copied verbatim from UI_RULEBOOK.md §2 and §11.
+ * Do not add colours here that the rulebook does not define.
+ * shadcn's own variables (below) are mapped onto these tokens, so every
+ * shadcn component renders in the LEVERAGE palette.
+ */
+:root {
+  /* Surfaces */
+  --bg-canvas: #000000;
+  --bg-card: #141416;
+  --bg-card-glass: rgba(20, 20, 22, 0.72);
+  --bg-elevated: #1e1e21;
+  --bg-muted: #18181b;
+  --bg-popover: #141416;
+
+  /* Borders */
+  --border-default: #27272a;
+  --border-strong: #333333;
+  --border-focus: #0077b6;
+
+  /* Text */
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1aa;
+  --text-muted: #83838d;
+  --text-inverse: #000000;
+
+  /* Brand */
+  --brand-primary: #0077b6;
+  --brand-hover: #023e8a;
+  --brand-highlight: #0096c7;
+  --brand-soft: rgba(0, 119, 182, 0.14);
+
+  /* Market */
+  --market-green: #26a69a;
+  --chain-itm: rgba(120, 123, 134, 0.11);
+  --chain-itm-strong: rgba(120, 123, 134, 0.18);
+  /* Calls and puts as instruments (open interest bars); red and green are kept for direction. */
+  --oi-call: var(--brand-primary);
+  --oi-put: var(--status-warning);
+  --market-green-soft: rgba(38, 166, 154, 0.14);
+  --market-green-border: rgba(38, 166, 154, 0.35);
+  --market-red: #f23645;
+  --market-red-soft: rgba(242, 54, 69, 0.14);
+  --market-red-border: rgba(242, 54, 69, 0.35);
+
+  /* Status */
+  --status-warning: #f59e0b;
+  --status-warning-soft: rgba(245, 158, 11, 0.14);
+  --status-info: #38bdf8;
+  --status-info-soft: rgba(56, 189, 248, 0.14);
+
+  /* Overlays */
+  --backdrop-light-blur: rgba(10, 10, 11, 0.55);
+  --backdrop-blur-px: 4px;
+
+  /* Typography */
+  --font-heading: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist", "JetBrains Mono", monospace;
+
+  /* Spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.6);
+
+  /* Table row hover (§7.10) and base layer (§2 z-index) */
+  --row-hover: rgba(255, 255, 255, 0.03);
+  --z-base: 1;
+
+  /* Controls (§11.7) */
+  --ctl-h-sm: 28px;
+  --ctl-h-md: 30px;
+  --ctl-radius: 6px;
+  --avatar-size: 24px;
+
+  /* Shell geometry (§6.1, §11) */
+  --header-h: 48px;
+  --ticker-h: 30px;
+  --nav-h: 38px;
+  --pnl-bar-h: 30px;
+  /* TradingView dark pill tabs */
+  --tv-blue: #2962ff;
+  --tv-pill: #2a2e39;
+  --tv-pill-hover: #363a45;
+  --tv-pill-text: #d1d4dc;
+  --tv-pill-on: #f0f3fa;
+  --tv-pill-on-text: #131722;
+  --rail-w: 44px;
+  --side-w: 360px;
+
+  /* Glass (§11.6) */
+  --glass-bg: rgba(10, 10, 11, 0.72);
+  --glass-filter: blur(12px) saturate(140%);
+
+  /* ---- shadcn variable mapping (dark only) ---- */
+  --background: var(--bg-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--bg-card);
+  --card-foreground: var(--text-primary);
+  --popover: var(--bg-popover);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--brand-primary);
+  --primary-foreground: #ffffff;
+  --secondary: var(--bg-elevated);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--bg-muted);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--bg-elevated);
+  --accent-foreground: var(--text-primary);
+  --destructive: var(--market-red);
+  --border: var(--border-default);
+  --input: var(--border-strong);
+  --ring: var(--brand-primary);
+  --chart-1: var(--market-green);
+  --chart-2: var(--market-red);
+  --chart-3: var(--brand-highlight);
+  --chart-4: var(--status-warning);
+  --chart-5: var(--text-muted);
+  --radius: 10px;
+  --sidebar: var(--bg-canvas);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--brand-primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--bg-elevated);
+  --sidebar-accent-foreground: var(--text-primary);
+  --sidebar-border: var(--border-default);
+  --sidebar-ring: var(--brand-primary);
+
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-heading);
+  --font-mono: var(--font-mono);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Rulebook palette as Tailwind colours (bg-up, text-down, ...) */
+  --color-canvas: var(--bg-canvas);
+  --color-elevated: var(--bg-elevated);
+  --color-strong: var(--border-strong);
+  --color-secondary-text: var(--text-secondary);
+  --color-faint: var(--text-muted);
+  --color-brand: var(--brand-primary);
+  --color-brand-soft: var(--brand-soft);
+  --color-up: var(--market-green);
+  --color-up-soft: var(--market-green-soft);
+  --color-up-border: var(--market-green-border);
+  --color-down: var(--market-red);
+  --color-down-soft: var(--market-red-soft);
+  --color-down-border: var(--market-red-border);
+  --color-warn: var(--status-warning);
+  --color-warn-soft: var(--status-warning-soft);
+  --color-info: var(--status-info);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-lg);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html,
+  body {
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+/* ---------- Rulebook helpers used across the module ---------- */
+@layer components {
+  /* §1.3 — every number uses Geist + tabular figures */
+  .ui-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-text-green {
+    color: var(--market-green);
+  }
+  .ui-text-red {
+    color: var(--market-red);
+  }
+
+  /* §3.2 type scale */
+  .t-h1 {
+    font-family: var(--font-heading);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .t-h2 {
+    font-family: var(--font-heading);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .t-h3 {
+    font-family: var(--font-heading);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .t-label {
+    font-family: var(--font-heading);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+  }
+  .t-body {
+    font-family: var(--font-body);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .t-micro {
+    font-family: var(--font-heading);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--text-secondary);
+  }
+
+  /* §11.1 — status labels: dot + text, never a pill */
+  .ui-signal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-heading);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .ui-signal::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+  }
+  .ui-signal[data-tone="up"] {
+    color: var(--market-green);
+  }
+  .ui-signal[data-tone="down"] {
+    color: var(--market-red);
+  }
+  .ui-signal[data-tone="watch"] {
+    color: var(--status-warning);
+  }
+
+  /* §11.1 — key/value data as a hairline grid, never boxed */
+  .ov-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    border-top: 1px solid var(--border-default);
+  }
+  .ov-stats > div {
+    padding: 6px 16px 6px 0;
+    border-bottom: 1px solid var(--border-default);
+  }
+
+  /* Rulebook §5.2 icon stroke */
+  .lucide {
+    stroke-width: 1.75;
+  }
+
+  /*
+   * One-screen layout: on a laptop or larger the Options workspace is exactly the space left
+   * between the site's chrome and its P&L bar. Pages fill it and scroll inside their own panes,
+   * never the whole window. On small screens everything flows normally.
+   */
+  .ov-screen {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .ov-screen {
+      height: calc(100svh - var(--header-h) - var(--ticker-h) - var(--nav-h) - var(--pnl-bar-h));
+      min-height: 400px; /* short laptop windows with browser chrome: ~1366x625 */
+      overflow: hidden;
+    }
+  }
+  /* A page, and each pane inside it. */
+  .ov-page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .ov-pane {
+    min-height: 0;
+    min-width: 0;
+  }
+  @media (min-width: 1024px) {
+    .ov-pane {
+      overflow: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+  }
+
+  /* §11.7 — the shared control height */
+  .ctl {
+    height: var(--ctl-h-md);
+    border-radius: var(--ctl-radius);
+  }
+
+  /* §7.10 thin dark scrollbar */
+  .ui-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+/* §6.1 ticker tape: continuous right-to-left marquee */
+@keyframes lv-marquee {
+  from {
+    transform: translateX(0%);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* ── Motion: tab underline, page and tab-content entry, panel collapse ── */
+:root {
+  --flow-fii: #38bdf8;
+  --flow-dii: #a78bfa;
+}
+.ov-tab-bar {
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), width 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ov-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes ov-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+/* Whatever mounts inside a tab body fades up once; elements that stay mounted never re-animate. */
+.ov-tabbody > * {
+  animation: ov-enter 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ov-zoom {
+  animation: ov-zoom 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Panel collapse / expand from a button animates; dragging a divider stays instant. */
+.ov-anim [data-panel] {
+  transition: flex-grow 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Resize dividers: 1px line, wide invisible grab area, brand colour while hovered or dragged. */
+.ov-split[data-separator] {
+  transition: background-color 120ms;
+}
+.ov-split[data-separator]:hover,
+.ov-split[data-separator][data-separator="active"],
+.ov-split[data-separator]:focus-visible {
+  background-color: var(--brand-highlight);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ov-tab-bar,
+  .ov-anim [data-panel] {
+    transition: none;
+  }
+  .ov-tabbody > *,
+  .ov-zoom {
+    animation: none;
+  }
+}

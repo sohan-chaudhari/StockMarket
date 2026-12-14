@@ -1,0 +1,63 @@
+# Development Configuration
+# Copy to config.yaml or symlink: ln -sf development.yaml config.yaml
+
+database:
+  host: localhost
+  port: 5432
+  database: options_trading_dev
+  user: postgres
+  password: '${DB_PASSWORD}'
+  pool_size: 5
+  max_overflow: 5        # burst connections beyond pool_size
+  pool_recycle: 300      # seconds before recycling idle connections
+  acquire_timeout: 5     # seconds before PoolTimeout is raised
+
+angelone:
+  api_key: '${ANGEL_API_KEY}'
+  client_id: '${ANGEL_CLIENT_ID}'
+  password: '${ANGEL_PASSWORD}'
+  totp_secret: '${ANGEL_TOTP_SECRET}'
+  websocket_reconnect_delay: 10
+
+trading:
+  symbols:
+    - NIFTY
+  lot_sizes:
+    NIFTY: 25
+  capital: 50000
+  risk_per_trade: 0.01
+  daily_loss_limit: 0.02
+  trading_hours:
+    start: "09:15"
+    end: "15:30"
+    no_new_entries_after: "15:00"
+  expiry_day: THURSDAY
+
+data:
+  historical_days: 126
+  snapshot_interval: 300
+  fii_dii_fetch_time: "15:30"
+
+scheduler:
+  enabled: true
+  cooldown_on_startup: 10
+
+logging:
+  level: DEBUG
+  file: logs/trading.dev.log
+  max_bytes: 10485760
+  backup_count: 3
+
+risk:
+  max_positions: 1
+  min_days_to_expiry: 2
+  max_bid_ask_spread_pct: 0.05
+
+nse:
+  fii_dii_url: "https://www.nseindia.com/api/fiidiiTradeReact"
+  option_chain_url: "https://www.nseindia.com/api/option-chain-indices"
+  vix_url: "https://www.nseindia.com/api/allIndices"
+
+telegram:
+  bot_token: '${TELEGRAM_BOT_TOKEN}'
+  chat_id: '${TELEGRAM_CHAT_ID}'

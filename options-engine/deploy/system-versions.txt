@@ -1,0 +1,14 @@
+=== OS ===
+PRETTY_NAME="Ubuntu 24.04.4 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+=== Python ===
+Python 3.12.3
+=== Node ===
+v18.19.1
+=== npm ===
+9.2.0
+=== PostgreSQL ===
+psql (PostgreSQL) 16.14 (Ubuntu 16.14-0ubuntu0.24.04.1)
+=== Nginx ===
+nginx version: nginx/1.24.0 (Ubuntu)

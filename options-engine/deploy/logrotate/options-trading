@@ -1,0 +1,28 @@
+# Logrotate configuration for options-trading
+# Install: sudo cp deploy/logrotate/options-trading /etc/logrotate.d/options-trading
+# Test:    sudo logrotate --debug /etc/logrotate.d/options-trading
+# Force:   sudo logrotate --force /etc/logrotate.d/options-trading
+#
+# Gunicorn access/error logs (no built-in rotation)
+# Uses copytruncate so gunicorn doesn't need a signal — safe for append-only writes.
+/opt/options/logs/gunicorn*.log {
+    daily
+    rotate 7
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+
+# App trading logs (RotatingFileHandler handles internal rotation;
+# this is a safety net in case the process dies and rotation stalls.)
+/opt/options/logs/trading*.log /opt/options/logs/server.json {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

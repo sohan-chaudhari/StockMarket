@@ -1,0 +1,14 @@
+__pycache__
+*.pyc
+*.pyo
+.git
+.gitignore
+.env
+*.log
+archive
+node_modules
+frontend/node_modules
+frontend/src
+logs
+.pytest_cache
+.ruff_cache

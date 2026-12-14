@@ -1,0 +1,76 @@
+INFO:src.core.async_event_loop_manager:\U0001f504 Persistent event loop started in background thread
+INFO:src.core.async_event_loop_manager:\u2705 AsyncEventLoopManager initialized - persistent event loop running
+INFO:src.core.async_event_loop_manager:\u2705 Async event loop initialized
+INFO:src.utils.scrip_master:Using cached instruments (stale). Schedule background refresh.
+INFO:src.utils.scrip_master:Loading instrument data into memory...
+INFO:src.utils.scrip_master:\u2705 Loaded 38339 NFO instruments into memory.
+INFO:src.utils.scrip_master:Downloading instrument list from AngelOne...
+INFO:src.api.angelone_client:Logging in to AngelOne SmartAPI...
+[I 260529 13:04:35 smartConnect:124] in pool
+INFO:src.api.angelone_client:\u2705 AngelOne login successful
+INFO:src.data.nse_fetcher:\u2705 NSE session ready (cookies: ['_abck', 'ak_bmsc', 'bm_mi', 'bm_sv', 'bm_sz', 'browse-url', 'nsit'])
+INFO:src.database.db_manager:Database connection pool created successfully for options_trading_live (pool_size=15, max_overflow=5, recycle=300s)
+INFO:src.strategies.reversal_detector:\u2705 Reversal Detector Module initialized
+INFO:src.strategies.event_detector:\u2705 Global Event Detector Module initialized
+--- Logging error ---
+Traceback (most recent call last):
+  File "C:\Users\TK\AppData\Local\Programs\Python\Python310\lib\logging\__init__.py", line 1103, in emit
+    stream.write(msg + self.terminator)
+  File "C:\Users\TK\AppData\Local\Programs\Python\Python310\lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2705' in position 38: character maps to <undefined>
+Call stack:
+  File "C:\Leverage\Options\v1\scripts\server\run_e2e_server.py", line 57, in <module>
+    app, *_ = create_app()
+  File "C:\Leverage\Options\v1\scripts\server\app_factory.py", line 164, in create_app
+    engine = SignalEngine()
+  File "C:\Leverage\Options\v1\scripts\engine\signal_engine.py", line 131, in __init__
+    logger.info("\u2705 Phase 2 Analytics Modules Initialized Successfully")
+Message: '\u2705 Phase 2 Analytics Modules Initialized Successfully'
+Arguments: ()
+INFO:src.data.global_markets_fetcher:\u2705 GlobalMarketsFetcher initialized
+INFO:src.data.global_markets_fetcher:   Symbols: ['sp500', 'nasdaq', 'dow', 'hang_seng', 'nikkei', 'brent', 'dxy']
+--- Logging error ---
+Traceback (most recent call last):
+  File "C:\Users\TK\AppData\Local\Programs\Python\Python310\lib\logging\__init__.py", line 1103, in emit
+    stream.write(msg + self.terminator)
+  File "C:\Users\TK\AppData\Local\Programs\Python\Python310\lib\encodings\cp1252.py", line 19, in encode
+    return codecs.charmap_encode(input,self.errors,encoding_table)[0]
+UnicodeEncodeError: 'charmap' codec can't encode character '\u2705' in position 38: character maps to <undefined>
+Call stack:
+  File "C:\Leverage\Options\v1\scripts\server\run_e2e_server.py", line 57, in <module>
+    app, *_ = create_app()
+  File "C:\Leverage\Options\v1\scripts\server\app_factory.py", line 164, in create_app
+    engine = SignalEngine()
+  File "C:\Leverage\Options\v1\scripts\engine\signal_engine.py", line 141, in __init__
+    self.worker = DataWorker(self, self.cache)
+  File "C:\Leverage\Options\v1\scripts\engine\data_worker.py", line 50, in __init__
+    logger.info("\u2705 Phase 2: Global Markets Fetcher initialized")
+Message: '\u2705 Phase 2: Global Markets Fetcher initialized'
+Arguments: ()
+ERROR:src.api.angelone_client:Error getting historical data: Couldn't parse the JSON response received from the server: b'Access denied because of exceeding access rate'
+WARNING:historical_fetcher:AngelOne getCandleData timeout/error (attempt 1/3): Couldn't parse the JSON response received from the server: b'Access denied because of exceeding access rate'. Retrying in 2s...
+WARNING:historical_fetcher:AngelOne getCandleData timeout/error (attempt 1/3): Couldn't parse the JSON response received from the server: b'Access denied because of exceeding access rate'. Retrying in 2s...
+INFO:src.database.db_manager:Ensured global_smc_cache table exists
+INFO:src.database.db_manager:user_manual_positions and hedge_executions tables initialized with all indices
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job signal_cycle (10s) [market-hours only]
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job fetch_greeks (30s) [market-hours only]
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job fetch_vix (60s)
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job compute_microstructure (15s) [market-hours only]
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job fetch_global_markets (60s)
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job fetch_index_data (30s) [market-hours only]
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job fii_dii_fetch (3600s)
+INFO:apscheduler.scheduler:Adding job tentatively -- it will be properly scheduled when the scheduler starts
+INFO:scripts.engine.job_registry:[Scheduler] Registered job eod_backfill (cron:45 15 * * 1-5)
+INFO:scripts.server.auth:Auth tables initialized
+INFO:global_smc_service:[GLOBAL-SMC] Computed 4H for NIFTY: 146 zones
+INFO:global_smc_service:[GLOBAL-SMC] Computed 1D for NIFTY: 74 zones
+INFO:global_smc_service:[GLOBAL-SMC] Complete: 220 OBs + 200 FVGs for NIFTY
+INFO:src.utils.scrip_master:\u2705 Instrument list downloaded and saved to cache\instruments.json

@@ -1,0 +1,798 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+/* NOTE: `@tailwind utilities` is deliberately LAST in this file — see the bottom. */
+
+/* ============================================================
+   LEVERAGE — DESIGN SYSTEM (QuantScope-derived)
+   Single source of truth for colour, type, radius, elevation.
+   Reference: frontend_rahul (QuantScope) + frontend_sohan (Leverage tokens).
+   ============================================================ */
+:root {
+  color-scheme: dark;
+
+  /* Neutral dark surfaces */
+  --bg-color: #0A0A0A;
+  --color-bg-deeper: #0A0A0A;
+  --color-bg-primary: #131313;
+  --color-bg-secondary: #1A1A1A;
+  --color-bg-elevated: #1A1A1A;
+  --color-bg-focused: #1A1A1A;
+  --panel-bg: rgba(19, 19, 19, 0.6);
+
+  /* Borders */
+  --border-color: rgba(148, 163, 184, 0.08);
+  --color-border: rgba(148, 163, 184, 0.08);
+  --color-border-light: rgba(148, 163, 184, 0.04);
+  --elevation-primary: rgba(255, 255, 255, 0.16);
+  --elevation-supporting: rgba(255, 255, 255, 0.10);
+  --elevation-background: rgba(255, 255, 255, 0.06);
+
+  /* Text */
+  --text-main: #E5E7EB;
+  --text-primary-alt: #E2E8F0;
+  /* UI-06: these two were INVERTED. `--text-muted` held the BRIGHTER value while `theme.text.muted`
+     held the dimmer one — so "muted" meant two different colours depending on which system you read,
+     and a caller who correctly used the CSS token got the secondary colour. The names now mean what
+     they say, and the JS token agrees (`text-muted` is #8A9CB5 in both). */
+  --text-secondary: #94A3B8;
+  --text-muted: #8A9CB5;
+  --color-text-primary: #E5E7EB;
+  --color-text-secondary: #94A3B8;
+
+  /* Brand & semantic */
+  --color-accent: #4A7FB3;          /* muted institutional blue */
+  --color-accent-blue: #7BA8D0;
+  --color-positive: #5CD68A;
+  --color-negative: #E89191;
+  --color-warning: #C9B473;
+  --color-green: #5CD68A;
+  --color-green-light: #7FE0A6;
+  --color-red: #E89191;
+  --color-red-light: #F2ADAD;
+  --color-blue: #4A7FB3;
+  --color-purple: #8FA6C4;
+  --color-amber: #C9B473;
+
+  --signal-bullish: #5CD68A;
+  --signal-bearish: #E89191;
+  --signal-neutral: #8A9CB5;
+  --signal-warn: #C9B473;
+
+  /* Fonts — matched to frontend_sohan (Leverage reference) */
+  --font-heading: 'Inter', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --font-mono: 'Space Grotesk', monospace;
+  --font-brand: 'Playfair Display', serif;
+
+  /* Type scale */
+  --type-hero: 1.85rem;
+  --type-metric: 1.05rem;
+  --type-body: 0.875rem;
+  --type-label: 0.6875rem;
+  --type-micro: 0.625rem;
+
+  /* Spacing / radius / shadow (UI-26 / UI-27)
+     The declared spacing scale skipped 20px — but the components use Tailwind's utilities, where
+     `p-5` **is** 20px. So the token scale was aspirational and unused. It now matches the scale in
+     use, cross-checked against the built stylesheet in `scalesAndLayers.test.js`.
+     The radius tokens keep their names but are documented against the classes actually used, because
+     they are a step out of step: `--radius-md` is 12px, which is Tailwind's `rounded-xl`. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px;
+  --space-6: 24px; --space-7: 32px; --space-8: 40px; --space-9: 48px;
+  --radius-sm: 8px;   /* == rounded-lg   · controls: buttons, inputs, chips */
+  --radius-md: 12px;  /* == rounded-xl   · surfaces: panels, dialogs */
+  --radius-lg: 16px;  /* == rounded-2xl  · the auth card */
+  --radius-pill: 999px;
+
+  /* Layering (UI-10). The audit found thirteen ad-hoc values — 1, 10, 15, 20, 30, 40, 50, 60, 80, 90,
+     95, 100, 120 — with **three** overlays colliding at 50 (the dialog, the combobox dropdown and the
+     comparison column picker), and the assistant sitting *above* the mobile drawer. One published
+     scale, one tier per purpose. */
+  --z-table-sticky: 10;
+  --z-panel: 20;
+  --z-sticky-section: 30;
+  --z-sticky-action: 40;
+  --z-nav: 50;
+  --z-header-menu: 60;
+  --z-launcher: 80;
+  --z-drawer: 90;
+  --z-assistant: 95;
+  --z-dialog: 100;
+  --z-toast: 120;
+  --z-page-loader: 200;
+
+  /* One padding value for every icon-bearing field (UI-17). The app carried **three** numbers for
+     one job: 2.5rem in the `.input-glass--search` variant, 2.25rem from `pl-9` on Login and
+     FundCombobox, and an inline 2rem in the portfolio fund picker. */
+  --field-pad-icon: 2.25rem;
+
+  /* Measured, not chosen (UI-12/UI-17). `measure_ui.mjs` against the running app showed an
+     `.input-glass` field rendering **39.61px** tall next to a `ui/Button` `md` at **36px** — a 3.6px
+     mismatch between every input and every button of the same size, invisible in source and obvious
+     on screen. Pinning the field height makes the agreement structural rather than coincidental. */
+  --field-height: 36px;
+  /* The shell's sticky header height (Layout.jsx). Sticky in-page controls must
+     offset by this token; `top-0` puts them underneath the 70px navy bar. */
+  --nav-height: 70px;
+  --shadow-sm: 0 2px 8px rgba(0,0,0,0.3);
+  --shadow-md: 0 8px 24px rgba(0,0,0,0.4);
+  --shadow-lg: 0 16px 48px rgba(0,0,0,0.5);
+
+  /* ── Page families (UI-05) ─────────────────────────────────
+     The shell's content boundary, one per task family. Before this there were **nine** widths in
+     the app (1480 + 1152/1100×3/1080/980/900 + 560/480/416) and `Layout`'s 1480 was the accidental
+     default that six pages silently overrode. Named families make an intentional difference legible:
+     a comparison workspace and a sign-in form *should* differ — but only on purpose. */
+  --content-max: 1480px;      /* B Analytical — the shell default */
+  --content-prose: 980px;     /* C Prose — long-form reading */
+  --content-utility: 900px;   /* E Utility — single-purpose screens */
+
+  /* Auth pages sit on a deliberately deeper surface than the app's own. Tokenised (UI-15) so it is a
+     recorded decision rather than a stray literal — **the value is unchanged**. */
+  --color-bg-auth: #050505;
+}
+
+* { scrollbar-width: thin; scrollbar-color: #475569 transparent; }
+*::-webkit-scrollbar { width: 6px; height: 6px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+*::-webkit-scrollbar-thumb:hover { background: #8A9CB5; }
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-bg-deeper);
+  font-family: var(--font-body), system-ui, -apple-system, sans-serif;
+  color: var(--color-text-primary);
+  overflow-x: hidden;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, h4 { font-family: var(--font-heading); font-weight: 500; }
+
+::selection { background: rgba(74,127,179,0.25); color: var(--color-text-primary); }
+
+/* ── Surfaces ─────────────────────────────────────────────── */
+/* `.glass-panel` is the one remaining member of this family (UI-11). `.glass-panel-elevated`,
+   `.glass-panel-focused` and the three `.glass-panel--*` border variants were **referenced by
+   nothing** — proved by `src/test/deadCss.test.js` before removal. `Panel` (`.glassy`) is the
+   canonical surface. */
+.glass-panel {
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  transition: border-color 0.25s ease, transform 0.2s cubic-bezier(0.16,1,0.3,1);
+  position: relative;
+}
+.glass-panel:hover { border-color: rgba(255,255,255,0.08); }
+
+/* Glassy surface (QuantScope): transparent + blur, hover = lift only */
+.glassy {
+  background: transparent;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255,255,255,0.08);
+  transition: transform 0.2s cubic-bezier(0.16,1,0.3,1);
+}
+.glassy:hover { transform: translateY(-2px); }
+.card-hover { transition: transform 0.2s cubic-bezier(0.16,1,0.3,1); }
+.card-hover:hover { transform: translateY(-2px); }
+.glow-accent { box-shadow: 0 0 20px rgba(74,127,179,0.08), 0 0 60px rgba(74,127,179,0.02); }
+
+/* `.dashboard-container` was removed in UI-18: it declared the app's only content boundary
+   (max-width 1600px) and **no page ever used it**. The real boundary is `Layout`'s <main>. */
+
+/* ── Page families (UI-05) ──────────────────────────────────
+   Owned by the shell, never by a page. `Layout` maps the route to a family and applies the matching
+   modifier to <main> and <footer>, so the two always agree — the footer used to be 1400px inside a
+   1480px page, which is why their edges did not line up.
+   A page must not add its own page-level width; that is what produced the nine competing widths. */
+.page, .page-footer { margin-left: auto; margin-right: auto; width: 100%; }
+.page { padding: 1.5rem 2rem; }
+.page-footer { padding: 0.9rem 2rem 1.5rem; }
+
+.page--analytical, .page-footer.page--analytical { max-width: var(--content-max); }
+.page--workspace,  .page-footer.page--workspace  { max-width: none; }
+.page--prose,      .page-footer.page--prose      { max-width: var(--content-prose); }
+.page--utility,    .page-footer.page--utility    { max-width: var(--content-utility); }
+
+/* UI-21: the workspace family owns the ONE scroll region.
+   The screener already constrained itself to `calc(100vh - 200px)` and hid its own overflow, while
+   `main` scrolled independently — two scroll regions for one tool, and a second magic number (200px)
+   that had to be kept in step with the 70px header by hand. At lg+ the shell now fixes the height to
+   the viewport below the header and refuses to scroll, so the tool's own region is the only scroller
+   and its height is derived (`h-full`) rather than guessed. Below lg it stays a normal page, because a
+   phone should be able to scroll the whole thing. */
+@media (min-width: 1024px) {
+  .page--workspace { height: calc(100vh - 70px); overflow: hidden; }
+}
+
+/* Contextual back button (global, rendered by Layout on every inner page) */
+.back-button {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  margin-bottom: 0.6rem; padding: 0.28rem 0.6rem;
+  font-family: var(--font-body); font-size: 0.75rem; font-weight: 500;
+  color: var(--color-text-secondary); background: rgba(255,255,255,0.03);
+  border: 1px solid var(--color-border); border-radius: 8px;
+  cursor: pointer; transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+.back-button:hover { color: var(--color-text-primary); background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.14); }
+
+/* ── Tabs ─────────────────────────────────────────────────── */
+.tabs { display: flex; gap: 0.25rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; }
+.tab-btn {
+  background: transparent; border: none; color: var(--color-text-secondary);
+  font-family: var(--font-body); font-size: 0.875rem; font-weight: 500;
+  cursor: pointer; padding: 0.4rem 0.8rem; border-radius: 6px; transition: all 0.2s;
+}
+.tab-btn:hover { color: var(--color-text-primary); background: rgba(255,255,255,0.03); }
+.tab-btn.active { color: var(--color-accent); background: rgba(74,127,179,0.1); }
+
+/* ── Tables ───────────────────────────────────────────────── */
+.matrix-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.matrix-table th {
+  text-align: left; padding: 0.8rem 1.1rem; color: #9AA6B6;
+  border-bottom: 1px solid var(--color-border); font-weight: 600;
+  font-size: 0.8rem; letter-spacing: 0; white-space: nowrap;
+}
+.matrix-table td { padding: 0.85rem 1.1rem; border-bottom: 1px solid rgba(255,255,255,0.04); color: var(--color-text-primary); }
+.matrix-table tbody tr:last-child td { border-bottom: none; }
+.matrix-table tbody tr:hover { background: rgba(255,255,255,0.02); }
+.matrix-table .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Recommendation holdings: compact row density without dropping a column.
+   The reason keeps two lines (the full text is in the title tooltip). */
+.matrix-table.reco-funds th { padding: 0.55rem 1rem; }
+.matrix-table.reco-funds td { padding: 0.55rem 1rem; }
+.reco-reason {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ── Brand ────────────────────────────────────────────────── */
+.brand-badge {
+  background: linear-gradient(135deg, #171717, #0F0F0F);
+  border: 1px solid rgba(74,127,179,0.2);
+  padding: 6px 22px; border-radius: var(--radius-sm);
+  font-family: var(--font-brand); font-weight: 700; font-size: 1.15rem;
+  color: #E5E7EB; letter-spacing: 0.3px; display: inline-flex; align-items: center;
+  white-space: nowrap; box-shadow: 0 0 24px rgba(74,127,179,0.06); user-select: none;
+}
+.brand-highlight { color: var(--color-accent); font-weight: 700; margin-right: 3px; }
+
+/* ── Buttons ──────────────────────────────────────────────── */
+/* `.btn-primary` and `.btn-ghost` were a **second button system** beside `ui/Button` with different
+   metrics (padding-based, no fixed height) — so the same role rendered at two heights. Their three
+   call sites now use `ui/Button`, and the classes are gone (UI-12). */
+.input-glass {
+  width: 100%; height: var(--field-height); padding: 0.5rem 0.75rem; background: rgba(255,255,255,0.04);
+  color: #FFFFFF; border: 1px solid rgba(255,255,255,0.1); border-radius: var(--radius-sm);
+  font-size: 0.9rem; outline: none; transition: all 0.2s;
+}
+.input-glass:focus { border-color: rgba(74,127,179,0.4); box-shadow: 0 0 0 2px rgba(74,127,179,0.1); }
+.input-glass--search { padding-left: var(--field-pad-icon); padding-right: var(--field-pad-icon); }
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+
+/* ── Money / SIP inputs ───────────────────────────────────── */
+.amount-input { position: relative; display: flex; align-items: stretch; }
+.amount-input__field { padding-right: 5.4rem !important; }
+.amount-input__units {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: inline-flex; gap: 2px; padding: 2px;
+  background: rgba(255,255,255,0.05); border: 1px solid var(--color-border); border-radius: 7px;
+}
+.amount-unit {
+  border: none; background: transparent; color: var(--color-text-secondary);
+  font-family: var(--font-body); font-size: 0.7rem; font-weight: 600;
+  padding: 0.2rem 0.45rem; border-radius: 5px; cursor: pointer; transition: all 0.12s;
+}
+.amount-unit:hover:not(:disabled) { color: var(--color-text-primary); }
+.amount-unit--active { background: rgba(74,127,179,0.28); color: #CBD2DC; }
+.amount-unit:disabled { opacity: 0.5; cursor: not-allowed; }
+.amount-input__hint { margin-top: 0.35rem; min-height: 0.95rem; font-size: 0.7rem; color: var(--text-muted); }
+.amount-input__words { color: var(--color-text-secondary); }
+.amount-input__warn { color: var(--color-negative); }
+
+/* ── Badges ───────────────────────────────────────────────── */
+.badge { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.7rem; font-weight: 600; white-space: nowrap; border: 1px solid transparent; }
+.badge-green  { background: rgba(92,214,138,0.15);  color: #5CD68A; border-color: rgba(92,214,138,0.25); }
+.badge-red    { background: rgba(232,145,145,0.15); color: #E89191; border-color: rgba(232,145,145,0.25); }
+.badge-blue   { background: rgba(74,127,179,0.12);  color: #7BA8D0; border-color: rgba(74,127,179,0.2); }
+.badge-purple { background: rgba(143,166,196,0.12); color: #AEC0D8; border-color: rgba(143,166,196,0.2); }
+.badge-amber  { background: rgba(201,180,115,0.12); color: #C9B473; border-color: rgba(201,180,115,0.2); }
+.badge-default{ background: rgba(176,186,201,0.08); color: #CBD2DC; border-color: rgba(176,186,201,0.12); }
+
+/* ── Typography utilities ─────────────────────────────────── */
+/* The `.institutional-*` family (label / value / secondary / surface) was removed in UI-18 — four
+   classes referenced by nothing. `.label-*` and `.val-*` below are the live type roles. */
+.label-xs  { font-size: 0.65rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.label-sm  { font-size: 0.71rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+.label-md  { font-size: 0.78rem; color: var(--text-muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; }
+.val-lg    { font-family: var(--font-mono); font-size: 0.95rem; font-weight: 600; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.val-md    { font-family: var(--font-mono); font-size: 0.85rem; font-weight: 600; color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
+.val-sm    { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 500; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.text-gradient { background: linear-gradient(135deg,#4A7FB3,#8FA6C4); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+/* ── Animations ───────────────────────────────────────────── */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.animate-fade-in { animation: fadeIn 0.4s ease forwards; }
+
+/* Removed in UI-18 (referenced by nothing; proved by `src/test/deadCss.test.js`):
+   `.skeleton`, `.skeleton-text`, `.skeleton-block`, `.chart-spinner`, `.leverage-loader-pulse`,
+   `.animate-slide-up`, plus `@keyframes shimmer`, `@keyframes leveragePulse` and
+   `@keyframes slideUp`, which existed only to drive them.
+   The JS `Skeleton` uses Tailwind's `animate-pulse`; the loader uses `.leverage-loader`. */
+
+/* ── Premium Leverage loader — one thin monochrome comet-tail ring ─── */
+.leverage-page-loader {
+  position: fixed; inset: 0; z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--color-bg-deeper);
+}
+.leverage-loader { display: inline-flex; flex-direction: column; align-items: center; gap: 1rem; }
+.leverage-loader__mark-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; }
+.leverage-loader__sweep {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.03) 42%, rgba(255,255,255,0.22) 76%, rgba(255,255,255,0.85) 95%, #ffffff 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
+  animation: leverageSpin 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+.leverage-loader__mark { position: relative; opacity: 0.9; animation: leverageBreathe 2.8s ease-in-out infinite; }
+.leverage-loader__label { font-size: 0.82rem; color: var(--color-text-secondary); letter-spacing: 0.04em; text-align: center; }
+@keyframes leverageSpin { to { transform: rotate(360deg); } }
+@keyframes leverageBreathe { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+.leverage-overlay {
+  position: absolute; inset: 0; z-index: 20;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(10,10,10,0.5);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  border-radius: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  .leverage-loader__sweep { animation-duration: 2.6s; }
+  .leverage-loader__mark { animation: none; }
+}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ── Recharts theme ───────────────────────────────────────── */
+.recharts-default-tooltip { background: rgba(10,10,10,0.96) !important; border: 1px solid rgba(148,163,184,0.1) !important; border-radius: 8px !important; backdrop-filter: blur(16px) !important; box-shadow: 0 8px 32px rgba(0,0,0,0.6) !important; }
+.recharts-tooltip-label { color: #94A3B8 !important; font-size: 12px !important; font-weight: 600 !important; }
+.recharts-tooltip-item { color: #E5E7EB !important; font-size: 13px !important; font-weight: 500 !important; }
+.recharts-cartesian-grid-horizontal line, .recharts-cartesian-grid-vertical line { stroke: rgba(148,163,184,0.08) !important; stroke-dasharray: 3 3 !important; }
+.recharts-text { fill: #8A9CB5 !important; font-size: 12px !important; font-family: var(--font-mono) !important; }
+.recharts-default-legend { font-size: 12px !important; color: #94A3B8 !important; }
+.recharts-legend-item-text { color: #94A3B8 !important; font-size: 12px !important; }
+
+/* ── Focus / a11y ─────────────────────────────────────────── */
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ── Inputs ───────────────────────────────────────────────── */
+input[type="text"], input[type="email"], input[type="password"], input[type="number"], select, textarea {
+  background: rgba(255,255,255,0.03) !important; border-color: rgba(255,255,255,0.08) !important; color: var(--color-text-primary) !important;
+}
+input::placeholder, textarea::placeholder { color: var(--color-text-secondary) !important; }
+/* UI-04: browser autofill painted its own light background and dark text over the dark theme, which
+   beside a typed value read as "the placeholder is still showing". Chrome's internal autofill
+   background can only be overridden with an inset box-shadow, and the text colour must be forced
+   separately. `caret-color` keeps the cursor visible against the new fill. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--color-text-primary) !important;
+  -webkit-box-shadow: 0 0 0 1000px var(--color-bg-secondary) inset !important;
+  caret-color: var(--color-text-primary);
+  transition: background-color 9999s ease-out 0s;
+}
+select { color-scheme: dark; }
+select option { background: #131313; color: #E5E7EB; }
+
+/* ── Light-Tailwind remaps (legacy pages) ─────────────────── */
+.bg-white { background: var(--color-bg-primary) !important; }
+.bg-gray-50 { background: var(--color-bg-deeper) !important; }
+.bg-gray-100 { background: var(--color-bg-secondary) !important; }
+.bg-gray-200 { background: var(--color-bg-elevated) !important; }
+.text-gray-900, .text-gray-800, .text-gray-700 { color: var(--color-text-primary) !important; }
+.text-gray-600, .text-gray-500 { color: var(--color-text-secondary) !important; }
+.text-gray-400 { color: var(--text-muted) !important; }
+.border-gray-200, .border-gray-100 { border-color: var(--color-border) !important; }
+.border-gray-300 { border-color: rgba(255,255,255,0.08) !important; }
+.text-white { color: var(--color-text-primary) !important; }
+.shadow-sm, .shadow, .shadow-md, .shadow-lg { box-shadow: none !important; }
+.hover\:bg-gray-50:hover { background: rgba(255,255,255,0.03) !important; }
+.hover\:bg-gray-100:hover { background: rgba(255,255,255,0.05) !important; }
+
+@media (max-width: 768px) {
+  .glass-panel { padding: 1rem; }
+  .matrix-table { font-size: 0.78rem; }
+  .matrix-table th, .matrix-table td { padding: 0.5rem; }
+}
+
+/* ── AI Assistant ─────────────────────────────────────────── */
+/* Compact the app shell when the assistant is docked (Grok-style, desktop). */
+.app-content { transition: margin-right 0.28s cubic-bezier(0.16,1,0.3,1); }
+@media (min-width: 1024px) {
+  .app-content--assistant { margin-right: 412px; }
+  /* When the assistant docks, shrink the Screener's filter rail too, so the
+     results table is not the only column absorbing the lost width. */
+  .app-content--assistant .screener-rail { width: 216px; }
+}
+
+.assistant-launcher {
+  position: fixed;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 80;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #050505;
+  border: 1px solid rgba(255,255,255,0.14);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.6), 0 0 0 1px rgba(74,127,179,0.22), 0 0 24px rgba(74,127,179,0.22);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.16,1,0.3,1), box-shadow 0.2s, border-color 0.2s;
+}
+.assistant-launcher:hover { transform: translateY(-2px); border-color: rgba(74,127,179,0.5); box-shadow: 0 14px 36px rgba(0,0,0,0.65), 0 0 30px rgba(74,127,179,0.4); }
+.assistant-launcher-icon { width: 42px; height: 42px; display: block; opacity: 0.98; }
+.assistant-launcher-label {
+  position: absolute;
+  bottom: 4px;
+  right: 6px;
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #E5E7EB;
+  background: rgba(10,10,10,0.65);
+  border-radius: 999px;
+  padding: 0 0.28rem;
+  line-height: 1.4;
+}
+
+.assistant-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;              /* the page stays fully interactive */
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0.75rem;
+}
+.assistant-panel {
+  pointer-events: auto;
+  width: 400px;
+  max-width: calc(100vw - 1.5rem);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #0A0A0A;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+  overflow: hidden;
+  outline: none;
+  animation: assistantSlideIn 0.28s cubic-bezier(0.16,1,0.3,1);
+}
+@keyframes assistantSlideIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+.assistant-panel--loading { align-items: center; justify-content: center; color: var(--text-secondary); font-size: 0.8rem; }
+
+.assistant-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  background: linear-gradient(180deg, rgba(19,19,19,0.95), rgba(19,19,19,0.75));
+}
+.assistant-panel-heading { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.assistant-panel-title { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.9rem; font-weight: 600; color: var(--color-text-primary); }
+.assistant-panel-title-icon { height: 19px; width: auto; display: block; }
+.assistant-context-chip {
+  align-self: flex-start;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.65rem;
+  color: #7BA8D0;
+  background: rgba(74,127,179,0.1);
+  border: 1px solid rgba(74,127,179,0.22);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+}
+.assistant-icon-button {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.assistant-icon-button:hover { color: var(--color-text-primary); background: rgba(255,255,255,0.07); }
+.assistant-header-actions { display: inline-flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
+
+.assistant-transcript { flex: 1; overflow-y: auto; overflow-x: hidden; min-width: 0; padding: 1rem; display: flex; flex-direction: column; gap: 0.85rem; }
+.assistant-intro { display: flex; flex-direction: column; gap: 0.75rem; align-items: center; text-align: center; }
+.assistant-intro .assistant-chips { justify-content: center; }
+.assistant-retrieving { display: flex; justify-content: center; padding: 0.5rem 0; }
+.assistant-intro-text { font-size: 0.8rem; color: var(--color-text-secondary); line-height: 1.55; }
+
+.assistant-msg { display: flex; }
+.assistant-msg--user { justify-content: flex-end; }
+.assistant-msg--assistant { flex-direction: column; align-items: center; }
+.assistant-bubble {
+  max-width: 92%;
+  border-radius: 12px;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.85rem;
+}
+.assistant-bubble--user {
+  background: rgba(74,127,179,0.16);
+  border: 1px solid rgba(74,127,179,0.25);
+  color: var(--color-text-primary);
+  line-height: 1.5;
+  max-width: 85%;
+}
+.assistant-bubble--error {
+  background: rgba(232,145,145,0.08);
+  border: 1px solid rgba(232,145,145,0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.assistant-error-text { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: #E89191; }
+
+.assistant-answer-card { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; width: 100%; max-width: 46rem; margin-left: auto; margin-right: auto; }
+.assistant-answer { font-size: 0.95rem; line-height: 1.65; color: var(--color-text-primary); max-width: 46rem; overflow-wrap: anywhere; word-break: break-word; }
+.assistant-answer--fallback { color: var(--color-text-secondary); font-style: italic; }
+.assistant-sort { font-size: 0.7rem; color: var(--text-muted); }
+.assistant-empty-note { font-size: 0.78rem; color: var(--color-text-secondary); font-style: italic; }
+
+.assistant-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.assistant-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  line-height: 1.4;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(74,127,179,0.1);
+  border: 1px solid rgba(74,127,179,0.22);
+  color: #7BA8D0;
+  white-space: nowrap;
+}
+.assistant-chip--action { cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.assistant-chip--action:hover:not(:disabled) { background: rgba(74,127,179,0.2); border-color: rgba(74,127,179,0.4); }
+.assistant-chip--action:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.assistant-fund-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.assistant-fund-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: rgba(255,255,255,0.02);
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+.assistant-fund-row:hover { background: rgba(255,255,255,0.05); border-color: rgba(74,127,179,0.3); }
+.assistant-fund-main { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; flex: 1 1 auto; }
+.assistant-fund-name { font-size: 0.8rem; font-weight: 500; color: var(--color-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-fund-meta { font-size: 0.65rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assistant-fund-stats { display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0; flex-wrap: nowrap; }
+.assistant-fund-stat { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; }
+.assistant-fund-stat-label { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+.assistant-fund-stat-val { font-family: var(--font-mono); font-size: 0.72rem; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); }
+
+.assistant-citations { display: flex; align-items: center; gap: 0.35rem; font-size: 0.65rem; color: var(--text-muted); }
+.assistant-technical summary { cursor: pointer; font-size: 0.7rem; color: var(--text-muted); user-select: none; }
+.assistant-technical pre {
+  margin: 0.5rem 0 0;
+  max-height: 200px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 0.6rem;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid var(--color-border);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.assistant-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--color-border);
+}
+.assistant-textarea {
+  flex: 1;
+  resize: none;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  font-family: var(--font-body);
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+  color: var(--color-text-primary);
+  outline: none;
+}
+.assistant-textarea:focus { border-color: rgba(74,127,179,0.4); }
+.assistant-textarea:disabled { opacity: 0.6; }
+.assistant-send {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: none;
+  background: var(--color-accent);
+  color: #05070D;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.assistant-send:hover:not(:disabled) { opacity: 0.9; }
+.assistant-send:disabled { opacity: 0.4; cursor: not-allowed; }
+.assistant-footer { padding: 0.5rem 1rem 0.75rem; border-top: 1px solid var(--color-border); }
+
+/* ── Assistant: model chip, thinking, tool steps, streaming ───── */
+.assistant-meta-row { display: inline-flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.assistant-model-chip {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: #9AA7B4;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 6px;
+  padding: 0.05rem 0.4rem;
+  white-space: nowrap;
+}
+.assistant-steps { width: 100%; max-width: 46rem; margin: 0 auto 0.4rem; }
+.assistant-steps-toggle {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  background: transparent; border: none; cursor: pointer;
+  color: var(--color-text-secondary); font-size: 0.72rem; font-family: var(--font-body);
+  padding: 0.15rem 0;
+}
+.assistant-steps-toggle:hover { color: var(--color-text-primary); }
+.assistant-chevron--collapsed { transform: rotate(-90deg); }
+.assistant-thinking { display: inline-flex; align-items: center; gap: 0.35rem; color: #7BA8D0; }
+.assistant-spin { animation: spin 0.9s linear infinite; }
+.assistant-steps-list {
+  list-style: none; margin: 0.4rem 0 0; padding: 0.4rem 0.55rem;
+  display: flex; flex-direction: column; gap: 0.35rem;
+  border-left: 2px solid rgba(74,127,179,0.25);
+  background: rgba(255,255,255,0.02);
+  border-radius: 0 8px 8px 0;
+}
+.assistant-step { display: flex; align-items: center; gap: 0.5rem; font-size: 0.72rem; }
+.assistant-step-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0;
+  background: rgba(255,255,255,0.04); border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.assistant-step-icon--ok { color: #5CD68A; border-color: rgba(92,214,138,0.3); }
+.assistant-step-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.assistant-step-name { font-family: var(--font-mono); font-size: 0.7rem; color: var(--color-text-primary); }
+.assistant-step-args { font-size: 0.62rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 250px; }
+.assistant-step-status { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.6rem; color: var(--text-muted); flex-shrink: 0; }
+.assistant-step-status--ok { color: #5CD68A; }
+.assistant-step-status--running { color: #7BA8D0; }
+
+.assistant-live { font-size: 0.95rem; line-height: 1.7; color: var(--color-text-primary); margin: 0 auto; max-width: 46rem; width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+.assistant-paragraph { margin: 0 0 0.7rem; white-space: pre-wrap; }
+.assistant-paragraph:last-child { margin-bottom: 0; }
+.assistant-prose-list { margin: 0 0 0.7rem; padding-left: 1.15rem; }
+.assistant-prose-list li { margin-bottom: 0.25rem; white-space: pre-wrap; }
+.assistant-prose-list:last-child { margin-bottom: 0; }
+.assistant-answer strong, .assistant-live strong { color: #F1F5F9; font-weight: 600; }
+.assistant-stopped { color: var(--text-muted); font-style: italic; }
+.assistant-error-block {
+  width: 100%; max-width: 46rem; margin-inline: auto;
+  display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start;
+  padding: 0.6rem 0.7rem; border-radius: 10px;
+  border: 1px solid rgba(232,145,145,0.22); background: rgba(232,145,145,0.08);
+}
+.assistant-send--stop { background: rgba(255,255,255,0.1); color: var(--color-text-primary); }
+
+@media (max-width: 640px) {
+  .assistant-overlay { padding: 0; }
+  .assistant-panel { width: 100%; max-width: 100%; height: 100%; border-radius: 0; }
+  .assistant-fund-name, .assistant-fund-meta { max-width: 130px; }
+}
+
+/* ============================================================
+   TAILWIND UTILITIES — DELIBERATELY LAST (UI-02)
+   ============================================================
+   Every component class in this file is *unlayered* custom CSS. Tailwind emits its output at the
+   position of the directive, so while `@tailwind utilities` sat at the top, the utilities landed
+   **before** every component class — and at equal specificity (one class each) the later rule wins.
+   `pl-9` / `pr-9` / `w-[240px]` layered on `.input-glass` were therefore dead code: `.input-glass
+   { padding: .5rem .75rem; width: 100% }` silently overwrote them, which is what put the Login and
+   comparison-search icons on top of the first character of the input.
+
+   Placing the directive here gives utilities the final word, which is the documented intent — a
+   utility must be able to override a component class. Verified against the built sheet
+   (`dist/assets/*.css`): `.pl-9` now follows `.input-glass`.
+
+   THE RULE THIS CREATES: new component CSS goes ABOVE this line, never below it.
+   `src/test/cssCascade.test.js` fails if that invariant is broken. */
+/* Recommendation sliders — one treatment for Explore's range controls. */
+.reco-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 1.25rem;
+  background: transparent;
+  cursor: pointer;
+}
+.reco-range:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 999px; }
+.reco-range::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px; background: rgba(148,163,184,0.20);
+}
+.reco-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 16px; height: 16px; margin-top: -6px;
+  border-radius: 50%; background: var(--color-accent-blue);
+  border: 2px solid var(--color-bg-deeper);
+  box-shadow: 0 0 0 1px rgba(74,127,179,0.55);
+}
+.reco-range::-moz-range-track {
+  height: 4px; border-radius: 999px; background: rgba(148,163,184,0.20);
+}
+.reco-range::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--color-accent-blue);
+  border: 2px solid var(--color-bg-deeper);
+  box-shadow: 0 0 0 1px rgba(74,127,179,0.55);
+}
+
+/* Recommendation print/PDF — component CSS must precede the utilities directive. */
+@media print {
+  body * { visibility: hidden !important; }
+  .reco-print, .reco-print * { visibility: visible !important; }
+  .reco-print { position: absolute !important; left: 0; top: 0; width: 100% !important; }
+  .reco-no-print { display: none !important; }
+  .reco-print .glassy { break-inside: avoid; page-break-inside: avoid; }
+  .reco-print .reco-page-break { break-before: page; page-break-before: always; }
+  @page { size: A4 portrait; margin: 12mm; }
+}
+
+@tailwind utilities;

@@ -1,0 +1,858 @@
+/* DS-04: one font request, matching the Mutual Fund reference exactly
+   (Inter for heading + body, Space Grotesk for numerals/mono, Playfair for any
+   wordmark). The previous two requests loaded Inter, Outfit, IBM Plex Sans and
+   JetBrains Mono; IBM Plex Sans and Outfit had no remaining consumers after the
+   header moved to the SVG lockup, and the mono face is now Space Grotesk. */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+
+/* ============================================================
+   LEVERAGE — OPTIONS INTELLIGENCE DESIGN SYSTEM
+   Aligned to the vendored Mutual Fund reference (`MF frontend/frontend/src/index.css`)
+   in Wave 1 of the UI upgrade. Token names are unchanged so every existing
+   consumer keeps working; the VALUES are now the reference's values.
+   Reference map: docs/Fronted/OPTIONS_INTELLIGENCE_UI_IMPLEMENTATION.md §7–§8.
+   ============================================================ */
+:root {
+  color-scheme: dark;
+
+  /* ── Neutral dark surfaces (DS-01) ──────────────────────────
+     Was a blue-black stack (#05070D / #0B1220 / #111827 / #172033). The
+     reference is a neutral near-black stack, so panels no longer read as navy
+     and the two decorative body gradients are gone (a flat surface, like the
+     reference). */
+  --bg-color: #0A0A0A;
+  --color-bg-deeper: #0A0A0A;
+  --color-bg-primary: #131313;
+  --color-bg-secondary: #1A1A1A;
+  --color-bg-elevated: #1A1A1A;
+  --color-bg-focused: #1A1A1A;
+  --panel-bg: rgba(19, 19, 19, 0.6);
+  /* Legacy aliases kept so nothing renders unstyled; DS-09 removes them once
+     the last consumer is migrated. */
+  --surface: #1A1A1A;
+  --neon-buy: #22d3ee;
+  --neon-sell: #f43f5e;
+  --neon-wait: #818cf8;
+
+  /* ── Borders ──────────────────────────────────────────────── */
+  --border-color: rgba(148, 163, 184, 0.08);
+  --color-border: rgba(148, 163, 184, 0.08);
+  --color-border-light: rgba(148, 163, 184, 0.04);
+
+  /* ── Text ─────────────────────────────────────────────────── */
+  --text-main: #E5E7EB;
+  --text-secondary: #94A3B8;
+  --text-muted: #8A9CB5;
+  --text-primary-alt: #E2E8F0;
+  --color-text-primary: #E5E7EB;
+  --color-text-secondary: #94A3B8;
+
+  /* ── Brand & semantic (DS-01) ───────────────────────────────
+     Accent is now the reference's institutional blue. Teal survives ONLY as
+     `--instrument-call` (call/CE identity) — the ambiguity the audit flagged
+     was that one literal served both "system accent" and "a call option". */
+  --color-accent: #4A7FB3;
+  --color-accent-blue: #7BA8D0;
+  /* Translucent steps of the ONE accent. The auth pages hardcoded
+     rgba(79,209,197,·) — the call-instrument teal — wherever they wanted a
+     tinted primary, so a disabled CTA and a success banner rendered teal while
+     the enabled CTA rendered accent blue, one click apart (S5, live audit
+     2026-10-30). Same hue, one scale. */
+  --accent-10: rgba(74,127,179,0.10);
+  --accent-15: rgba(74,127,179,0.15);
+  --accent-18: rgba(74,127,179,0.18);
+  --accent-20: rgba(74,127,179,0.20);
+  --accent-30: rgba(74,127,179,0.30);
+  --color-positive: #5CD68A;
+  --color-negative: #E89191;
+  --color-warning: #C9B473;
+  --color-green: #5CD68A;
+  --color-green-light: #7FE0A6;
+  --color-red: #E89191;
+  --color-red-light: #F2ADAD;
+  --color-blue: #4A7FB3;
+  --color-purple: #8FA6C4;
+  --color-amber: #C9B473;
+
+  /* ── Instrument-side identity (D-02, deliberately NOT the MF palette) ──
+     A call is always teal and a put is always orange regardless of whether
+     that contract's own value is up or down. Never merge this with --signal-*. */
+  --instrument-call: #4FD1C5;
+  --instrument-put: #DD6B20;
+  /* Text-safe variants of the same two hues. The fill colours are tuned to read
+     as bars and washes; as 12px text on the chain's 16% ITM wash the put hue
+     measured 4.03:1 — under the 4.5:1 floor (live audit 2026-10-30). These are
+     the same identities lifted for small text only; bars, dots and gradients
+     keep the originals. */
+  --instrument-call-text: #6FE3D6;
+  --instrument-put-text: #F2A35C;
+  /* ── Signal direction (independent of instrument identity) ── */
+  --signal-bullish: #5CD68A;
+  --signal-bearish: #E89191;
+  --signal-neutral: #8A9CB5;
+  --signal-warn: #C9B473;
+
+  /* ── Fonts (DS-04) ────────────────────────────────────────── */
+  --font-heading: 'Inter', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --font-mono: 'Space Grotesk', monospace;
+  --font-brand: 'Playfair Display', serif;
+
+  /* ── Type scale (DS-05) ────────────────────────────────────
+     Matches the reference. These tokens are consumed by AnalyticsMetric,
+     ContextBar, NarrativeBanner and FiiDiiSection; everything else still
+     hardcodes sizes and is migrated per-component in Phase 3/4. */
+  --type-hero: 1.85rem;
+  --type-metric: 1.05rem;
+  --type-body: 0.875rem;
+  --type-label: 0.6875rem;
+  --type-sm: 0.75rem;
+  --type-micro: 0.625rem;
+
+  /* ── Spacing / radius / shadow (DS-07) ─────────────────────
+     Declared so ad-hoc 6px/8px/10px/12px/16px values can converge on a scale.
+     radius-sm == rounded-lg controls, radius-md == rounded-xl surfaces. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.5);
+
+  /* ── Layering (DS-07) ──────────────────────────────────────
+     Replaces the ad-hoc 100 / 1000 / 2000 / 2500 values. Consumers are
+     migrated as their components land (SH-03, CP-06); the scale is published
+     here first so new work never invents another number. */
+  --z-table-sticky: 10;
+  --z-panel: 20;
+  --z-sticky-section: 30;
+  --z-sticky-action: 40;
+  --z-nav: 50;
+  --z-header-menu: 60;
+  --z-drawer: 90;
+  --z-dialog: 100;
+  --z-toast: 120;
+  --z-page-loader: 200;
+
+  /* ── Page families + field metrics (DS-07 / SH-01) ────────── */
+  --content-max: 1480px;
+  --content-prose: 980px;
+  --content-utility: 900px;
+  --field-height: 36px;
+  --field-pad-icon: 2.25rem;
+  --nav-height: 70px;
+
+  /* Auth pages sit on a deliberately deeper surface than the app's own. */
+  --color-bg-auth: #050505;
+
+  /* ── Panel elevation ──────────────────────────────────────── */
+  /* ── Interaction states (IS-01) ──────────────────────────────
+     Hover/selected/disabled were ad-hoc inline values per component (the audit's
+     IS-01), so the same state looked different in two panels. These are the three
+     states, published once. Components that are class-driven consume them directly;
+     components still built from inline styles adopt them as they migrate. */
+  --state-hover-bg: rgba(255, 255, 255, 0.04);
+  --state-hover-border: rgba(255, 255, 255, 0.12);
+  --state-selected-bg: rgba(74, 127, 179, 0.14);
+  --state-selected-border: rgba(74, 127, 179, 0.42);
+  --state-selected-text: #7BA8D0;
+  --state-disabled-opacity: 0.45;
+  --row-hover-bg: rgba(255, 255, 255, 0.02);
+
+  --elevation-primary: rgba(255, 255, 255, 0.16);
+  --elevation-supporting: rgba(255, 255, 255, 0.10);
+  --elevation-background: rgba(255, 255, 255, 0.06);
+}
+
+/* ── Scrollbars + selection (reference parity) ─────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 transparent;
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 3px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #8A9CB5;
+}
+::selection {
+  background: rgba(74, 127, 179, 0.25);
+  color: var(--color-text-primary);
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  /* Flat surface — the two radial gradients that tinted the corners are gone. */
+  background: var(--color-bg-deeper);
+  font-family: var(--font-body), system-ui, -apple-system, sans-serif;
+  color: var(--color-text-primary);
+  overflow-x: hidden;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* DS-06: tabular figures, inherited everywhere. Every price, Greek, OI and
+     P&L figure in this terminal updates on a tick; with proportional digits a
+     value like 111.11 -> 99.99 changes width and the column visibly jitters.
+     `font-variant-numeric` is inherited, so one declaration stabilises every
+     numeric cell that does not opt out. */
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-heading);
+  font-weight: 500;
+}
+
+.dashboard-container {
+  padding: 1.5rem 2rem;
+  /* DS-07/D-07: the reference's "analytical" content family. The shell owns
+     this boundary (SH-01 moves it to <main>); pages never set their own. */
+  max-width: var(--content-max);
+  margin: 0 auto;
+}
+
+/* ── Page families (SH-01) ───────────────────────────────────
+   One boundary, owned by the shell. `.page--analytical` is the default for every
+   screen here; `--workspace` and `--prose`/`--utility` exist so a future wide
+   table view or a prose page does not have to invent a width (the audit counted
+   nine competing widths in the reference before this pattern was adopted). */
+.page {
+  width: 100%;
+  margin-inline: auto;
+  padding: 1.5rem 2rem;
+}
+.page--analytical { max-width: var(--content-max); }
+.page--workspace { max-width: none; }
+.page--prose { max-width: var(--content-prose); }
+.page--utility { max-width: var(--content-utility); }
+
+.page-footer {
+  margin-top: 2rem;
+  padding: 0.9rem 0 1.5rem;
+  border-top: 1px solid var(--color-border);
+  font-size: var(--type-micro);
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+}
+
+/* Skip link (RS-04): first tab stop on every page. Hidden until focused, so it
+   never appears for a mouse user. */
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -100px;
+  z-index: var(--z-toast);
+  padding: 0.5rem 0.9rem;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  color: var(--color-accent-blue);
+  font-family: var(--font-mono);
+  font-size: var(--type-sm);
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  top: 0.75rem;
+}
+
+/* ── Home dashboard grid (SH-05 / RS-01) ─────────────────────
+   Was an inline `18% 52% 30%` that never collapsed: at 390px it kept three
+   columns inside a 390px viewport, which is why every route reported
+   scrollWidth 842-901. The composition at >=1201px is unchanged. */
+.dash-grid {
+  display: grid;
+  /* fr, not %, because the three tracks already sum to 100% and the two gaps are then
+     added on top — which made the grid 19.2px wider than its container on every page
+     (measured: main clientWidth 1376 / scrollWidth 1395). `minmax(0, …)` also stops a
+     wide child from forcing the track wider than its share. */
+  grid-template-columns: minmax(0, 18fr) minmax(0, 52fr) minmax(0, 30fr);
+  gap: 0.6rem;
+  align-items: stretch;
+}
+@media (max-width: 1200px) {
+  .dash-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Glassmorphism — flat shared surfaces, no glow */
+.glass-panel {
+  background: var(--color-bg-primary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  transition: border-color 0.25s ease;
+  position: relative;
+}
+
+.glass-panel:hover {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Analytics platform panel hierarchy — border-opacity signals a panel's
+   importance on the page (the page's primary chart vs. a supporting panel
+   vs. background/footnote content), independent of the existing
+   background-color variants above (glass-panel-elevated/-focused), which
+   exist for a different purpose (raised/focused surfaces elsewhere in the
+   app). Modifier naming (double-dash) deliberately avoids colliding with
+   those single-dash variants. */
+.glass-panel--primary {
+  border-color: var(--elevation-primary);
+}
+
+/* Flat surface — no background fill, just border */
+
+/* Animations — minimal */
+@keyframes dataTick {
+  from {
+    background-color: rgba(255, 255, 255, 0.1);
+    transform: scale(1.02);
+  }
+
+  to {
+    background-color: transparent;
+    transform: scale(1);
+  }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Tier Badges */
+
+/* Brand badge for header */
+
+@keyframes slideIn {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+/* Grid Layouts */
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 0.5rem;
+}
+
+/* Matrix Table */
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-color);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+.badge {
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: var(--type-sm);
+  font-weight: bold;
+}
+
+/* Institutional Design Tokens */
+.institutional-label {
+  font-size: var(--type-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* Strip styles */
+
+.strip-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  height: 100%;
+  border-right: 1px solid rgba(255,255,255,0.04);
+}
+
+.strip-item:last-child {
+  border-right: none;
+}
+
+/* Ultra-thin tab strip */
+.tab-strip {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 28px;
+  padding: 0;
+  font-size: var(--type-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.tab-strip-item {
+  color: var(--text-muted);
+  cursor: default;
+  font-weight: 500;
+  font-family: var(--font-mono);
+}
+
+.tab-strip-item.active {
+  color: #4FD1C5;
+}
+
+.tab-strip-item.clickable {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.tab-strip-item.clickable:hover {
+  color: #E2E8F0;
+}
+
+/* `.tab-strip-divider` removed in the final audit (D-26): the tab strip now uses the shared
+   1px `.divider-v` rule instead of a coloured `|` character, so this rule had no consumer. */
+
+/* Phase 35: Expected Move & Transparency Cards */
+
+/* 3-Layer Plan Visualization */
+
+/* ── Design Token Utilities (DS-05 / DS-06) ──────────────────────────────────
+   Sizes now match the reference's label/value roles, and every value role is
+   tabular-figure'd so a live tick cannot shift a column. */
+.label-xs {
+  font-size: var(--type-micro);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.label-sm {
+  font-size: var(--type-label);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.label-md {
+  font-size: var(--type-sm);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.val-lg,
+.val-md,
+.val-sm {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.val-lg {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.val-md {
+  font-size: var(--type-body);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.val-sm {
+  font-size: var(--type-sm);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+/* The vertical separator is defined ONCE, below (D-26). A stale duplicate used
+   to sit here as colour/font-size/font-weight only — an empty inline span with
+   no width, so it painted nothing wherever it appeared outside a flex gap. */
+
+/* Skeleton shimmer */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, rgba(255,255,255,0.02) 25%, rgba(255,255,255,0.06) 50%, rgba(255,255,255,0.02) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: 4px;
+}
+.skeleton-text {
+  height: 0.7rem;
+  width: 100%;
+  margin-bottom: 0.3rem;
+}
+
+.chart-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #30363d;
+  border-top-color: #58a6ff;
+  border-radius: 50%;
+  animation: chart-spin 0.8s linear infinite;
+}
+@keyframes chart-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Stale data indicator */
+.stale-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: var(--type-micro);
+  color: #DD6B20;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.stale-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #DD6B20;
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
+
+/* Responsive UI for Phone Displays */
+@media (max-width: 768px) {
+
+  
+
+  
+  .dashboard-container {
+    padding: 1rem;
+  }
+  
+  .glass-panel {
+    padding: 1rem;
+  }
+  
+
+  
+
+  
+  .confidence-bar-bg {
+    width: 60px;
+  }
+}
+
+/* ============================================================
+   ACCESSIBILITY PRIMITIVES (DS-08)
+   ============================================================
+   These were entirely absent: the stylesheet had no focus rule at all, no
+   reduced-motion kill switch, and no screen-reader-only utility, while several
+   inputs set `outline: none`. Keyboard users therefore had no way to see where
+   they were. The focus ring is the reference's 2px accent outline with a 2px
+   offset, drawn with `:focus-visible` so a mouse click never leaves a ring
+   behind. ============================================================ */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: inherit;
+}
+
+/* A pointer interaction should not paint a ring; keyboard focus always does. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Visible on keyboard focus only — used by the shell's skip link (SH-01/RS-04). */
+.sr-only-focusable:focus,
+.sr-only-focusable:focus-visible {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+}
+
+/* ── Responsive page padding (SH-05 / RS-01) ─────────────────
+   A phone should be able to read the whole page without a horizontal scrollbar;
+   tables scroll inside their own panel rather than dragging the page. */
+@media (max-width: 640px) {
+  .page { padding: 1rem; }
+}
+
+/* Below the two-column breakpoint a wide table must scroll inside its panel, not
+   push the page sideways. Panels that own a table already set overflowX; this is
+   the safety net for the ones that do not. */
+@media (max-width: 900px) {
+  .glass-panel { overflow-x: auto; }
+}
+
+/* ── Header lockup on small screens (SH-05) ──────────────────
+   The brand lockup is absolutely centred on desktop, which is what makes the
+   header read as a market strip with the brand floating above it. Below 900px
+   there is no room left between the symbol cluster and the account controls, so
+   the lockup returns to normal flow and the product descriptor is dropped —
+   the page title still exists for assistive tech (`.visually-hidden-title`). */
+@media (max-width: 900px) {
+  .brand-lockup {
+    position: static !important;
+    transform: none !important;
+    height: auto !important;
+    margin: 0 auto;
+  }
+  .brand-lockup img { height: 26px !important; }
+  .brand-lockup .brand-descriptor {
+    position: absolute !important;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+/* ── Header on phones (S1) ───────────────────────────────────
+   Every route scrolled sideways by 189px at 390px wide, because this header's
+   two clusters could not shrink below their content: symbol + spot + EXP/IV on
+   the left, streaming + market-closed + account pill on the right. The row's
+   min-content width (579px) became the document width, so the entire product
+   needed horizontal panning on a phone (measured live 2026-10-30).
+   Below 640px the secondary halves are dropped — spot, expiry, IV and market
+   status are all repeated in full in the context bar directly beneath — and the
+   account button becomes icon-only. `!important` is required because these
+   elements carry their layout in inline styles. */
+@media (max-width: 640px) {
+  .brand-lockup { display: none !important; }
+  .header-meta,
+  .header-market-closed,
+  .header-change-pct,
+  .header-email { display: none; }
+  .global-header { gap: 0.5rem; }
+  .header-left { gap: 10px !important; }
+  .header-right { gap: 0.5rem !important; }
+}
+
+/* ── Keyboard hints in the page header (P5) ──────────────────
+   Secondary information; below 1200px it competes with the data-age line, and
+   the `?` overlay is the better affordance there. */
+@media (max-width: 1200px) {
+  .kbd-hints { display: none !important; }
+}
+
+/* ── Chain on a phone (S4) ───────────────────────────────────
+   The five surviving columns still have to fit 358px of usable width. Cell
+   padding is set inline per cell, so this has to win with !important. Combined
+   with minWidth:0 on the table (see ChainAnalyticsSection), the chain reads as a
+   chain on a phone instead of a 1342px table you pan through. */
+.chain-table.is-narrow th,
+.chain-table.is-narrow td {
+  padding-left: 0.28rem !important;
+  padding-right: 0.28rem !important;
+}
+.chain-table.is-narrow td > div {
+  min-width: 56px !important;
+}
+
+/* ── Panel padding scale (CP-01) ─────────────────────────────
+   Every panel on the platform is the same surface (`.glass-panel`) and the only
+   thing that ever differed was a hardcoded inline padding. Those paddings were
+   normalised onto four named members (84 call sites), so density is now a
+   decision you make by name rather than a number you type:
+
+     .panel--compact   1rem                   body panels (the default density)
+     .panel--flush     1rem 1rem 0.25rem      header + chart, no bottom gutter
+     .panel--tight     0.6rem 0.75rem         inline strips/badges inside a panel
+     .panel--spacious  2rem                   empty/error blocks and auth-like cards
+
+   `.panel` itself carries no padding: it only marks the element as a panel, so an
+   element may combine it with a member (or with none, inheriting `.glass-panel`). */
+.panel {
+  transition: border-color 0.25s ease;
+}
+.panel--standard { padding: 1.25rem; }
+.panel--compact { padding: 1rem; }
+.panel--flush { padding: 1rem 1rem 0.25rem; }
+.panel--tight { padding: 0.6rem 0.75rem; }
+.panel--snug { padding: 0.6rem; }
+.panel--banner { padding: 0.75rem 1rem; }
+.panel--spacious { padding: 2rem; }
+.panel--auth { padding: 2.5rem; }
+
+/* ── Auth shell (S5) ─────────────────────────────────────────
+   Above 900px the card sits beside a brand panel; below it the panel is dropped
+   and the lockup moves inside the card. Either way a phone never scrolls
+   sideways and the card never loses its identity. */
+@media (max-width: 900px) {
+  .auth-brand { display: none !important; }
+  .auth-lockup-inline { display: block !important; }
+}
+@media (max-width: 420px) {
+  .panel--auth { padding: 1.5rem !important; }
+}
+
+/* ── State utilities (IS-01) ─────────────────────────────────── */
+.is-interactive { transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; }
+.is-interactive:hover { background: var(--state-hover-bg); }
+.is-selected {
+  background: var(--state-selected-bg);
+  border-color: var(--state-selected-border);
+  color: var(--state-selected-text);
+}
+.is-disabled,
+[aria-disabled='true'] {
+  opacity: var(--state-disabled-opacity);
+  cursor: not-allowed;
+}
+/* Data-table rows had no hover feedback at all on the live tables (only the dead
+   `.matrix-table` did). One class, applied by `DataTable`. */
+tbody tr.is-row:hover { background: var(--row-hover-bg); }
+
+/* ── Mobile navigation drawer (SH-04) ─────────────────────────
+   Below 900px the horizontal group strip has no room (it used to force the page
+   sideways, RS-01). It is replaced by a "Sections" trigger that opens a drawer
+   built on the Dialog primitive, so focus trapping, Escape and body scroll lock
+   are the same contract as every other modal. */
+.nav-mobile-trigger { display: none; }
+@media (max-width: 900px) {
+  .nav-strip-groups { display: none !important; }
+  .nav-mobile-trigger { display: inline-flex; }
+}
+
+/* ── Touch targets (RS-06) ────────────────────────────────────
+   The audit measured 20-30px hit areas. On a coarse pointer the minimum becomes
+   32px (interactive controls only); mouse users keep the denser terminal layout. */
+@media (pointer: coarse) {
+  .page button,
+  .page [role='tab'],
+  .page a.is-interactive {
+    min-height: 32px;
+    min-width: 32px;
+  }
+}
+
+/* ── Control scale (D-23 / RS-06) ────────────────────────────
+   The reference's field height is 36px and its buttons are 32px. Section-local styles kept
+   sizing controls by padding (25–29px), so the same filter row was three different heights
+   on three pages. This sets the floor once. Form controls and buttons *inside a table cell*
+   are excluded: a dense row's icon affordance is intentionally 20–24px, and forcing it to
+   32px would push row heights up across every table.
+   Checkboxes/radios are excluded — they are 13–16px by definition. */
+/* `th *` is excluded too: a sortable table header's <button> fills the row and is sized by
+   the header's own padding (the reference's header row is ~37px), not by the control scale. */
+.page :is(button, select, input:not([type='checkbox']):not([type='radio']), textarea):not(td *):not(th *) {
+  min-height: 32px;
+}
+
+/* A text field that only got its height from padding also needs its box model to agree. */
+.page input:not([type='checkbox']):not([type='radio']),
+.page select,
+.page textarea {
+  box-sizing: border-box;
+}
+
+/* ── Vertical separator (D-26) ───────────────────────────────
+   Was a literal `|` character at 1.16:1 — read aloud by screen readers and counted by the
+   contrast audit. A 1px rule is what it always meant to be.
+   The rule now carries its own inline margin: inside a flex row the parent's
+   `gap` already supplies breathing room, but in plain inline flow (the
+   GlobalMarketHeader "EXP … <rule> IV …" cluster) a 1px, zero-margin rule
+   painted as nothing at all and the two values collided into
+   "EXP 03NOV2026IV 15.1" (found live 2026-10-30). */
+.divider-v {
+  display: inline-block;
+  width: 1px;
+  height: 10px;
+  margin-inline: 0.3rem;
+  background: var(--color-border);
+  align-self: center;
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   TAILWIND UTILITIES - DELIBERATELY LAST
+   ============================================================
+   Tailwind emits its output at the position of the directive, so while
+   `@tailwind utilities` sat near the top of this file every utility landed
+   BEFORE the component classes below — and at equal specificity the later rule
+   wins. That silently disabled utilities layered on a component class (the
+   exact class of bug the Mutual Fund design system guards against in
+   `cssCascade.test.js`).
+
+   Verified in the Stage-2A baseline build: `.flex` was emitted at char 5282
+   while `.glass-panel` was emitted at 8204, i.e. utilities first. No element
+   currently combines a utility with an authored class, so the defect was
+   latent — but the fix makes the documented intent structural.
+
+   THE RULE THIS CREATES: new component CSS goes ABOVE this line, never below.
+   `src/test/cssCascade.test.js` fails if that invariant is broken.
+   ============================================================ */
+@tailwind utilities;
+

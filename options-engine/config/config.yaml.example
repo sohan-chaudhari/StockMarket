@@ -1,0 +1,52 @@
+# Master kill-switch for paper trading (auto-execution + manual order entry +
+# the Paper Trading panel in the UI). Read fresh from disk every ~10s by
+# src.utils.config.is_paper_trading_enabled() -- flip this and it takes
+# effect live, no restart required. Kept as its own top-level key (not
+# nested) so a scripted toggle can't ambiguously match another "enabled:"
+# key elsewhere in this file (e.g. scheduler.enabled below).
+#
+# To toggle on a deployed Ubuntu server:
+#   sudo sed -i 's/^paper_trading_enabled:.*/paper_trading_enabled: false/' /opt/options/config/config.yaml
+#   sudo sed -i 's/^paper_trading_enabled:.*/paper_trading_enabled: true/'  /opt/options/config/config.yaml
+paper_trading_enabled: true
+
+database:
+  host: localhost
+  port: 5432
+  name: options_db
+  user: postgres
+  password: ${DB_PASSWORD}
+  pool_size: 15
+  max_overflow: 5
+  pool_recycle: 300
+  acquire_timeout: 5
+
+scheduler:
+  enabled: true
+  cooldown_on_startup: 5
+
+server:
+  cors_origins:
+    - http://localhost:5173
+    - http://localhost:5001
+    - http://127.0.0.1:5173
+    - http://127.0.0.1:5001
+
+angelone:
+  api_key: ${ANGEL_API_KEY}
+  client_id: ${ANGEL_CLIENT_ID}
+  password: ${ANGEL_PASSWORD}
+  totp_secret: ${ANGEL_TOTP_SECRET}
+
+telegram:
+  bot_token: ${TELEGRAM_BOT_TOKEN}
+  chat_id: ${TELEGRAM_CHAT_ID}
+
+trading:
+  symbol: NIFTY
+  mode: paper
+
+# Authentication
+auth:
+  jwt_secret_key: ${JWT_SECRET_KEY}
+  jwt_expiration_hours: 24

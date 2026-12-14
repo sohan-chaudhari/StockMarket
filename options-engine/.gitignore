@@ -1,0 +1,65 @@
+# Diagnostic / scratch
+scratch/
+scripts/WEEKEND_*
+scripts/sse_delay_test.html
+scripts/test_stored_row.py
+scripts/test_volume_delta.py
+scripts/weekend_*
+scripts/start_debug_server.bat
+
+# Python
+__pycache__/
+*.pyc
+.env
+*.egg-info/
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Generated documentation
+archive/
+
+# Runtime / build artifacts
+logs/
+cache/
+data/
+tmp/
+frontend/dist/
+frontend/node_modules/
+.coverage
+backend.log
+backend_err.log
+frontend/frontend_dev.log
+benchmark.json
+temp_server_pid.txt
+
+# Diagnostic scripts
+diagnose_ws.py
+.run_load_test.py
+
+# Research
+Market Structure/
+
+# Config (secrets)
+config/config.yaml
+config/config.development.yaml
+config/pricing.yaml
+options_dump.*
+config/config.yamly
+
+# Paper Trading secrets
+Paper Trading/Backend/.env
+
+# local artefacts (not part of the app)
+frontend.zip
+leverage_technical_docs.tex
+Logo Final SVG B&W/
+

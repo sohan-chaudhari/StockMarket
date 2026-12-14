@@ -1,0 +1,67 @@
+# Core dependencies for Options Trading Algorithm
+
+# Database
+psycopg2-binary==2.9.9
+SQLAlchemy==2.0.23
+
+# AngelOne SmartAPI
+smartapi-python==1.5.5
+logzero==1.7.0
+websocket-client==1.9.0
+pyotp==2.10.0
+
+# Data processing
+pandas==2.1.4
+numpy==1.26.2
+scipy==1.11.4
+
+
+# Web scraping (for NSE data)
+requests>=2.32.0
+beautifulsoup4==4.12.2
+lxml==4.9.4
+
+# Configuration
+PyYAML==6.0.1
+python-dotenv==1.0.0
+
+# Logging
+colorlog==6.8.0
+
+# Scheduling
+schedule==1.2.0
+
+# Utilities
+pytz==2023.3
+python-dateutil==2.8.2
+
+# API validation & Flask
+pydantic==2.5.0
+Flask==3.0.0
+Flask-CORS==4.0.0
+Flask-Limiter==3.5.0
+
+# Authentication
+bcrypt==4.1.2
+PyJWT==2.8.0
+
+# Monitoring
+prometheus-client>=0.19,<1
+pybreaker>=1.0,<2
+
+# Background scheduling
+apscheduler>=3.10,<4
+
+# Database migrations
+alembic>=1.18,<2
+
+# Global market data
+yfinance>=0.2.40,<2
+
+# Production server
+gunicorn>=22.0.0,<24
+gevent>=24.0.0
+
+# Testing (optional)
+pytest==7.4.3
+pytest-cov==4.1.0

@@ -1,0 +1,13 @@
+[32m2026-05-29 13:04:40 | INFO     | Starting Elite Alpha Backfill for NIFTY (ID: 1) — cutoff: 2026-05-28 15:15 IST...[0m
+[32m2026-05-29 13:04:40 | INFO     | Cache Primed: Loaded 1426 candles for NIFTY[0m
+[32m2026-05-29 13:04:40 | INFO     | Alpha Backfill: NIFTY has 1426 candles — checking gaps only.[0m
+[32m2026-05-29 13:04:40 | INFO     | Syncing 1651 potential gaps for NIFTY...[0m
+[32m2026-05-29 13:04:40 | INFO     | [CACHE-FRESH] Last candle: 2026-05-26T15:15:00 — stale. Triggering immediate fetch.[0m
+[33m2026-05-29 13:04:40 | WARNING  | AngelOne getCandleData timeout/error (attempt 1/3): Couldn't parse the JSON response received from the server: b'Access denied because of exceeding access rate'. Retrying in 2s...[0m
+[33m2026-05-29 13:04:44 | WARNING  | AngelOne getCandleData timeout/error (attempt 1/3): Couldn't parse the JSON response received from the server: b'Access denied because of exceeding access rate'. Retrying in 2s...[0m
+E2E test server running on http://localhost:5001
+ * Serving Flask app 'scripts.server.app_factory'
+ * Debug mode: off
+[32m2026-05-29 13:04:48 | INFO     | [GLOBAL-SMC] Computed 4H for NIFTY: 146 zones[0m
+[32m2026-05-29 13:04:49 | INFO     | [GLOBAL-SMC] Computed 1D for NIFTY: 74 zones[0m
+[32m2026-05-29 13:04:49 | INFO     | [GLOBAL-SMC] Complete: 220 OBs + 200 FVGs for NIFTY[0m

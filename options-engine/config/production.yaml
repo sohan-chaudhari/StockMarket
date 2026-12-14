@@ -1,0 +1,97 @@
+# Production Configuration
+# Copy to config.yaml or symlink: ln -sf production.yaml config.yaml
+# Uses env variable substitution from .env for secrets
+
+database:
+  host: localhost
+  port: 5432
+  database: options_trading_production
+  user: postgres
+  password: '${DB_PASSWORD}'
+  pool_size: 20
+  max_overflow: 10       # burst connections beyond pool_size (now actively used)
+  pool_recycle: 300      # seconds before recycling idle connections
+  acquire_timeout: 5     # seconds before PoolTimeout is raised
+
+angelone:
+  api_key: '${ANGEL_API_KEY}'
+  client_id: '${ANGEL_CLIENT_ID}'
+  password: '${ANGEL_PASSWORD}'
+  totp_secret: '${ANGEL_TOTP_SECRET}'
+  websocket_reconnect_delay: 3
+
+trading:
+  symbols:
+    - NIFTY
+    - BANKNIFTY
+    - FINNIFTY
+  lot_sizes:
+    NIFTY: 65
+    BANKNIFTY: 30
+    FINNIFTY: 40
+  capital: 100000
+  risk_per_trade: 0.015
+  daily_loss_limit: 0.02
+  trading_hours:
+    start: "09:15"
+    end: "15:30"
+    no_new_entries_after: "15:00"
+  expiry_day: THURSDAY
+
+server:
+  host: "0.0.0.0"
+  port: 5001
+  workers: 4
+  worker_class: "gevent"
+  timeout: 120
+  graceful_timeout: 30
+  max_requests: 10000
+  max_requests_jitter: 1000
+  cors_origins:
+
+    - http://localhost:5173
+
+    - http://localhost:5001
+
+    - https://leveragequant.tech
+
+    - https://www.leveragequant.tech
+data:
+  historical_days: 252
+  snapshot_interval: 180
+  fii_dii_fetch_time: "15:30"
+
+scheduler:
+  enabled: true
+  cooldown_on_startup: 5
+
+logging:
+  level: WARNING
+  file: logs/trading.prod.log
+  max_bytes: 52428800
+  backup_count: 14
+
+risk:
+  max_positions: 3
+  min_days_to_expiry: 2
+  max_bid_ask_spread_pct: 0.05
+
+nse:
+  fii_dii_url: "https://www.nseindia.com/api/fiidiiTradeReact"
+  option_chain_url: "https://www.nseindia.com/api/option-chain-indices"
+  vix_url: "https://www.nseindia.com/api/allIndices"
+
+telegram:
+  bot_token: '${TELEGRAM_BOT_TOKEN}'
+  chat_id: '${TELEGRAM_CHAT_ID}'
+
+email:
+  smtp_server: '${SMTP_SERVER}'
+  smtp_port: '${SMTP_PORT}'
+  sender_email: '${SENDER_EMAIL}'
+  sender_password: '${SENDER_PASSWORD}'
+
+auth:
+  jwt_secret_key: '${JWT_SECRET_KEY}'
+  token_expiry_hours: 24
+paper_trading_enabled: true

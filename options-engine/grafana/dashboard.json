@@ -1,0 +1,97 @@
+{
+  "title": "Options Trading — Observability",
+  "uid": "options-trading-obs",
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "Asia/Kolkata",
+  "panels": [
+    {
+      "title": "Request Rate (RPS)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [
+        {
+          "expr": "rate(http_requests_total[1m])",
+          "legendFormat": "{{method}} {{endpoint}}"
+        }
+      ]
+    },
+    {
+      "title": "Request Latency (p95)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[1m]))",
+          "legendFormat": "{{method}} {{endpoint}}"
+        }
+      ]
+    },
+    {
+      "title": "Active SSE Connections",
+      "type": "graph",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 8},
+      "targets": [
+        {
+          "expr": "sse_connections_active",
+          "legendFormat": "active"
+        }
+      ]
+    },
+    {
+      "title": "DB Query Latency by Operation",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 8},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, rate(db_query_duration_seconds_bucket[1m]))",
+          "legendFormat": "{{operation}}"
+        }
+      ]
+    },
+    {
+      "title": "Job Duration",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 8},
+      "targets": [
+        {
+          "expr": "job_duration_seconds_max",
+          "legendFormat": "{{job_id}}"
+        }
+      ]
+    },
+    {
+      "title": "Job Failures per Hour",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 0, "y": 16},
+      "targets": [
+        {
+          "expr": "rate(job_runs_total{status=\"failed\"}[1h])",
+          "legendFormat": "{{job_id}}"
+        }
+      ]
+    },
+    {
+      "title": "Signal Cycle Duration",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 8, "x": 8, "y": 16},
+      "targets": [
+        {
+          "expr": "signal_cycle_duration_seconds_sum / signal_cycle_duration_seconds_count",
+          "legendFormat": "avg cycle"
+        }
+      ]
+    },
+    {
+      "title": "Signals Processed",
+      "type": "stat",
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 16},
+      "targets": [
+        {
+          "expr": "signal_cycles_total",
+          "legendFormat": "total"
+        }
+      ]
+    }
+  ]
+}

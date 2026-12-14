@@ -1,0 +1,504 @@
+ii  certbot                                          2.9.0-1                                          all          automatically configure HTTPS using Let's Encrypt
+ii  fonts-ubuntu-console                             0.869+git20240321-0ubuntu1                       all          console version of the Ubuntu Mono font
+ii  git                                              1:2.43.0-1ubuntu7.3                              amd64        fast, scalable, distributed revision control system
+ii  git-man                                          1:2.43.0-1ubuntu7.3                              all          fast, scalable, distributed revision control system (manual pages)
+ii  gyp                                              0.1+20220404git9ecf45e-2                         all          Cross-platform build script generator
+ii  hibagent                                         1.0.1+git20230216.9ac1209f7-0ubuntu3             all          Agent that triggers hibernation on EC2 instances
+ii  htop                                             3.3.0-4build1                                    amd64        interactive processes viewer
+ii  libnode-dev                                      18.19.1+dfsg-6ubuntu5                            amd64        evented I/O for V8 javascript (development files)
+ii  libnode109:amd64                                 18.19.1+dfsg-6ubuntu5                            amd64        evented I/O for V8 javascript - runtime library
+ii  libpython3-dev:amd64                             3.12.3-0ubuntu2.1                                amd64        header files and a static library for Python (default)
+ii  libpython3-stdlib:amd64                          3.12.3-0ubuntu2.1                                amd64        interactive high-level object-oriented language (default python3 version)
+ii  libpython3.12-dev:amd64                          3.12.3-1ubuntu0.13                               amd64        Header files and a static library for Python (v3.12)
+ii  libpython3.12-minimal:amd64                      3.12.3-1ubuntu0.13                               amd64        Minimal subset of the Python language (version 3.12)
+ii  libpython3.12-stdlib:amd64                       3.12.3-1ubuntu0.13                               amd64        Interactive high-level object-oriented language (standard library, version 3.12)
+ii  libpython3.12t64:amd64                           3.12.3-1ubuntu0.13                               amd64        Shared Python runtime library (version 3.12)
+ii  librtmp1:amd64                                   2.4+20151223.gitfa8646d.1-2build7                amd64        toolkit for RTMP streams (shared library)
+ii  libtiff6:amd64                                   4.5.1+git230720-4ubuntu2.5                       amd64        Tag Image File Format (TIFF) library
+ii  libwebp7:amd64                                   1.3.2-0.4build3                                  amd64        Lossy compression of digital photographic images
+ii  lshw                                             02.19.git.2021.06.19.996aaad9c7-2ubuntu0.24.04.1 amd64        information about hardware configuration
+ii  nginx                                            1.24.0-2ubuntu7.13                               amd64        small, powerful, scalable web/proxy server
+ii  nginx-common                                     1.24.0-2ubuntu7.13                               all          small, powerful, scalable web/proxy server - common files
+ii  node-abbrev                                      1.1.1+~1.1.2-1                                   all          Get unique abbreviations for a set of strings - Node.js module
+ii  node-acorn                                       8.8.1+ds+~cs25.17.7-2                            all          ECMAScript parser for Node.js
+ii  node-agent-base                                  7.1.0~0~2023071921-5                             all          Node.js wrapper around http.Agent class
+ii  node-ajv                                         8.12.0~ds+~2.1.1-4                               all          another JSON Schema Validator
+ii  node-ajv-keywords                                5.1.0-4                                          all          Custom JSON-Schema keywords for Ajv validator
+ii  node-ampproject-remapping                        2.2.0+~cs5.15.37-1                               all          Nodejs module to remap sequential sourcemaps through transformations
+ii  node-ansi-escapes                                5.0.0+really.4.3.1-1                             all          ANSI escape codes for manipulating the terminal
+ii  node-ansi-regex                                  5.0.1-1                                          all          regular expression for matching ANSI escape codes
+ii  node-ansi-styles                                 6.2.1-2                                          all          ANSI escape codes for styling strings in the terminal with Node.js
+ii  node-anymatch                                    3.1.3+~cs4.6.1-2                                 all          Matches strings against configurable strings
+ii  node-aproba                                      2.0.0-3                                          all          light-weight argument validator
+ii  node-archy                                       1.0.0-6                                          all          Pretty-print nested hierarchies module for Node.js
+ii  node-are-we-there-yet                            3.0.1+~1.1.0-1                                   all          Keep track of the overall completion of many disparate processes
+ii  node-argparse                                    2.0.1-2                                          all          CLI arguments parser for node.js
+ii  node-arrify                                      2.0.1-3                                          all          Convert a value to an array
+ii  node-assert                                      2.0.0+~cs3.9.8-2                                 all          simple assertion library for javascript
+ii  node-async                                       0.8.0-6                                          all          functions and patterns for asynchronous code - Node.js
+ii  node-async-each                                  1.0.3-3                                          all          async parallel forEach / map function for JavaScript
+ii  node-auto-bind                                   4.0.0-2                                          all          Automatically bind methods to their class instance
+ii  node-babel-helper-define-polyfill-provider       0.3.3~0~20220913+ds1-1                           all          node-babel helper for polyfills
+ii  node-babel-plugin-add-module-exports             1.0.4+dfsg1~cs5.8.0-4                            all          Babel plugin for default module.exports like babel version 5
+ii  node-babel-plugin-lodash                         3.3.4+~cs2.0.1-7                                 all          Modular Lodash builds without the hassle
+ii  node-babel-plugin-polyfill-corejs2               0.3.3~0~20220913+ds1-1                           all          node-babel plugin to inject corejs2 polyfill
+ii  node-babel-plugin-polyfill-corejs3               0.6.0~0~20220913+ds1-1                           all          node-babel plugin to inject corejs3 polyfill
+ii  node-babel-plugin-polyfill-regenerator           0.4.1~0~20220913+ds1-1                           all          node-babel plugin to regenerate polyfills
+ii  node-babel7                                      7.20.15+ds1+~cs214.269.168-6build1               all          Babel compiler for writing next generation JavaScript
+ii  node-babel7-runtime                              7.20.15+ds1+~cs214.269.168-6build1               all          Babel modular runtime helpers
+ii  node-balanced-match                              2.0.0-1                                          all          Match balanced character pairs in Node.js
+ii  node-base                                        3.0.0-3                                          all          foundation for creating modular, unit testable node.js application
+ii  node-base64-js                                   1.5.1+dfsg+~1.3.0-2                              all          Base64 encoding/decoding in pure JS
+ii  node-binary-extensions                           2.2.0-2                                          all          List of binary file extensions
+ii  node-brace-expansion                             2.0.1+~1.1.0-1                                   all          Brace expansion as known from sh/bash for Node.js
+ii  node-braces                                      3.0.2+~3.0.1-1                                   all          Fast, comprehensive, bash-like brace expansion implemented in JS
+ii  node-browserslist                                4.22.1+~cs6.1.28-1                               all          Share browsers list between different front-end tools
+ii  node-builtins                                    5.0.1-1                                          all          lists nodejs builtin modules
+ii  node-busboy                                      1.6.0+~cs2.6.0-2                                 all          Node.js module for parsing incoming HTML form data
+ii  node-cacache                                     17.0.3+~cs10.3.7-1                               all          fast, fault-tolerant, disk-based, data-agnostic, content-addressable cache
+ii  node-cache-base                                  4.0.2-1                                          all          Basic object cache for node.js/javascript projects
+ii  node-camelcase                                   7.0.0-3                                          all          Convert a string to camelCase
+ii  node-caniuse-lite                                1.0.30001571+dfsg+~1.0.5-1                       all          smaller version of caniuse-db, with only the essentials
+ii  node-chalk                                       5.3.0-1build1                                    all          Terminal string styling for Node.js
+ii  node-chokidar                                    3.6.0-2                                          all          wrapper around watch / watchFile / fsevents
+ii  node-chownr                                      2.0.0-2                                          all          like chown -R
+ii  node-chrome-trace-event                          1.0.3-2                                          all          create a trace of your node app per Google's Trace Event format
+ii  node-ci-info                                     4.0.0+~cs1.1.0-1build2                           all          Get details about the current Continuous Integration environment
+ii  node-cjs-module-lexer                            1.2.3+dfsg-1                                     all          Fast lexer to extract named exports from CommonJS modules
+ii  node-cli-boxes                                   3.0.0-1build2                                    all          Boxes for use in the terminal
+ii  node-cli-cursor                                  4.0.0-3                                          all          Toggle the CLI cursor
+ii  node-cli-table                                   0.3.11+~cs0.13.4-3                               all          Pretty unicode tables for the CLI
+ii  node-cli-truncate                                2.1.0-5                                          all          Truncate a string to a specific width in the terminal
+ii  node-cliui                                       7.0.4+repack+~cs3.1.0-4                          all          easily create complex multi-column CLIs
+ii  node-clone                                       2.1.2+~2.1.2-1                                   all          deep cloning of objects and arrays
+ii  node-clone-deep                                  4.0.1+~cs7.0.2-1                                 all          Recursively (deep) clone JavaScript native types
+ii  node-collection-visit                            1.0.0-4                                          all          Visit a method over items in object, or map visit over the objects
+ii  node-color-convert                               2.0.1+~cs2.0.0-2                                 all          Plain color conversion functions
+ii  node-color-name                                  1.1.4+~1.1.1-2                                   all          list of color names and its values
+ii  node-colors                                      1.4.0-4                                          all          Get color and style in your node.js console
+ii  node-columnify                                   1.6.0+~1.5.1-1                                   all          Render data in text columns with in-column text-wrap
+ii  node-commander                                   9.4.1-1                                          all          Complete solution for Node.js command-line interfaces
+ii  node-commondir                                   1.0.1+~1.0.0-1                                   all          compute the closest common parent for file paths
+ii  node-concat-stream                               2.0.0+~2.0.0-2                                   all          writable stream that concatenates strings
+ii  node-console-control-strings                     1.1.0-3                                          all          cross-platform tested terminal/console command strings
+ii  node-convert-source-map                          1.9.0+~1.5.2-1                                   all          Converts a source-map from/to between formats
+ii  node-copy-concurrently                           1.0.5-9                                          all          Copy files, directories and symlinks concurrently
+ii  node-core-js                                     3.33.2-1build2                                   all          Modular standard library for JavaScript
+ii  node-core-js-compat                              3.33.2-1build2                                   all          data about the necessity of core-js
+ii  node-core-js-pure                                3.33.2-1build2                                   all          Modular standard library for JavaScript without global namespace pollution
+ii  node-core-util-is                                1.0.3-1                                          all          util.is* functions introduced in Node v0.12 for older versions
+ii  node-coveralls                                   3.1.1-2build1                                    all          input json-cov output and posts to coveralls.io
+ii  node-css-loader                                  6.8.1+~cs14.0.17-1                               all          css loader module for webpack
+ii  node-css-selector-tokenizer                      0.8.0+~cs4.8.3-1                                 all          Parses and stringifies CSS selectors
+ii  node-data-uri-to-buffer                          5.0.1~0~2023071921-5                             all          Node.js module that generate a Buffer instance from a Data URI string
+ii  node-debbundle-es-to-primitive                   1.2.1+~cs9.7.25-2                                all          Pure javascript implementation of ToPrimitive algorithm
+ii  node-debug                                       4.3.4+~cs4.1.7-1                                 all          small debugging utility for Node.js
+ii  node-decamelize                                  4.0.0-2                                          all          convert a camelized string into a lowercased one with a custom separator
+ii  node-decompress-response                         6.0.0-2                                          all          Decompress a HTTP response if needed
+ii  node-deep-equal                                  2.2.3+~cs43.15.94-1                              all          node's assert.deepEqual algorithm
+ii  node-deep-is                                     0.1.4-1                                          all          node's assert.deepEqual algorithm except for NaN being equal to NaN
+ii  node-defaults                                    1.0.4+~1.0.3-1                                   all          merge single level defaults over a config object
+ii  node-define-properties                           1.2.1+~cs2.2.3-1                                 all          Define multiple non-enumerable properties at once
+ii  node-define-property                             2.0.2+really+2.0.2-3                             all          Define property on an object
+ii  node-defined                                     1.0.1+~1.0.0-1                                   all          return the first argument that is `!== undefined`
+ii  node-del                                         7.0.0-5                                          all          Delete files and folders
+ii  node-delegates                                   1.0.0-3                                          all          delegate methods and accessors to another property
+ii  node-depd                                        2.0.0-2                                          all          mark a function or property as deprecated - Node.js module
+ii  node-diff                                        5.0.0~dfsg+~5.0.1-4                              all          javascript text differencing implementation
+ii  node-doctrine                                    3.0.0-4                                          all          JSDoc parser
+ii  node-electron-to-chromium                        1.4.616-1                                        all          Provides a list of electron-to-chromium version mappings
+ii  node-encoding                                    0.1.13-2                                         all          Convert encodings, uses iconv by default and fallbacks to iconv-lite if needed
+ii  node-end-of-stream                               1.4.4+~1.4.1-1                                   all          Invoke a callback when a stream has completed or failed
+ii  node-enhanced-resolve                            5.15.0-1                                         all          Offers a async require.resolve function
+ii  node-err-code                                    2.0.3+dfsg-3                                     all          Create an error with a code
+ii  node-errno                                       1.0.0-3                                          all          libuv errno details exposed - Node.js module
+ii  node-error-ex                                    1.3.2-4                                          all          easy error subclassing and stack customization
+ii  node-es-abstract                                 1.20.4+~cs26.27.47-1                             all          ECMAScript spec abstract operations
+ii  node-es-module-lexer                             1.1.0+dfsg-3                                     all          Fast lexer to extract named exports from EcmaScript modules
+ii  node-es6-error                                   4.1.1-5                                          all          Easily-extendable error for use with ES6 classes
+ii  node-escape-string-regexp                        4.0.0-2                                          all          Escape RegExp special characters in Node.js
+ii  node-escodegen                                   2.1.0+dfsg+~0.0.8-1                              all          ECMAScript code generator
+ii  node-eslint-scope                                7.1.1+~3.7.4-1                                   all          ECMAScript scope analyzer for ESLint
+ii  node-eslint-utils                                3.0.0-3                                          all          utilities for ESLint plugins
+ii  node-eslint-visitor-keys                         3.3.0+~1.0.0-1                                   all          Constants and utilities about visitor keys to traverse AST
+ii  node-espree                                      9.4.1~dfsg-2                                     all          Esprima-compatible JavaScript parser built on Acorn
+ii  node-esprima                                     4.0.1+ds+~4.0.3-2                                all          ECMAScript parsing infrastructure for multipurpose analysis
+ii  node-esquery                                     1.4.2~ds-1                                       all          query library for ECMAScript AST using CSS-like queries
+ii  node-esrecurse                                   4.3.0-2                                          all          ECMAScript AST recursive visitor
+ii  node-estraverse                                  5.3.0+ds+~5.1.1-1                                all          ECMAScript JS AST traversal functions
+ii  node-esutils                                     2.0.3+~2.0.0-1                                   all          utility box for ECMAScript language tools
+ii  node-events                                      3.3.0+~3.0.0-3                                   all          Node.js events module to embed by web packers
+ii  node-fancy-log                                   1.3.3+~cs1.3.1-2                                 all          Log things, prefixed with a timestamp
+ii  node-fast-deep-equal                             3.1.3-3                                          all          Fast Deep Equal
+ii  node-fast-levenshtein                            2.0.6+ds-3                                       all          efficient implementation of Levenshtein algorithm
+ii  node-fetch                                       3.3.2+~cs11.4.11-1                               all          light-weight module that brings window.fetch to node.js
+ii  node-file-entry-cache                            6.0.1+~3.0.4+~2.0.0+~1.0.0+~2.0.1-1              all          Node.js library implementing a simple cache for file metadata
+ii  node-fill-range                                  7.0.1+~7.0.0-1                                   all          node module to fill in a range of numbers or letters
+ii  node-find-cache-dir                              3.3.2+~3.2.1-1                                   all          finds the common standard cache directory
+ii  node-find-up                                     6.3.0-7                                          all          Find a file by walking up parent directories
+ii  node-flat-cache                                  3.0.4~6.0.1+~3.0.4+~2.0.0+~1.0.0+~2.0.1-1        all          Node.js library implementing a simple persistent key/value storage
+ii  node-flatted                                     3.2.7~ds-1                                       all          super light and fast circular JSON parser - Node library
+ii  node-for-in                                      1.0.2-4                                          all          iterate over object
+ii  node-for-own                                     1.0.0-3                                          all          Iterate over the own enumerable properties of an object
+ii  node-foreground-child                            3.1.1-2                                          all          helper running a child process as a foreground process
+ii  node-fs-readdir-recursive                        1.1.0+~1.1.0-1                                   all          Recursively read a directory
+ii  node-fs-write-stream-atomic                      1.0.10-6                                         all          Like fs.createWriteStream(...), but atomic
+ii  node-fs.realpath                                 1.0.0-3                                          all          Use node's fs.realpath
+ii  node-function-bind                               1.1.2+~cs2.1.14-1                                all          Implementation of Function.prototype.bind
+ii  node-functional-red-black-tree                   1.0.1+20181105-7                                 all          fully persistent balanced binary search tree - Node.js library
+ii  node-gauge                                       4.0.4-2                                          all          terminal based horizontal progress bar
+ii  node-get-caller-file                             2.0.5+~cs1.1.1-4                                 all          inspects the v8 stack trace
+ii  node-get-stream                                  6.0.1-1                                          all          Get a stream as a string, buffer, or array
+ii  node-get-value                                   1:3.0.1-4                                        all          Use property paths to get a nested value from an object
+ii  node-glob                                        8.1.0+~cs8.5.15-1                                all          glob functionality for Node.js
+ii  node-glob-parent                                 6.0.2+~5.1.1-2                                   all          Extract the non-magic parent path from a glob string
+ii  node-globals                                     13.23.0-1                                        all          Global identifiers from different JavaScript environments
+ii  node-globby                                      13.1.3+~cs16.25.40-2                             all          Extends glob with promise API
+ii  node-got                                         11.8.5+~cs58.13.36-3                             all          Simplified HTTP requests
+ii  node-graceful-fs                                 4.2.10-1                                         all          drop-in replacement improving the Node.js fs module
+ii  node-growl                                       1.10.5-4                                         all          unobtrusive notification system for nodejs
+ii  node-gyp                                         9.3.0-3                                          all          Native addon build tool for Node.js
+ii  node-has-flag                                    4.0.0-3                                          all          check if argv has a specific flag
+ii  node-has-unicode                                 2.0.1-5                                          all          Try to guess if your terminal supports unicode
+ii  node-has-value                                   2.0.2-4                                          all          node library that returns true if a value exists
+ii  node-has-values                                  2.0.1-4                                          all          node library that returns true if any values exist
+ii  node-hosted-git-info                             6.1.1-2                                          all          Provides metadata from Github, Bitbucket and Gitlab
+ii  node-http-proxy-agent                            7.0.0~0~2023071921-5                             all          HTTP(s) proxy http.Agent implementation for HTTP
+ii  node-https-proxy-agent                           7.0.1~0~2023071921-5                             all          HTTP(s) proxy http.Agent implementation for HTTPS
+ii  node-iconv-lite                                  0.6.3-3                                          all          Pure JS character encoding conversion
+ii  node-icss-utils                                  5.1.0+~5.1.0-1                                   all          ICSS utils for postcss ast
+ii  node-ieee754                                     1.2.1-3                                          all          Node.js module to read or write IEEE754 floating point numbers
+ii  node-iferr                                       1.0.2+~1.0.2-1                                   all          Higher-order functions for easier error handling
+ii  node-ignore                                      5.2.1-1                                          all          manager and filter for .gitignore rules - Node.js library
+ii  node-imurmurhash                                 0.1.4+dfsg+~0.1.1-2                              all          incremental implementation of MurmurHash3 hashing algorithm
+ii  node-indent-string                               4.0.0-2                                          all          Indent each line in a string
+ii  node-inflight                                    1.0.6-2                                          all          add callbacks to requests in flight to avoid async duplication
+ii  node-inherits                                    2.0.4-6                                          all          Node.js module that exposes inherits function
+ii  node-ini                                         3.0.1-2                                          all          ini format parser and serializer for Node.js
+ii  node-interpret                                   2.2.0-3                                          all          dictionary of file extensions and associated module loaders
+ii  node-ip                                          2.0.0+~1.1.0-1ubuntu1                            all          IP address utilities for node.js
+ii  node-ip-regex                                    4.3.0+~4.1.1-1                                   all          Regular expression for matching IP addresses
+ii  node-is-arrayish                                 0.3.2-3                                          all          Determines if an object can be used as an array
+ii  node-is-binary-path                              2.1.0-5                                          all          check if a filepath is a binary file
+ii  node-is-buffer                                   2.0.5-2                                          all          Determine if an object is a Buffer
+ii  node-is-descriptor                               3.0.0-2                                          all          Returns true if value has characteristics of a valid JS descriptor
+ii  node-is-extendable                               1.0.1-3                                          all          determine if a value can be extended
+ii  node-is-extglob                                  2.1.1-5                                          all          Node module to return true if a string is an extglob
+ii  node-is-glob                                     4.0.3-2                                          all          Node module to return true if a string is a glob or extglob
+ii  node-is-number                                   7.0.0-4                                          all          returns true if the value is a number
+ii  node-is-path-cwd                                 2.2.0-2                                          all          Check if a path is CWD
+ii  node-is-path-inside                              3.0.3-2                                          all          Check if a path is inside another path
+ii  node-is-plain-obj                                3.0.0-2                                          all          Check if a value is a plain object
+ii  node-is-plain-object                             5.0.0-7                                          all          Returns true if object was created by `Object` constructor
+ii  node-is-primitive                                3.0.1-3                                          all          Returns `true` if the value is a primitive
+ii  node-is-stream                                   3.0.0-4                                          all          Check if something is a Node.js stream
+ii  node-is-typedarray                               1.0.0-4                                          all          Nodejs library checking if object is TypedArray
+ii  node-is-windows                                  1.0.2+~cs1.0.0-1                                 all          True if the platform is windows
+ii  node-isarray                                     2.0.5-4                                          all          JavaScript Array#isArray for older browsers
+ii  node-isexe                                       2.0.0+~2.0.1-5                                   all          minimal module to check if a file is executable
+ii  node-isobject                                    4.0.0-2                                          all          Checks if the value is an object and not an array or null
+ii  node-istanbul                                    0.4.5+repack10+~cs98.25.59-2                     all          JavaScript code coverage tool
+ii  node-jest-debbundle                              29.6.2~ds1+~cs73.45.28-5                         all          various ittle Node.js modules needed by jest
+ii  node-jest-worker                                 29.6.2~ds1+~cs73.45.28-5                         all          Nodejs module for executing heavy tasks under forked processes in parallel
+ii  node-js-tokens                                   8.0.0-2                                          all          Regex that tokenizes JavaScript
+ii  node-js-yaml                                     4.1.0+dfsg+~4.0.5-7                              all          YAML 1.2 parser and serializer
+ii  node-jsesc                                       3.0.2+~3.0.1-1                                   all          Escape JavaScript strings, with short output (Node.js module)
+ii  node-json-buffer                                 3.0.1+~3.0.0-1                                   all          JSON functions that can convert buffers.
+ii  node-json-parse-better-errors                    1.0.2+~cs3.3.1-2                                 all          JSON.parse() with context information on error
+ii  node-json-schema                                 0.4.0+~7.0.11-1                                  all          JSON Schema validation and specifications
+ii  node-json-schema-traverse                        1.0.0-3                                          all          Json schema traversal package
+ii  node-json-stable-stringify                       1.0.2+repack1+~cs1.0.34-2                        all          deterministic JSON.stringify()
+ii  node-json5                                       2.2.3+dfsg-1build1                               all          JSON for the ES5 era
+ii  node-jsonify                                     0.0.1-1                                          all          JSON without touching any globals
+ii  node-jsonparse                                   1.3.1-10                                         all          Pure javascript JSON streaming parser for node.js
+ii  node-kind-of                                     6.0.3+dfsg-2                                     all          Get the native type of a value
+ii  node-lcov-parse                                  1.0.0+20170612git80d039574ed9-6                  all          Parse lcov results files and return JSON
+ii  node-levn                                        0.4.1+dfsg-2                                     all          Light ECMAScript (JavaScript) Value Notation
+ii  node-loader-runner                               4.3.0-1                                          all          Runs (webpack) loaders
+ii  node-locate-path                                 7.1.1-2                                          all          Get the first path that exists on disk of multiple paths
+ii  node-lodash                                      4.17.21+dfsg+~cs8.31.198.20210220-9              all          Lo-dash is a Node.js utility library
+ii  node-lodash-packages                             4.17.21+dfsg+~cs8.31.198.20210220-9              all          Lo-dash is a Node.js utility library (per method packages)
+ii  node-log-driver                                  1.2.7+git+20180219+bba1761737-7                  all          simple logging framework in pure javascript
+ii  node-lowercase-keys                              2.0.0-2                                          all          Lowercase the keys of an object
+ii  node-lru-cache                                   7.14.1-1                                         all          least-recently-used cache object for Node.js
+ii  node-make-dir                                    3.1.0-3                                          all          Make a directory and its parents if needed - Think mkdir -p
+ii  node-map-visit                                   1.0.0-4                                          all          Map `visit` over an array of objects
+ii  node-memfs                                       3.4.12+~cs1.0.3-1                                all          In-memory filesystem with Node's API
+ii  node-memory-fs                                   0.5.0+~0.3.3-2                                   all          simple in-memory filesystem
+ii  node-merge-stream                                2.0.0+~1.1.2-2                                   all          Create a stream that emits events from multiple other streams
+ii  node-micromatch                                  4.0.5+~4.0.2-1                                   all          Glob matching for javascript/node.js
+ii  node-mime                                        3.0.0+dfsg+~cs6.97.2-1                           all          library for mime-type mapping for Node.js
+ii  node-mime-types                                  2.1.35-2                                         all          ultimate JavaScript content-type utility - Node.js module
+ii  node-mimic-response                              3.1.0-8                                          all          Mimic a Node.js HTTP response stream
+ii  node-minimatch                                   9.0.3-4build5                                    all          Convert glob expressions into RegExp objects for Node.js
+ii  node-minimist                                    1.2.8+~cs5.3.5-1                                 all          Argument options parsing for Node.js
+ii  node-minipass                                    3.3.6+~cs9.4.19-1                                all          Minimal implementation of a PassThrough for Node.js
+ii  node-mixin-deep                                  2.0.1-3                                          all          Deeply mix the properties of objects into the first object
+ii  node-mkdirp                                      1.0.4+~1.0.2-4                                   all          Recursively create directories - Node.js module
+ii  node-move-concurrently                           1.0.1-5                                          all          Move files and directories concurrently
+ii  node-ms                                          2.1.3+~cs0.7.31-3                                all          milliseconds conversion utility - Node.js module
+ii  node-mute-stream                                 0.0.8+~0.0.1-3                                   all          Pass-through stream that can be muted module for Node.js
+ii  node-n3                                          1.16.3+~1.2.3+~1.10.4-1                          all          fast asynchronous streaming RDF for JavaScript - Node library
+ii  node-negotiator                                  0.6.3+~0.6.1-1                                   all          HTTP content negotiator for Node.js
+ii  node-neo-async                                   2.6.2+~cs3.0.0-3                                 all          faster replacement for Async
+ii  node-nopt                                        5.0.0-4                                          all          Command-line option parser for Node.js
+ii  node-normalize-package-data                      4.0.1+~2.4.1-1                                   all          Normalizes package metadata - Node.js module
+ii  node-normalize-path                              3.0.0+~3.0.0-1                                   all          Normalize file path slashes to be unix-like forward slashes
+ii  node-npm-bundled                                 2.0.1-2                                          all          Parses info on bundled dependencies
+ii  node-npm-package-arg                             10.0.0+~3.0.0-2                                  all          Parse the things that can be arguments to npm install
+ii  node-npm-run-path                                5.1.0+~4.0.0-8                                   all          Get your PATH prepended with locally installed binaries
+ii  node-npmlog                                      7.0.1+~4.1.4-1                                   all          Logger with custom levels and colored output for Node.js
+ii  node-object-assign                               4.1.1-7                                          all          ES2015 Object.assign() ponyfill
+ii  node-object-inspect                              1.12.2+~cs1.8.1-1                                all          string representations of objects in node and the browser
+ii  node-object-visit                                1.0.1-5                                          all          Call a specified method on each value in the given object
+ii  node-once                                        1.4.1-1                                          all          Run a function only once with this module for Node.js
+ii  node-opener                                      1.5.2+~1.4.0-1                                   all          Opens stuff, like webpages and files and executables
+ii  node-optimist                                    0.6.1+~0.0.30-2                                  all          light-weight option parsing library for NodeJS
+ii  node-optionator                                  0.9.1+dfsg+~cs1.2.3-1                            all          option parsing and help generation
+ii  node-osenv                                       0.1.5+~0.1.1-1                                   all          Environment settings lookup module for Node.js
+ii  node-p-cancelable                                2.1.1-1                                          all          Create a promise that can be canceled
+ii  node-p-limit                                     4.0.0+~cs4.0.0-5                                 all          run multiple promise-returning & async functions
+ii  node-p-locate                                    6.0.0-12                                         all          async version of Array
+ii  node-p-map                                       4.0.0+~3.1.0+~3.0.1-1                            all          Map over promises concurrently
+ii  node-parse-json                                  5.2.0+~cs5.1.7-1                                 all          parse JSON with more helpful errors
+ii  node-pascalcase                                  1.0.0-1                                          all          Convert a string to pascal-case
+ii  node-path-dirname                                1.0.2-2                                          all          Node.js library for function path.dirname ponyfill
+ii  node-path-exists                                 5.0.0-8                                          all          Check if a path exists
+ii  node-path-is-absolute                            2.0.0-2                                          all          Node.js 0.12 path.isAbsolute() ponyfill
+ii  node-path-is-inside                              1.0.2+~1.0.0-1                                   all          Tests whether one path is inside another path
+ii  node-path-type                                   4.0.0-3                                          all          check if a path is a file, directory, or symlink
+ii  node-picocolors                                  1.0.0-4                                          all          library for terminal output formatting with colors (Node.js module)
+ii  node-pify                                        5.0.0+~cs5.0.1-1                                 all          promisify a callback-style function
+ii  node-pkg-dir                                     5.0.0-2                                          all          find the root directory of a npm package
+ii  node-postcss                                     8.4.31+~cs8.0.26-1                               all          Tool for transforming styles with JS plugins
+ii  node-postcss-modules-extract-imports             3.0.0-2                                          all          CSS Modules transform to extract local aliases for inline imports
+ii  node-postcss-modules-values                      4.0.0+~4.0.0-1                                   all          pass arbitrary values between your module files
+ii  node-postcss-value-parser                        4.2.0-1                                          all          Transforms css values and at-rule params into the tree
+ii  node-prelude-ls                                  1.2.1+dfsg-3                                     all          functionally oriented utility library for Livescript
+ii  node-process-nextick-args                        2.0.1-3                                          all          process.nextTick but always with args
+ii  node-progress                                    2.0.3-2                                          all          Flexible ascii progress bar
+ii  node-promise-inflight                            1.0.1+~1.0.0-1                                   all          one promise for multiple requests in flight to avoid async duplication
+ii  node-promise-retry                               2.0.1-4                                          all          Retries a function that returns a promise
+ii  node-promzard                                    0.3.0-2                                          all          Promzard provides a prompting json wizard
+ii  node-prr                                         1.0.1-3                                          all          Object.defineProperty() with common defaults - Node.js module
+ii  node-pump                                        3.0.0-5                                          all          small node module that pipes streams together
+ii  node-punycode                                    2.2.3-2                                          all          Nodejs robust Punycode converter fully RFC compliant
+ii  node-quick-lru                                   6.1.1-4                                          all          Simple "Least Recently Used" (LRU) cache
+ii  node-randombytes                                 2.1.0+~2.0.0-2                                   all          random bytes from browserify stand alone
+ii  node-re2:amd64                                   1.20.10+~cs2.13.13-1                             amd64        Node.js bindings for RE2, a fast and safe regular expression engine
+ii  node-read                                        1.0.7-5                                          all          Read user input from stdin module for Node.js
+ii  node-read-package-json                           5.0.2+~2.0.0-1                                   all          Read package.json for npm module for Node.js
+ii  node-read-pkg                                    5.2.0-2                                          all          Read a package.json file
+ii  node-readable-stream                             3.6.0+~cs3.0.0-4build1                           all          stream compatibility library for Node.js and browser
+ii  node-readdirp                                    3.6.0-1                                          all          Recursive version of Node.js's fs.readdir
+ii  node-rechoir                                     0.8.0+~0.6.1-2                                   all          Node module to require any supported file as a node module
+ii  node-regenerate                                  1.4.2-3                                          all          Unicode-aware regular expression generator (Node.js module)
+ii  node-regenerate-unicode-properties               10.1.0+ds-1                                      all          Unicode properties and values as Regenerate sets for Node.js
+ii  node-regenerator-runtime                         0.15.2+~0.10.8-1                                 all          Nodejs runtime for regenerator-compiled generator and async functions
+ii  node-regenerator-transform                       0.15.2+~0.10.8-1                                 all          Explode async and generator functions into a state machine
+ii  node-regexpp                                     3.2.0-5                                          all          regular expression parser for ECMAScript - Node.js library
+ii  node-regexpu-core                                5.2.2-3                                          all          Core functionality for regexpu's functionality in Node.js
+ii  node-regjsgen                                    0.7.1+ds-1                                       all          Regular expression from abstract syntax trees in Node.js
+ii  node-regjsparser                                 0.9.1+ds-2                                       all          Parser for JavaScript's RegExp for Node.js
+ii  node-repeat-string                               1.6.1+repack-1                                   all          repeat the given string n times
+ii  node-require-directory                           2.1.1+~2.1.2-1                                   all          require all files in a directory
+ii  node-require-from-string                         2.0.2+~1.2.1-1                                   all          Require module from string
+ii  node-resolve                                     1.22.8+~cs5.34.15-2                              all          Synchronous/Asynchronous require.resolve() algorithm
+ii  node-resolve-cwd                                 3.0.0-2                                          all          Resolve the path of a module from current directory
+ii  node-resolve-from                                5.0.0+~3.1.0+~3.3.0+~2.0.0-1                     all          Resolve the path of a module from a given path
+ii  node-restore-cursor                              4.0.0-4                                          all          Gracefully restore the CLI cursor on exit
+ii  node-resumer                                     0.0.0-6                                          all          through stream that starts paused and resumes on the next tick
+ii  node-retry                                       0.13.1+~0.12.1-1                                 all          Retry strategies for failed operations module for Node.js
+ii  node-rimraf                                      3.0.2-2                                          all          Deep deletion (like rm -rf) module for Node.js
+ii  node-run-queue                                   2.0.0-3                                          all          promise based dynamic priority queue runner
+ii  node-safe-buffer                                 5.2.1+~cs2.1.2-3                                 all          Safer Node.js Buffer API
+ii  node-schema-utils                                4.2.0~ds-3build3                                 all          Webpack Schema Validation Utilities
+ii  node-sellside-emitter                            1.2.1-3                                          all          Event emitter for node.js projects
+ii  node-semver                                      7.5.4+~7.5.0-2                                   all          Semantic Versioning for Node.js
+ii  node-serialize-javascript                        6.0.1-1                                          all          serialize JavaScript to a superset of JSON
+ii  node-set-blocking                                2.0.0-2                                          all          set blocking stdio and stderr
+ii  node-set-immediate-shim                          2.0.0-2                                          all          Simple setImmediate shim
+ii  node-set-value                                   4.1.0+~4.0.1-2                                   all          create nested values and any intermediaries using dot notation
+ii  node-shebang-command                             2.0.0-1                                          all          Get the command from a shebang
+ii  node-shebang-regex                               3.0.0-2                                          all          Regular expression for matching a shebang line
+ii  node-shell-quote                                 1.7.4+~1.7.1-1ubuntu0.24.04.1                    all          quote and parse shell commands
+ii  node-signal-exit                                 4.1.0-6                                          all          Fire an event no matter how a process exits
+ii  node-slash                                       4.0.0-3                                          all          Node.js library to convert Windows backslash paths to slash paths
+ii  node-slice-ansi                                  5.0.0+~cs9.0.0-5                                 all          Slice a string with ANSI escape codes
+ii  node-source-list-map                             2.0.1+dfsg+~0.1.2-1                              all          Fast line to line SourceMap generator
+ii  node-source-map                                  0.7.0++dfsg2+really.0.6.1-15                     all          Mozilla source map generator and consumer - Node.js module
+ii  node-source-map-support                          0.5.21+ds+~0.5.4-1                               all          Fixes stack traces for files with source maps
+ii  node-spdx-correct                                3.1.1-2                                          all          correct invalid SPDX identifiers
+ii  node-spdx-exceptions                             2.3.0-2                                          all          list of SPDX standard license exceptions
+ii  node-spdx-expression-parse                       3.0.1+~3.0.1-1                                   all          parse SPDX license expressions
+ii  node-spdx-license-ids                            3.0.12-1                                         all          List of SPDX license identifiers
+ii  node-sprintf-js                                  1.1.2+ds1+~1.1.2-1                               all          Node.js Pure JavaScript sprintf implementation
+ii  node-ssri                                        9.0.1-2                                          all          Utility for parsing, serializing, generating and verifying  ssri metadata
+ii  node-stack-utils                                 2.0.6+~2.0.1-1                                   all          Captures and cleans stack traces
+ii  node-string-decoder                              1.3.0-6                                          all          string_decoder module from Node core for browsers
+ii  node-string-width                                4.2.3+~cs13.2.3-1                                all          Get the visual width of a string
+ii  node-strip-ansi                                  6.0.1-2                                          all          Strip ANSI escape codes
+ii  node-strip-bom                                   4.0.0-2                                          all          Strip UTF-8 byte order mark (BOM) from a string
+ii  node-strip-json-comments                         4.0.0-4                                          all          Node.js module to strip comments from JSON
+ii  node-supports-color                              8.1.1+~8.1.1-1                                   all          Detect whether a terminal supports color in Node.js
+ii  node-tap                                         16.3.7+ds1+~cs50.9.19-4                          all          Test-Anything-Protocol module for Node.js
+ii  node-tap-mocha-reporter                          5.0.3+~2.0.2-2                                   all          Format a TAP stream using Mocha's set of reporters
+ii  node-tap-parser                                  11.0.2+~cs2.1.4-1                                all          Test anything protocol stream parser - Node.js module
+ii  node-tapable                                     2.2.1-3                                          all          just a little module for plugins
+ii  node-tape                                        5.6.1+~cs8.20.19-1                               all          tap-producing test harness for node and browsers
+ii  node-tar                                         6.1.13+~cs7.0.5-3                                all          read and write portable tar archives module for Node.js
+ii  node-terser                                      5.19.2-1                                         all          parser/mangler/compressor for ES6+ - Node.js library
+ii  node-text-table                                  0.2.0-4                                          all          borderless text tables with alignment
+ii  node-through                                     2.3.8+~cs0.0.30-1                                all          simplified stream construction
+ii  node-time-stamp                                  2.2.0-2                                          all          get a formatted timestamp
+ii  node-to-fast-properties                          3.0.1-3                                          all          Force V8 to use fast properties for an object
+ii  node-to-regex-range                              5.0.1-4                                          all          returns a regex-compatible range from two numbers, min and max
+ii  node-tslib                                       2.4.1-1                                          all          Implementation of tslib for javascript
+ii  node-type-check                                  0.4.0+dfsg-3                                     all          Check the types of JavaScript values at runtime
+ii  node-typedarray                                  0.0.7-1                                          all          TypedArray polyfill for old browsers
+ii  node-typedarray-to-buffer                        4.0.0-2                                          all          JavaScript utility converting TypedArray to buffer without copy
+ii  node-undici                                      5.26.3+dfsg1+~cs23.10.12-2                       all          Node.js HTTP/1.1 client
+ii  node-unicode-canonical-property-names-ecmascript 2.0.0-2                                          all          Unicode property names supported in ES RegExp in Node.js
+ii  node-unicode-match-property-ecmascript           2.0.0-2                                          all          Match a Unicode property to its canonical name for Node.js
+ii  node-unicode-match-property-value-ecmascript     2.1.0+ds-1                                       all          Match a Unicode property value to its canonical version in Node.js
+ii  node-unicode-property-aliases-ecmascript         2.1.0+ds-1                                       all          Unicode property aliases mapping for property names in Node.js
+ii  node-union-value                                 2.0.1-4                                          all          set an array of unique values as the property of an object
+ii  node-unique-filename                             1.1.1+ds-2                                       all          unique filename for use in temporary directories or caches
+ii  node-unset-value                                 2.0.1-1                                          all          Delete nested properties from an object using dot notation
+ii  node-uri-js                                      4.4.0+dfsg-8                                     all          URI/IRI parsing/validating/resolving library
+ii  node-util                                        0.12.5+~1.0.10-1                                 all          NodeJS util module
+ii  node-util-deprecate                              1.0.2-3                                          all          Node.js's `util.deprecate()` function with browser support
+ii  node-uuid                                        8.3.2+~8.3.3-4                                   all          simple and fast RFC4122 UUID generation - Node.js module
+ii  node-v8-compile-cache                            2.4.0-2                                          all          Leverage v8 compile cache to speedup loading of Node.js modules
+ii  node-v8flags                                     3.2.0+~3.1.1-1                                   all          Get available V8 JavaScript engine flags
+ii  node-validate-npm-package-license                3.0.4-2                                          all          Tells if a string is a valid npm package license string
+ii  node-validate-npm-package-name                   5.0.0+~4.0.0-1                                   all          Checks if a string is a valid npm package name
+ii  node-watchpack                                   2.4.0+~cs2.8.1-1                                 all          Wrapper library for directory and file watching
+ii  node-wcwidth.js                                  1.0.2-2                                          all          wcwidth.js is a javascript porting of C's wcwidth()
+ii  node-webassemblyjs                               1.11.4+dfsg+~cs10.11.17-2                        all          Toolchain for WebAssembly
+ii  node-webpack-sources                             3.2.3+~3.2.0-2                                   all          Source code handling classes for webpack
+ii  node-which                                       2.0.2+~cs1.3.2-3                                 all          Cross-platform 'which' module for Node.js
+ii  node-wide-align                                  1.1.3-4                                          all          Wide-character aware text alignment function
+ii  node-widest-line                                 3.1.0-2                                          all          Get the visual width of the widest line in a string -
+ii  node-wordwrap                                    1.0.0-4                                          all          word wrapping library for NodeJS
+ii  node-wrap-ansi                                   8.0.1+~8.0.1-3                                   all          Wordwrap a string with ANSI escape codes
+ii  node-wrappy                                      1.0.2-3                                          all          Callback wrapping utility
+ii  node-write                                       2.0.0~6.0.1+~3.0.4+~2.0.0+~1.0.0+~2.0.1-1        all          convenience wrapper for Node.js fs methods
+ii  node-write-file-atomic                           4.0.2+~4.0.0-2                                   all          Write files in an atomic fashion w/configurable ownership
+ii  node-ws                                          8.11.0+~cs13.7.3-2                               all          RFC-6455 WebSocket implementation module for Node.js
+ii  node-xtend                                       4.0.2-3                                          all          Node.js library to easily extend an object
+ii  node-y18n                                        5.0.8+~5.0.0-3                                   all          bare-bones internationalization library used by yargs
+ii  node-yallist                                     4.0.0+~4.0.1-1                                   all          Double linked list implementation for Node.js
+ii  node-yaml                                        2.3.4-1build1                                    all          Nodejs parser and stringifier for YAML standard
+ii  node-yargs                                       16.2.0+~16.0.4-7                                 all          command line parser for nodejs
+ii  node-yargs-parser                                21.1.1+~21.0.0-4                                 all          mighty option parser used by yargs
+ii  nodejs                                           18.19.1+dfsg-6ubuntu5                            amd64        evented I/O for V8 javascript - runtime executable
+ii  nodejs-doc                                       18.19.1+dfsg-6ubuntu5                            all          API documentation for Node.js, the javascript platform
+ii  npm                                              9.2.0~ds1-2                                      all          package manager for Node.js
+ii  postgresql                                       16+257build1.1                                   all          object-relational SQL database (supported version)
+ii  postgresql-16                                    16.14-0ubuntu0.24.04.1                           amd64        The World's Most Advanced Open Source Relational Database
+ii  postgresql-client-16                             16.14-0ubuntu0.24.04.1                           amd64        front-end programs for PostgreSQL 16
+ii  postgresql-client-common                         257build1.1                                      all          manager for multiple PostgreSQL client versions
+ii  postgresql-common                                257build1.1                                      all          PostgreSQL database-cluster manager
+ii  postgresql-contrib                               16+257build1.1                                   all          additional facilities for PostgreSQL (supported version)
+ii  python-apt-common                                2.7.7ubuntu5.2                                   all          Python interface to libapt-pkg (locales)
+ii  python-babel-localedata                          2.10.3-3build1                                   all          tools for internationalizing Python applications - locale data files
+ii  python3                                          3.12.3-0ubuntu2.1                                amd64        interactive high-level object-oriented language (default python3 version)
+ii  python3-acme                                     2.9.0-1                                          all          ACME protocol library for Python 3
+ii  python3-apport                                   2.28.1-0ubuntu3.8                                all          Python 3 library for Apport crash report handling
+ii  python3-apt                                      2.7.7ubuntu5.2                                   amd64        Python 3 interface to libapt-pkg
+ii  python3-attr                                     23.2.0-2                                         all          Attributes without boilerplate (Python 3)
+ii  python3-automat                                  22.10.0-2                                        all          Self-service finite-state machines for the programmer on the go
+ii  python3-babel                                    2.10.3-3build1                                   all          tools for internationalizing Python applications - Python 3.x
+ii  python3-bcrypt                                   3.2.2-1build1                                    amd64        password hashing library for Python 3
+ii  python3-blinker                                  1.7.0-1                                          all          Fast, simple object-to-object and broadcast signaling (Python3)
+ii  python3-boto3                                    1.34.46+dfsg-1ubuntu1                            all          Python interface to Amazon's Web Services - Python 3.x
+ii  python3-botocore                                 1.34.46+repack-1ubuntu1                          all          Low-level, data-driven core of boto 3 (Python 3)
+ii  python3-bpfcc                                    0.29.1+ds-1ubuntu7                               all          Python 3 wrappers for BPF Compiler Collection (BCC)
+ii  python3-certbot                                  2.9.0-1                                          all          main library for certbot
+ii  python3-certbot-nginx                            2.9.0-1                                          all          Nginx plugin for Certbot
+ii  python3-certifi                                  2023.11.17-1                                     all          root certificates for validating SSL certs and verifying TLS hosts (python3)
+ii  python3-cffi-backend:amd64                       1.16.0-2build1                                   amd64        Foreign Function Interface for Python 3 calling C code - runtime
+ii  python3-chardet                                  5.2.0+dfsg-1                                     all          Universal Character Encoding Detector (Python3)
+ii  python3-click                                    8.1.6-2                                          all          Wrapper around optparse for command line utilities - Python 3.x
+ii  python3-colorama                                 0.4.6-4                                          all          Cross-platform colored terminal text in Python - Python 3.x
+ii  python3-commandnotfound                          23.04.0                                          all          Python 3 bindings for command-not-found.
+ii  python3-configargparse                           1.7-1                                            all          replacement for argparse with config files and environment variables
+ii  python3-configobj                                5.0.8-3                                          all          simple but powerful config file reader and writer for Python 3
+ii  python3-constantly                               23.10.4-1                                        all          Symbolic constants in Python
+ii  python3-cryptography                             41.0.7-4ubuntu0.4                                amd64        Python library exposing cryptographic recipes and primitives (Python 3)
+ii  python3-dateutil                                 2.8.2-3ubuntu1                                   all          powerful extensions to the standard Python 3 datetime module
+ii  python3-dbus                                     1.3.2-5build3                                    amd64        simple interprocess messaging system (Python 3 interface)
+ii  python3-debconf                                  1.5.86ubuntu1                                    all          interact with debconf from Python 3
+ii  python3-debian                                   0.1.49ubuntu2                                    all          Python 3 modules to work with Debian-related data formats
+ii  python3-dev                                      3.12.3-0ubuntu2.1                                amd64        header files and a static library for Python (default)
+ii  python3-distro                                   1.9.0-1                                          all          Linux OS platform information API
+ii  python3-distro-info                              1.7build1                                        all          information about distributions' releases (Python 3 module)
+ii  python3-distupgrade                              1:24.04.28                                       all          manage release upgrades
+ii  python3-gdbm:amd64                               3.12.3-0ubuntu1                                  amd64        GNU dbm database support for Python 3.x
+ii  python3-gi                                       3.48.2-1                                         amd64        Python 3 bindings for gobject-introspection libraries
+ii  python3-hamcrest                                 2.1.0-1                                          all          Hamcrest framework for matcher objects (Python 3)
+ii  python3-httplib2                                 0.20.4-3                                         all          comprehensive HTTP client library written for Python3
+ii  python3-hyperlink                                21.0.0-5                                         all          Immutable, Pythonic, correct URLs.
+ii  python3-icu                                      2.12-1build2                                     amd64        Python 3 extension wrapping the ICU C++ API
+ii  python3-idna                                     3.6-2ubuntu0.1                                   all          Python IDNA2008 (RFC 5891) handling (Python 3)
+ii  python3-incremental                              22.10.0-1                                        all          Library for versioning Python projects
+ii  python3-jinja2                                   3.1.2-1ubuntu1.3                                 all          small but fast and easy to use stand-alone template engine
+ii  python3-jmespath                                 1.0.1-1                                          all          JSON Matching Expressions (Python 3)
+ii  python3-josepy                                   1.14.0-1                                         all          JOSE implementation for Python 3.x
+ii  python3-json-pointer                             2.0-0ubuntu1                                     all          resolve JSON pointers - Python 3.x
+ii  python3-jsonpatch                                1.32-3                                           all          library to apply JSON patches - Python 3.x
+ii  python3-jsonschema                               4.10.3-2ubuntu1                                  all          An(other) implementation of JSON Schema (Draft 3, 4, 6, 7)
+ii  python3-jwt                                      2.7.0-1ubuntu0.1                                 all          Python 3 implementation of JSON Web Token
+ii  python3-launchpadlib                             1.11.0-6                                         all          Launchpad web services client library (Python 3)
+ii  python3-lazr.restfulclient                       0.14.6-1                                         all          client for lazr.restful-based web services (Python 3)
+ii  python3-lazr.uri                                 1.0.6-3                                          all          library for parsing, manipulating, and generating URIs
+ii  python3-magic                                    2:0.4.27-3                                       all          python3 interface to the libmagic file type identification library
+ii  python3-markdown-it                              3.0.0-2                                          all          Python port of markdown-it and some its associated plugins
+ii  python3-markupsafe                               2.1.5-1build2                                    amd64        HTML/XHTML/XML string library
+ii  python3-mdurl                                    0.1.2-1                                          all          Python port of the JavaScript mdurl package
+ii  python3-minimal                                  3.12.3-0ubuntu2.1                                amd64        minimal subset of the Python language (default python3 version)
+ii  python3-netaddr                                  0.8.0-2ubuntu1                                   all          manipulation of various common network address notations (Python 3)
+ii  python3-netifaces:amd64                          0.11.0-2build3                                   amd64        portable network interface information - Python 3.x
+ii  python3-netplan                                  1.1.2-8ubuntu1~24.04.2                           amd64        Declarative network configuration Python bindings
+ii  python3-newt:amd64                               0.52.24-2ubuntu2                                 amd64        NEWT module for Python3
+ii  python3-oauthlib                                 3.2.2-1                                          all          generic, spec-compliant implementation of OAuth for Python3
+ii  python3-openssl                                  23.2.0-1ubuntu0.1                                all          Python 3 wrapper around the OpenSSL library
+ii  python3-packaging                                24.0-1                                           all          core utilities for python3 packages
+ii  python3-parsedatetime                            2.6-3                                            all          Python 3 module to parse human-readable date/time expressions
+ii  python3-pexpect                                  4.9-2                                            all          Python 3 module for automating interactive applications
+ii  python3-pip                                      24.0+dfsg-1ubuntu1.3                             all          Python package installer
+ii  python3-pip-whl                                  24.0+dfsg-1ubuntu1.3                             all          Python package installer (pip wheel)
+ii  python3-pkg-resources                            68.1.2-2ubuntu1.2                                all          Package Discovery and Resource Access using pkg_resources
+ii  python3-problem-report                           2.28.1-0ubuntu3.8                                all          Python 3 library to handle problem reports
+ii  python3-ptyprocess                               0.7.0-5                                          all          Run a subprocess in a pseudo terminal from Python 3
+ii  python3-pyasn1                                   0.4.8-4ubuntu0.2                                 all          ASN.1 library for Python (Python 3 module)
+ii  python3-pyasn1-modules                           0.2.8-1                                          all          Collection of protocols modules written in ASN.1 language (Python 3)
+ii  python3-pygments                                 2.17.2+dfsg-1                                    all          syntax highlighting package written in Python 3
+ii  python3-pyparsing                                3.1.1-1                                          all          alternative to creating and executing simple grammars - Python 3.x
+ii  python3-pyrsistent:amd64                         0.20.0-1build2                                   amd64        persistent/functional/immutable data structures for Python
+ii  python3-requests                                 2.31.0+dfsg-1ubuntu1.1                           all          elegant and simple HTTP library for Python3, built for human beings
+ii  python3-rfc3339                                  1.1-4                                            all          parser and generator of RFC 3339-compliant timestamps (Python 3)
+ii  python3-rich                                     13.7.1-1                                         all          render rich text, tables, progress bars, syntax highlighting, markdown and more
+ii  python3-s3transfer                               0.10.1-1ubuntu2                                  all          Amazon S3 Transfer Manager for Python3
+ii  python3-serial                                   3.5-2                                            all          pyserial - module encapsulating access for the serial port
+ii  python3-service-identity                         24.1.0-1                                         all          Service identity verification for pyOpenSSL (Python 3 module)
+ii  python3-setuptools                               68.1.2-2ubuntu1.2                                all          Python3 Distutils Enhancements
+ii  python3-setuptools-whl                           68.1.2-2ubuntu1.2                                all          Python Distutils Enhancements (wheel package)
+ii  python3-six                                      1.16.0-4                                         all          Python 2 and 3 compatibility library
+ii  python3-software-properties                      0.99.49.4                                        all          manage the repositories that you install software from
+ii  python3-systemd                                  235-1build4                                      amd64        Python 3 bindings for systemd
+ii  python3-twisted                                  24.3.0-1ubuntu0.2                                all          Event-based framework for internet applications
+ii  python3-typing-extensions                        4.10.0-1                                         all          Backported and Experimental Type Hints for Python
+ii  python3-tz                                       2024.1-2                                         all          Python3 version of the Olson timezone database
+ii  python3-update-manager                           1:24.04.12                                       all          Python 3.x module for update-manager
+ii  python3-urllib3                                  2.0.7-1ubuntu0.7                                 all          HTTP library with thread-safe connection pooling for Python3
+ii  python3-venv                                     3.12.3-0ubuntu2.1                                amd64        venv module for python3 (default python3 version)
+ii  python3-wadllib                                  1.3.6-5                                          all          Python 3 library for navigating WADL files
+ii  python3-wheel                                    0.42.0-2                                         all          built-package format for Python
+ii  python3-yaml                                     6.0.1-2build2                                    amd64        YAML parser and emitter for Python3
+ii  python3-zope.interface                           6.1-1build1                                      amd64        Interfaces for Python3
+ii  python3.12                                       3.12.3-1ubuntu0.13                               amd64        Interactive high-level object-oriented language (version 3.12)
+ii  python3.12-dev                                   3.12.3-1ubuntu0.13                               amd64        Header files and a static library for Python (v3.12)
+ii  python3.12-minimal                               3.12.3-1ubuntu0.13                               amd64        Minimal subset of the Python language (version 3.12)
+ii  python3.12-venv                                  3.12.3-1ubuntu0.13                               amd64        Interactive high-level object-oriented language (pyvenv binary, version 3.12)
