@@ -53,6 +53,10 @@ interface ChainEntry {
 let version = 0
 let feedState: Feed = { state: "loading", updatedAt: null, asOf: null, missing: [], error: null }
 let started = false
+/** Resolves once the index list and live spot prices are in: a chain priced before
+ *  that would take its ATM strike (and ATM IV) from the sample spot. */
+let markReady: () => void = () => undefined
+const ready = new Promise<void>((resolve) => (markReady = resolve))
 let active = { symbol: "NIFTY", expiryId: "" }
 const expiriesBySymbol = new Map<string, Expiry[]>()
 const chains = new Map<string, ChainEntry>()
@@ -253,10 +257,11 @@ async function loadExpiries(symbol: string) {
 async function loadChain(symbol: string, expiryId: string) {
   const k = key(symbol, expiryId)
   if (inflight.has(k)) return
-  const u = underlying(symbol)
-  if (!u || !validExpiry(symbol, expiryId)) return // e.g. a NIFTY weekly asked for BANKNIFTY
   inflight.add(k)
   try {
+    await ready
+    const u = underlying(symbol)
+    if (!u || !validExpiry(symbol, expiryId)) return // e.g. a NIFTY weekly asked for BANKNIFTY
     const qs = `underlying=${encodeURIComponent(symbol)}&expiry=${encodeURIComponent(expiryId)}&window=${CHAIN_WINDOW}`
     const data = await getJson(`/api/options/chain?${qs}`)
     if (data?.mock) throw new Error("backend is in mock mode")
@@ -335,8 +340,10 @@ export function startLive() {
     try {
       await loadUnderlyings()
       await Promise.all([loadSpots(), ...UNDERLYINGS.map((u) => loadExpiries(u.symbol))])
+      markReady()
       bump()
     } catch (e) {
+      markReady() // let queued chain requests run (they fail fast and keep sample data)
       setFeed({ state: "sample", error: e instanceof Error ? e.message : String(e) })
       return
     }
