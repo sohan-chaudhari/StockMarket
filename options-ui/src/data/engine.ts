@@ -86,6 +86,8 @@ export interface IvRank {
 export interface PcrPoint {
   t: number // epoch ms
   pcr: number
+  callOi: number | null
+  putOi: number | null
 }
 
 interface PerSymbol {
@@ -392,9 +394,9 @@ export function toFutures(payload: any): FuturesPoint[] {
 export function toPcr(payload: any): PcrPoint[] {
   const rows = Array.isArray(payload?.history) ? payload.history : []
   return rows
-    .map((r: any) => ({ t: Date.parse(String(r.computed_at || r.timestamp || "")), pcr: num(r.pcr ?? r.pcr_oi ?? r.put_call_ratio) }))
+    .map((r: any) => ({ t: Date.parse(String(r.computed_at || r.timestamp || "")), pcr: num(r.pcr ?? r.pcr_oi ?? r.put_call_ratio), callOi: num(r.call_oi), putOi: num(r.put_oi) }))
     .filter((p: any) => Number.isFinite(p.t) && p.pcr !== null && p.pcr > 0)
-    .map((p: any) => ({ t: p.t, pcr: p.pcr as number }))
+    .map((p: any) => ({ t: p.t, pcr: p.pcr as number, callOi: p.callOi, putOi: p.putOi }))
     .sort((a: PcrPoint, b: PcrPoint) => a.t - b.t)
 }
 
@@ -429,7 +431,7 @@ async function loadSlow() {
         const rank = num(p?.iv_rank)
         slot(sym).ivRank = rank === null ? null : { rank: Math.round(rank), percentile: Math.round(num(p?.iv_percentile) ?? rank), days: num(p?.history_days) ?? 0 }
       }),
-      engineGet(`analytics/flow/${sym}/history`).then((p) => (slot(sym).pcr = toPcr(p))),
+      engineGet(`analytics/flow/${sym}/history?limit=300`).then((p) => (slot(sym).pcr = toPcr(p))),
       engineGet(`analytics/iv-history/${sym}`).then((p) => (slot(sym).ivHistory = toIvHistory(p))),
       engineGet(`analytics/futures-oi/${sym}?hours=360`).then((p) => (slot(sym).futures = toFutures(p))),
     )
@@ -475,15 +477,41 @@ export function engineArchive(symbol: string): EngineSignal[] | null {
 }
 
 
-/* ---------------- intraday history (today only) ---------------- */
+/* ---------------- intraday history (latest session) ---------------- */
 
 const istDay = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10)
+const weekday = (iso: string) => {
+  const d = new Date(iso + "T00:00:00Z").getUTCDay()
+  return d !== 0 && d !== 6
+}
 
-/** Today's (IST) PCR points from the engine, oldest first; null if fewer than 2. */
-export function enginePcrToday(symbol: string): PcrPoint[] | null {
-  const today = istDay(Date.now())
-  const pts = (enginePcr(symbol) ?? []).filter((p) => istDay(p.t) === today)
-  return pts.length >= 2 ? pts : null
+/** The session a series is shown for: today if it has readings, else the latest weekday that does. */
+export interface SessionPick<T> {
+  day: string // YYYY-MM-DD (IST)
+  label: string // "11 Dec"
+  today: boolean
+  points: T[]
+}
+
+function latestSession<T>(points: T[], at: (p: T) => number, min = 2): SessionPick<T> | null {
+  const byDay = new Map<string, T[]>()
+  for (const p of points) {
+    const d = istDay(at(p))
+    if (!weekday(d)) continue
+    const list = byDay.get(d) ?? []
+    list.push(p)
+    byDay.set(d, list)
+  }
+  const days = [...byDay.keys()].filter((d) => (byDay.get(d)?.length ?? 0) >= min).sort()
+  const day = days[days.length - 1]
+  if (!day) return null
+  const [, m, dd] = day.split("-").map(Number)
+  return { day, label: `${dd} ${MONTHS[m - 1]}`, today: day === istDay(Date.now()), points: byDay.get(day)! }
+}
+
+/** PCR (and call/put OI) readings of the latest session, oldest first; null if none. */
+export function enginePcrSession(symbol: string): SessionPick<PcrPoint> | null {
+  return latestSession(enginePcr(symbol) ?? [], (p) => p.t)
 }
 
 export interface ComboPoint {
@@ -491,7 +519,7 @@ export interface ComboPoint {
   v: number // CE + PE premium
 }
 
-const comboStore = new Map<string, { fetchedAt: number; series: Record<string, ComboPoint[]> }>()
+const comboStore = new Map<string, { fetchedAt: number; series: Record<string, ComboPoint[]>; label: string; today: boolean }>()
 const comboInflight = new Set<string>()
 const COMBO_REFRESH_MS = 60_000
 
@@ -500,28 +528,32 @@ const COMBO_REFRESH_MS = 60_000
  * engine: "25900" for a straddle, "26100/25700" for a strangle. Null until loaded.
  * The engine records the nearest expiry only.
  */
-export function engineCombos(symbol: string, combos: [number, number][]): Record<string, ComboPoint[]> | null {
+export function engineCombos(symbol: string, combos: [number, number][]): { series: Record<string, ComboPoint[]>; label: string; today: boolean } | null {
   if (available === false || !combos.length) return null
   const key = `${symbol}|${combos.map(([c, p]) => `${c}:${p}`).join(",")}`
   const entry = comboStore.get(key)
   if ((!entry || Date.now() - entry.fetchedAt > COMBO_REFRESH_MS) && !comboInflight.has(key)) {
     comboInflight.add(key)
     const q = combos.map(([c, p]) => `${c}:${p}`).join(",")
-    engineGet(`analytics/multi-straddle/${symbol}?combos=${encodeURIComponent(q)}&hours=12`)
+    // 5 days back, so after hours / on a Monday morning the last session still shows.
+    engineGet(`analytics/multi-straddle/${symbol}?combos=${encodeURIComponent(q)}&hours=120`)
       .then((d) => {
-        const today = istDay(Date.now())
-        const series: Record<string, ComboPoint[]> = {}
+        const all: Record<string, ComboPoint[]> = {}
         for (const [label, rows] of Object.entries(d?.series ?? {})) {
-          series[label] = (Array.isArray(rows) ? rows : [])
+          all[label] = (Array.isArray(rows) ? rows : [])
             .map((r: any) => ({ t: istMs(String(r.time || "")), v: num(r.premium) ?? 0 }))
-            .filter((p) => Number.isFinite(p.t) && p.v > 0 && istDay(p.t) === today)
+            .filter((p) => Number.isFinite(p.t) && p.v > 0)
             .sort((a, b) => a.t - b.t)
         }
-        comboStore.set(key, { fetchedAt: Date.now(), series })
+        // The session is chosen from the first combo (the straddle); every combo is cut to it.
+        const pick = latestSession(all[Object.keys(all)[0]] ?? [], (p) => p.t)
+        const series: Record<string, ComboPoint[]> = {}
+        for (const [label, pts] of Object.entries(all)) series[label] = pick ? pts.filter((p) => istDay(p.t) === pick.day) : []
+        comboStore.set(key, { fetchedAt: Date.now(), series, label: pick?.label ?? "", today: !!pick?.today })
         bump()
       })
-      .catch(() => comboStore.set(key, { fetchedAt: Date.now(), series: {} }))
+      .catch(() => comboStore.set(key, { fetchedAt: Date.now(), series: {}, label: "", today: false }))
       .finally(() => comboInflight.delete(key))
   }
-  return entry?.series ?? null
+  return entry ? { series: entry.series, label: entry.label, today: entry.today } : null
 }

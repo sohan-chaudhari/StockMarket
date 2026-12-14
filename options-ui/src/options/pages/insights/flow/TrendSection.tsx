@@ -11,7 +11,7 @@ import type { Session } from "../data/session"
 const indexUp = (b: Build) => b === "LB" || b === "SC"
 
 /** Put/call ratio, call vs put OI and the 15-minute build-up strip. Two charts on top, one strip below. */
-export function TrendView({ session, start }: { session: Session; start: number }) {
+export function TrendView({ session, start, day = "", live = false }: { session: Session; start: number; day?: string; live?: boolean }) {
   const { times, spot, pcrOi, pcrVol, callOi, putOi } = session
 
   const pcr = useMemo(() => {
@@ -100,7 +100,7 @@ export function TrendView({ session, start }: { session: Session; start: number 
 
   // The intraday path is modelled (it ends at the live chain's totals) until the engine's
   // saved snapshots are wired in, so say so while the live feed is on.
-  const tag = isLiveFeed() ? " (sample)" : ""
+  const tag = isLiveFeed() && !live ? " (sample)" : day ? ` · ${day}` : ""
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="grid min-h-0 flex-1 gap-x-6 @4xl:grid-cols-2">

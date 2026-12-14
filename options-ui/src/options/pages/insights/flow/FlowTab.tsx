@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { FilterSelect, PillTabs } from "@/components/tv/controls"
-import { engineFiiDerivatives, engineFlows, engineFutures, useEngineVersion } from "@/data/engine"
-import { isLiveFeed, noOiChange, oiSince } from "@/data/live"
+import { engineFiiDerivatives, engineFlows, engineFutures, enginePcrSession, useEngineVersion } from "@/data/engine"
+import { isLiveFeed, liveCandles, noOiChange, oiSince } from "@/data/live"
 import { int, num, oiShort, signed } from "@/lib/format"
 import { useOptions } from "@/options/context"
 import { Term } from "@/options/Term"
@@ -76,6 +76,32 @@ export function FlowTab({ tabs }: { tabs: ReactNode }) {
   // the sample only while it has none for this index.
   const realFutures = engineFutures(u.symbol)
   const futuresLive = !!realFutures && realFutures.length > 1
+  // Through-the-day PCR and call/put OI from the engine's saved readings: today, or the
+  // last session after hours. The engine counts OI in shares; the page counts lots.
+  const pick = isLiveFeed() ? enginePcrSession(u.symbol) : null
+  const trend = useMemo(() => {
+    const pts = pick?.points.filter((p) => p.callOi !== null && p.putOi !== null)
+    if (!pts || pts.length < 2) return null
+    const bars = liveCandles(u.symbol) ?? []
+    const spotAt = (t: number) => {
+      let c = u.spot
+      for (const b of bars) if (b.time * 1000 <= t) c = b.close
+      return c
+    }
+    const lot = u.lotSize || 1
+    return {
+      ...session,
+      times: pts.map((p) => p.t / 1000),
+      spot: pts.map((p) => spotAt(p.t)),
+      pcrOi: pts.map((p) => p.pcr),
+      pcrVol: pts.map(() => NaN), // the engine stores no volume PCR: that line is left out
+      callOi: pts.map((p) => Math.round((p.callOi as number) / lot)),
+      putOi: pts.map((p) => Math.round((p.putOi as number) / lot)),
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, u.symbol, u.lotSize, eng])
+  const trendDay = pick && !pick.today ? pick.label : ""
+
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const allFutures = useMemo(() => (futuresLive ? realFutures : futuresSeries(u)), [u, eng])
   const futPoints = useMemo(() => {
@@ -196,7 +222,7 @@ export function FlowTab({ tabs }: { tabs: ReactNode }) {
       <StatBar items={stats} />
 
       <div className="flex min-h-0 flex-1 flex-col pt-2">
-        {inner === "trend" && <TrendView session={session} start={start} />}
+        {inner === "trend" && <TrendView session={trend ?? session} start={trend ? 0 : start} day={trendDay} live={!!trend} />}
 
         {inner === "strikes" && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">

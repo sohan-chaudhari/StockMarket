@@ -4,7 +4,7 @@ import { FilterSelect, PillTabs } from "@/components/tv/controls"
 import { ErrorBoundary } from "@/components/tv/ErrorBoundary"
 import { EXPIRIES, UNDERLYINGS } from "@/data/mock"
 import { feed, type Feed } from "@/data/live"
-import { engineAvailable, engineFutures, engineIvRank, engineVix } from "@/data/engine"
+import { engineAvailable, engineFutures, engineIvRank, enginePcrSession, engineVix } from "@/data/engine"
 import { portfolioSignedIn } from "@/data/portfolio"
 import { noOiChange } from "@/data/live"
 import { num, pct, toneClass } from "@/lib/format"
@@ -137,7 +137,9 @@ function liveParts(symbol: string): { live: string[]; sample: string[] } {
   } else {
     sample.push("model call & past calls, IV rank, IV history, FII/DII, futures OI, long/short (log in to see the engine's data)")
   }
-  sample.push("intraday PCR/OI/straddle history until the engine saves today's snapshots")
+  const sess = engineAvailable() ? enginePcrSession(symbol) : null
+  if (sess) live.push(sess.today ? "intraday PCR/OI/straddle (today)" : `intraday PCR/OI/straddle (last session, ${sess.label})`)
+  else sample.push("intraday PCR/OI/straddle history until the engine saves readings")
   if (portfolioSignedIn()) live.push("paper trades (in your LEVERAGE portfolio)")
   else sample.push("paper trading (sign in: trades go into your portfolio)")
   sample.push("Auto-Trade (switched off)")

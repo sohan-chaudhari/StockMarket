@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import type { EChartsCoreOption } from "echarts/core"
 import { isLiveFeed, liveCandles } from "@/data/live"
-import { engineCombos, engineFlows, engineIvRank, enginePcrToday, useEngineVersion } from "@/data/engine"
+import { engineCombos, engineFlows, engineIvRank, enginePcrSession, useEngineVersion } from "@/data/engine"
 import { EXPIRIES } from "@/data/mock"
 import { engineCall, engineHistory } from "@/options/shared/engineSignal"
 import { Layers, RotateCcw } from "lucide-react"
@@ -86,11 +86,11 @@ export function Overview() {
     const s = premiumSeries(u, expiry, { ce: atm, pe: atm }, path).map(Number)
     const g = premiumSeries(u, expiry, { ce: atm + wing, pe: atm - wing }, path).map(Number)
     const names = [`Straddle ${int(atm)}`, `Strangle ${int(atm - wing)}/${int(atm + wing)}`] as [string, string]
-    // Real premiums from the engine (nearest expiry only), today's points.
+    // Real premiums from the engine (nearest expiry only): today, or the last session after hours.
     if (isLiveFeed() && expiry.id === EXPIRIES[0]?.id) {
       const live = engineCombos(u.symbol, [[atm, atm], [atm + wing, atm - wing]])
-      const sv = live?.[String(atm)] ?? []
-      const gv = live?.[`${atm + wing}/${atm - wing}`] ?? []
+      const sv = live?.series[String(atm)] ?? []
+      const gv = live?.series[`${atm + wing}/${atm - wing}`] ?? []
       if (sv.length >= 2) {
         const bars = liveCandles(u.symbol) ?? []
         const spotAt = (t: number) => {
@@ -103,10 +103,10 @@ export function Overview() {
           for (const p of gv) if (p.t <= t) v = p.v
           return v ?? NaN
         }
-        return { live: true, times: sv.map((p) => istTime(p.t / 1000)), straddle: sv.map((p) => p.v), strangle: sv.map((p) => gAt(p.t)), spot: sv.map((p) => spotAt(p.t)), names }
+        return { live: true, day: live && !live.today ? live.label : "", times: sv.map((p) => istTime(p.t / 1000)), straddle: sv.map((p) => p.v), strangle: sv.map((p) => gAt(p.t)), spot: sv.map((p) => spotAt(p.t)), names }
       }
     }
-    return { live: false, times: path.map((t) => t.label), straddle: s, strangle: g, spot: path.map((t) => Math.round(t.spot)), names }
+    return { live: false, day: "", times: path.map((t) => t.label), straddle: s, strangle: g, spot: path.map((t) => Math.round(t.spot)), names }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [u, expiry, strCentre, wingSteps, eng])
   const straddleChart = useCallback((box: Box) => straddleDayOption(combo, box), [combo])
@@ -129,9 +129,10 @@ export function Overview() {
     },
     [chain, atm, u.step, u.spot, u.symbol, measure, levels.ceiling, levels.floor],
   )
-  // Today's PCR from the engine's snapshots when it has them; the sample day otherwise.
+  // PCR from the engine's snapshots: today, or the last session after hours; the sample otherwise.
+  const pcrPick = isLiveFeed() ? enginePcrSession(u.symbol) : null
   const pcrSession = useMemo(() => {
-    const pts = isLiveFeed() ? enginePcrToday(u.symbol) : null
+    const pts = pcrPick?.points
     if (!pts) return null
     const bars = liveCandles(u.symbol) ?? []
     const spotAt = (t: number) => {
@@ -142,6 +143,7 @@ export function Overview() {
     return { ...session, times: pts.map((p) => p.t / 1000), pcrOi: pts.map((p) => p.pcr), spot: pts.map((p) => spotAt(p.t)) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, u.symbol, eng])
+  const pcrDay = pcrPick && !pcrPick.today ? pcrPick.label : ""
   const pcrS = pcrSession ?? session
   const pcrSample = isLiveFeed() && !pcrSession
   const pcrChart = useCallback((box: Box) => pcrDayOption(pcrS, box), [pcrS])
@@ -295,7 +297,7 @@ export function Overview() {
       case "pcr":
         return (
           <Tile
-            title={pcrSample ? "PCR today (sample)" : "PCR today"}
+            title={pcrSample ? "PCR today (sample)" : pcrDay ? `PCR · ${pcrDay}` : "PCR today"}
             hint="Put-call ratio (blue, left scale) with the index (grey) behind it. A rising PCR means more puts are being written, which usually supports the index. Dashed line = 1.0."
             ctl={ctl}
             onOpen={() => go("insights", "flow")}
@@ -308,7 +310,7 @@ export function Overview() {
         const step = (d: number) => setStrOffset(Math.max(-10, Math.min(10, strOffset + d)))
         return (
           <Tile
-            title={isLiveFeed() && !combo.live ? "Straddle & strangle (sample)" : "Straddle & strangle"}
+            title={isLiveFeed() && !combo.live ? "Straddle & strangle (sample)" : combo.day ? `Straddle & strangle · ${combo.day}` : "Straddle & strangle"}
             hint={`Combined price of the ${int(strCentre)} call + put (straddle) and of the strangle ${int(Number(wingSteps) * u.step)} points out each side, through the day. Falling = option sellers winning; rising = buyers winning. Use the arrows to move the strike.`}
             ctl={ctl}
             onOpen={() => go("strategies", "straddle")}
