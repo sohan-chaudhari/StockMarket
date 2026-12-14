@@ -79,3 +79,22 @@ def test_feed_mode_disables_angelone_only_jobs(monkeypatch):
     assert not ids & set(job_registry.FEED_DISABLED_JOBS)
     assert "signal_cycle" in ids
     assert sched.get_job("fetch_greeks").trigger.interval.total_seconds() == 20
+
+
+def test_futures_tokens_answered_from_backend_others_stay_missing():
+    import threading
+    c = feed.LeverageFeedClient.__new__(feed.LeverageFeedClient)
+    c._lock = threading.Lock()
+    c._md = {"111": {"ltp": 5.0}}
+    quotes = {"NIFTY": {"token": "58875", "ltp": 26010.5, "oi": 14500000, "volume": 90000},
+              "BANKNIFTY": {"token": "58872", "ltp": 0, "oi": 0}}
+    c._get = lambda path, **p: quotes[p["underlying"]]
+    out = c.get_batch_market_data("NFO", ["111", "58875", "58872", "999"])
+    assert out["111"] == {"ltp": 5.0}
+    assert out["58875"]["oi"] == 14500000 and out["58875"]["ltp"] == 26010.5
+    assert "58872" not in out and "999" not in out      # unpriced / unknown
+
+
+def test_futures_oi_job_runs_in_feed_mode(monkeypatch):
+    from scripts.engine import job_registry
+    assert "fetch_futures_oi" not in job_registry.FEED_DISABLED_JOBS

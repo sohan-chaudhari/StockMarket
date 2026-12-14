@@ -44,7 +44,8 @@ JOBS_DEF = [
 
 # Off in ENGINE_FEED=leverage mode (see create_scheduler).
 FEED_DISABLED_JOBS = (
-    "fetch_historical_all", "persist_live_candles", "fetch_futures_oi",
+    # fetch_futures_oi runs: the feed client answers futures via /api/options/futures.
+    "fetch_historical_all", "persist_live_candles",
     "compute_vol_surface", "eod_backfill",
 )
 

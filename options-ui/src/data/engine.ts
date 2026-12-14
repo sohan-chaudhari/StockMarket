@@ -51,6 +51,32 @@ export interface FlowDay {
   dii: number
 }
 
+/** FII net in index/stock futures and options for one session, ₹ crore. */
+export interface FiiDerivatives {
+  date: string // "11 Dec"
+  items: { label: string; value: number }[]
+}
+
+export interface PartyRow {
+  name: string
+  long: number // contracts
+  short: number
+  netChg: number // change in (long - short) vs the previous session
+}
+
+/** NSE participant-wise index options OI (calls and puts), latest session. */
+export interface PartyPositions {
+  date: string
+  calls: PartyRow[]
+  puts: PartyRow[]
+}
+
+export interface IvDay {
+  date: string // "11 Dec"
+  iv: number // ATM IV, %
+  vix: number | null
+}
+
 export interface IvRank {
   rank: number
   percentile: number
@@ -67,6 +93,16 @@ interface PerSymbol {
   latestAt: number
   ivRank: IvRank | null
   pcr: PcrPoint[] | null
+  ivHistory?: IvDay[] | null
+  futures?: FuturesPoint[] | null
+}
+
+/** Near-month futures OI + price, one reading per 15-minute slot (last in the slot). */
+export interface FuturesPoint {
+  day: string // "11 Dec"
+  time: string // "14:15" IST, slot start
+  oi: number
+  price: number
 }
 
 /* ---------------- store ---------------- */
@@ -79,6 +115,8 @@ let version = 0
 let available: boolean | null = null // null = not asked yet; false = no login / engine down
 let archive: EngineSignal[] | null = null
 let flows: FlowDay[] | null = null
+let fiiDerivs: FiiDerivatives | null = null
+let positions: PartyPositions | null = null
 let vix: number | null = null
 const bySymbol = new Map<string, PerSymbol>()
 const listeners = new Set<() => void>()
@@ -265,6 +303,92 @@ export function toFlows(payload: any): FlowDay[] {
   return out
 }
 
+/** Weekday rows, oldest first, with sessions that only repeat the previous one removed. */
+function sessions(payload: any): any[] {
+  const rows = (Array.isArray(payload?.history) ? payload.history : [])
+    .filter((r: any) => /^\d{4}-\d{2}-\d{2}$/.test(String(r?.trade_date || "")))
+    .filter((r: any) => {
+      const d = new Date(String(r.trade_date) + "T00:00:00Z").getUTCDay()
+      return d !== 0 && d !== 6
+    })
+    .sort((a: any, b: any) => (a.trade_date < b.trade_date ? -1 : 1))
+  const out: any[] = []
+  for (const r of rows) {
+    const prev = out[out.length - 1]
+    if (prev && prev.trade_date === r.trade_date) continue
+    if (prev && num(prev.fii_net) === num(r.fii_net) && num(prev.dii_net) === num(r.dii_net)) continue
+    out.push(r)
+  }
+  return out
+}
+
+const dayLabel = (iso: string) => {
+  const [, m, d] = iso.split("-").map(Number)
+  return `${d} ${MONTHS[m - 1]}`
+}
+
+export function toFiiDerivatives(payload: any): FiiDerivatives | null {
+  const rows = sessions(payload)
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i]
+    const items = [
+      { label: "Index futures", value: num(r.fii_index_futures_cr) },
+      { label: "Index options", value: num(r.fii_index_options_cr) },
+      { label: "Stock futures", value: num(r.fii_stock_futures_cr) },
+      { label: "Stock options", value: num(r.fii_stock_options_cr) },
+    ]
+    if (items.every((x) => x.value !== null)) return { date: dayLabel(r.trade_date), items: items as { label: string; value: number }[] }
+  }
+  return null
+}
+
+const PARTIES: [string, string][] = [["fii", "FII"], ["dii", "DII"], ["pro", "Pro"], ["client", "Retail"]]
+
+export function toPositions(payload: any): PartyPositions | null {
+  const rows = sessions(payload).filter((r) => r?.fii_options_oi && typeof r.fii_options_oi === "object")
+  const cur = rows[rows.length - 1]
+  if (!cur) return null
+  const prev = rows[rows.length - 2]
+  const side = (kind: "call" | "put"): PartyRow[] =>
+    PARTIES.map(([key, name]) => {
+      const p = cur.fii_options_oi[key] ?? {}
+      const q = prev?.fii_options_oi?.[key] ?? null
+      const long = num(p[`${kind}_long`]) ?? 0
+      const short = num(p[`${kind}_short`]) ?? 0
+      const before = q ? (num(q[`${kind}_long`]) ?? 0) - (num(q[`${kind}_short`]) ?? 0) : null
+      return { name, long, short, netChg: before === null ? 0 : long - short - before }
+    })
+  return { date: dayLabel(cur.trade_date), calls: side("call"), puts: side("put") }
+}
+
+export function toIvHistory(payload: any): IvDay[] {
+  return (Array.isArray(payload?.rows) ? payload.rows : [])
+    .map((r: any) => ({ date: String(r.date || ""), iv: num(r.atm_iv), vix: num(r.vix) }))
+    .filter((r: any) => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.iv !== null && r.iv > 0)
+    .map((r: any) => ({ date: dayLabel(r.date), iv: r.iv as number, vix: r.vix }))
+}
+
+export function toFutures(payload: any): FuturesPoint[] {
+  const slots = new Map<number, FuturesPoint>()
+  for (const r of Array.isArray(payload?.series) ? payload.series : []) {
+    // The engine sends naive UTC ("2026-11-30T03:47:10" = 09:17 IST): mark it UTC.
+    const raw = String(r?.time || "")
+    const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : raw + "Z")
+    const oi = num(r?.oi)
+    const price = num(r?.price)
+    if (!Number.isFinite(t) || !oi || !price || oi <= 0 || price <= 0) continue
+    const ist = new Date(t + 5.5 * 3600_000)
+    const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes()
+    if (mins < 555 || mins > 930 || ist.getUTCDay() === 0 || ist.getUTCDay() === 6) continue
+    const slot = Math.floor(mins / 15) * 15
+    const key = Math.floor(t / 86_400_000) * 10_000 + slot
+    const day = `${ist.getUTCDate()} ${MONTHS[ist.getUTCMonth()]}`
+    const time = `${String(Math.floor(slot / 60)).padStart(2, "0")}:${String(slot % 60).padStart(2, "0")}`
+    slots.set(key, { day, time, oi, price }) // series is ascending: the last reading wins
+  }
+  return [...slots.entries()].sort((a, b) => a[0] - b[0]).map(([, p]) => p)
+}
+
 export function toPcr(payload: any): PcrPoint[] {
   const rows = Array.isArray(payload?.history) ? payload.history : []
   return rows
@@ -289,7 +413,11 @@ async function loadSignal(symbol: string) {
 async function loadSlow() {
   const jobs: Promise<unknown>[] = [
     engineGet("signal_archive").then((rows) => (archive = toArchive(rows))),
-    engineGet("analytics/fii-dii").then((p) => (flows = toFlows(p))),
+    engineGet("analytics/fii-dii").then((p) => {
+      flows = toFlows(p)
+      fiiDerivs = toFiiDerivatives(p)
+      positions = toPositions(p)
+    }),
     engineGet("status").then((st) => {
       const v = num(st?.vix ?? st?.india_vix ?? st?.data?.vix)
       vix = v && v > 0 ? v : vix
@@ -302,6 +430,8 @@ async function loadSlow() {
         slot(sym).ivRank = rank === null ? null : { rank: Math.round(rank), percentile: Math.round(num(p?.iv_percentile) ?? rank), days: num(p?.history_days) ?? 0 }
       }),
       engineGet(`analytics/flow/${sym}/history`).then((p) => (slot(sym).pcr = toPcr(p))),
+      engineGet(`analytics/iv-history/${sym}`).then((p) => (slot(sym).ivHistory = toIvHistory(p))),
+      engineGet(`analytics/futures-oi/${sym}?hours=360`).then((p) => (slot(sym).futures = toFutures(p))),
     )
   }
   await Promise.allSettled(jobs)
@@ -334,6 +464,12 @@ export const engineIvRank = (symbol: string) => bySymbol.get(symbol)?.ivRank ?? 
 export const enginePcr = (symbol: string) => bySymbol.get(symbol)?.pcr ?? null
 export const engineVix = () => vix
 export const engineFlows = () => flows
+export const engineFiiDerivatives = () => fiiDerivs
+export const enginePositions = () => positions
+/** Daily ATM IV (broken readings removed by the engine), oldest first; null until loaded. */
+/** Futures OI + price in 15-minute slots (null until loaded; [] = engine has none). */
+export const engineFutures = (symbol: string) => bySymbol.get(symbol)?.futures ?? null
+export const engineIvHistory = (symbol: string) => bySymbol.get(symbol)?.ivHistory ?? null
 export function engineArchive(symbol: string): EngineSignal[] | null {
   return archive ? archive.filter((s) => symbolOfStrike(s.strike) === symbol) : null
 }

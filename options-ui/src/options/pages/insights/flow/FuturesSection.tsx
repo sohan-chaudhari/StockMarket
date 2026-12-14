@@ -20,7 +20,7 @@ export function futuresRead(points: FuturePoint[]) {
 }
 
 /** Futures open interest and price. Window comes from the page toolbar. */
-export function FuturesCard({ points, span, symbolNote }: { points: FuturePoint[]; span: "1" | "3" | "10"; symbolNote: string }) {
+export function FuturesCard({ points, span, symbolNote, live = false }: { points: FuturePoint[]; span: "1" | "3" | "10"; symbolNote: string; live?: boolean }) {
   const read = useMemo(() => futuresRead(points), [points])
 
   const option = useMemo(() => {
@@ -57,7 +57,7 @@ export function FuturesCard({ points, span, symbolNote }: { points: FuturePoint[
 
   const hint = `${BUILD[read.build].label}, ${read.bullish ? "often read as bullish" : "often read as bearish"}. ${symbolNote}`
   return (
-    <Card className="min-h-0" title={isLiveFeed() ? "Futures open interest (sample)" : "Futures open interest"} hint={hint} actions={<span className="t-micro shrink-0 font-normal">OI {pct(read.oiPct, 1)}</span>}>
+    <Card className="min-h-0" title={isLiveFeed() && !live ? "Futures open interest (sample)" : "Futures open interest"} hint={hint} actions={<span className="t-micro shrink-0 font-normal">OI {pct(read.oiPct, 1)}</span>}>
       <EChart option={option} height="100%" className="h-full min-h-[180px] flex-1" label="Futures open interest and futures price" />
     </Card>
   )

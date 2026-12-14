@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react"
 import { FilterSelect, PillTabs } from "@/components/tv/controls"
-import { noOiChange, oiSince } from "@/data/live"
+import { engineFiiDerivatives, engineFlows, engineFutures, useEngineVersion } from "@/data/engine"
+import { isLiveFeed, noOiChange, oiSince } from "@/data/live"
 import { int, num, oiShort, signed } from "@/lib/format"
 import { useOptions } from "@/options/context"
 import { Term } from "@/options/Term"
@@ -65,15 +66,31 @@ export function FlowTab({ tabs }: { tabs: ReactNode }) {
   const putChg = sum(chain.map((r) => r.pe.oiChg))
   const added = today.reduce((a, b) => (b.oiChg > a.oiChg ? b : a))
 
-  const fii = useMemo(() => fiiDiiHistory().at(-1)!, [])
+  const eng = useEngineVersion()
+  // Latest real FII/DII session from the engine when it answers; the sample otherwise.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fii = useMemo(() => engineFlows()?.at(-1) ?? fiiDiiHistory().at(-1)!, [eng])
   const fiiAgrees = tone !== "watch" && (fii.fii >= 0) === (tone === "up")
 
-  const allFutures = useMemo(() => futuresSeries(u), [u])
-  const futPoints = useMemo(() => allFutures?.slice(-Number(futSpan) * SLOTS_PER_DAY) ?? [], [allFutures, futSpan])
+  // Real near-month futures OI from the engine (our AngelOne key, via the backend);
+  // the sample only while it has none for this index.
+  const realFutures = engineFutures(u.symbol)
+  const futuresLive = !!realFutures && realFutures.length > 1
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const allFutures = useMemo(() => (futuresLive ? realFutures : futuresSeries(u)), [u, eng])
+  const futPoints = useMemo(() => {
+    if (!allFutures) return []
+    if (!futuresLive) return allFutures.slice(-Number(futSpan) * SLOTS_PER_DAY)
+    const days = [...new Set(allFutures.map((p) => p.day))].slice(-Number(futSpan))
+    return allFutures.filter((p) => days.includes(p.day))
+  }, [allFutures, futSpan, futuresLive])
   const fut = useMemo(() => futuresRead(futPoints), [futPoints])
   const futNote = fut && Math.abs(fut.jump.change) >= 2 ? `Largest OI shift ${fut.jump.to.time}: ${signed(fut.jump.change, 1)}% in 15 min.` : ""
   const futPos = POSITIONS_BY_PARTY.futures[0]
   const longShare = (futPos.long / (futPos.long + futPos.short)) * 100
+  // NSE's participant data has no FII futures long/short split; its FII index-futures
+  // money (₹ crore, latest session) is real, so that is shown instead.
+  const fiiFut = engineFiiDerivatives()?.items.find((x) => x.label === "Index futures") ?? null
   const verb = (v: number) => (v >= 0 ? "buying" : "selling")
 
   const headline = {
@@ -128,7 +145,9 @@ export function FlowTab({ tabs }: { tabs: ReactNode }) {
             { label: "Futures OI", value: fut ? oiShort(fut.last.oi) : "—", sub: fut ? `${int(fut.last.oi)} contracts` : "NIFTY, BANKNIFTY only" },
             { label: "Futures OI change", value: fut ? `${signed(fut.oiPct, 1)}%` : "—", tone: fut ? (fut.oiPct >= 0 ? ("up" as const) : ("down" as const)) : undefined, sub: "Over this window" },
             { label: "FII cash today", value: signedCr(fii.fii), tone: fii.fii >= 0 ? ("up" as const) : ("down" as const), sub: fii.fii >= 0 ? "Net buyers" : "Net sellers" },
-            { label: "FII futures long share", value: `${num(longShare, 1)}%`, tone: longShare >= 50 ? ("up" as const) : ("down" as const), sub: "Of their index futures" },
+            fiiFut
+              ? { label: "FII index futures", value: signedCr(fiiFut.value), tone: fiiFut.value >= 0 ? ("up" as const) : ("down" as const), sub: "Net, latest session" }
+              : { label: `FII futures long share${isLiveFeed() ? " (sample)" : ""}`, value: `${num(longShare, 1)}%`, tone: longShare >= 50 ? ("up" as const) : ("down" as const), sub: "Of their index futures" },
           ]
 
   return (
@@ -193,7 +212,7 @@ export function FlowTab({ tabs }: { tabs: ReactNode }) {
         {inner === "positioning" && (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="grid min-h-0 flex-1 gap-x-6 @4xl:grid-cols-2">
-              <FuturesCard points={futPoints} span={futSpan} symbolNote={futNote} />
+              <FuturesCard points={futPoints} span={futSpan} symbolNote={futNote} live={futuresLive} />
               <FiiCard days={Number(fiiSpan)} />
             </div>
             <div className="grid shrink-0 gap-x-6 gap-y-3 @4xl:h-[236px] @4xl:grid-cols-3">

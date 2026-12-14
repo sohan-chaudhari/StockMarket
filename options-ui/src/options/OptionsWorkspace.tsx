@@ -4,7 +4,7 @@ import { FilterSelect, PillTabs } from "@/components/tv/controls"
 import { ErrorBoundary } from "@/components/tv/ErrorBoundary"
 import { EXPIRIES, UNDERLYINGS } from "@/data/mock"
 import { feed, type Feed } from "@/data/live"
-import { engineAvailable, engineIvRank, engineVix } from "@/data/engine"
+import { engineAvailable, engineFutures, engineIvRank, engineVix } from "@/data/engine"
 import { noOiChange } from "@/data/live"
 import { num, pct, toneClass } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -103,8 +103,8 @@ export function OptionsWorkspace() {
       {/* While live data is on, say plainly which panels are still examples. */}
       {(feed().state === "live" || feed().state === "stale") && page !== "chain" && (
         <p className="t-micro border-b border-border py-1 text-secondary-text" role="note">
-          <b className="text-foreground">Live:</b> {liveParts().live.join(", ")}.{" "}
-          <b className="text-amber-500">Sample, not market data yet:</b> {liveParts().sample.join(", ")}.
+          <b className="text-foreground">Live:</b> {liveParts(u.symbol).live.join(", ")}.{" "}
+          <b className="text-amber-500">Sample, not market data yet:</b> {liveParts(u.symbol).sample.join(", ")}.
         </p>
       )}
 
@@ -125,12 +125,17 @@ export function OptionsWorkspace() {
 }
 
 /** Which parts of the page are live right now (the engine needs the site login). */
-function liveParts(): { live: string[]; sample: string[] } {
+function liveParts(symbol: string): { live: string[]; sample: string[] } {
   const live = ["index price & candles", "option chain", "Greeks", "OI", "PCR", "max pain", "floor/ceiling", "expected move", "current straddle prices"]
   const sample: string[] = []
   ;(noOiChange() ? sample : live).push("OI change")
-  if (engineAvailable()) live.push("model call & past calls", "VIX", "IV rank", "FII/DII cash flows")
-  else sample.push("model call & past calls (log in to see the engine's calls)", "IV rank", "FII/DII")
-  sample.push("intraday PCR/OI/straddle history until the engine saves its snapshots", "IV history, futures OI, FII derivatives & long/short positions on Insights", "paper trading")
+  if (engineAvailable()) {
+    live.push("model call & past calls", "VIX", "IV rank & IV history", "FII/DII cash and F&O", "options long/short by participant")
+    const fut = engineFutures(symbol)
+    ;(fut && fut.length > 1 ? live : sample).push(fut && fut.length > 1 ? "futures OI" : "futures OI until today's first readings")
+  } else {
+    sample.push("model call & past calls, IV rank, IV history, FII/DII, futures OI, long/short (log in to see the engine's data)")
+  }
+  sample.push("intraday PCR/OI/straddle history until the engine saves today's snapshots", "paper trading")
   return { live, sample }
 }

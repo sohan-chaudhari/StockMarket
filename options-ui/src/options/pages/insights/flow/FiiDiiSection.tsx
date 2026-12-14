@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { engineFlows, useEngineVersion } from "@/data/engine"
+import { engineFiiDerivatives, engineFlows, useEngineVersion } from "@/data/engine"
 import { isLiveFeed } from "@/data/live"
 import { chartTheme, EChart } from "@/components/tv/EChart"
 import { int } from "@/lib/format"
@@ -62,18 +62,23 @@ export function FiiCard({ days }: { days: number }) {
 
 /** Where FII put money today: index and stock futures and options. */
 export function FiiSegmentsCard() {
+  const eng = useEngineVersion()
+  // The latest session's real FII F&O split from the engine (NSE data); the sample otherwise.
+  const real = engineFiiDerivatives()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => real?.items ?? FII_SEGMENTS, [eng])
   const segments = useMemo(() => {
     const t = chartTheme()
     return {
       grid: { left: 8, right: 64, top: 4, bottom: 4, containLabel: true },
       tooltip: { ...t.tooltip, trigger: "item", valueFormatter: (v: number) => signedCr(v) },
       xAxis: { type: "value", ...t.axis, axisLine: { show: false }, axisLabel: { show: false }, splitLine: { show: false } },
-      yAxis: { type: "category", inverse: true, data: FII_SEGMENTS.map((s) => s.label), ...t.axis, splitLine: { show: false } },
+      yAxis: { type: "category", inverse: true, data: rows.map((s) => s.label), ...t.axis, splitLine: { show: false } },
       series: [
         {
           type: "bar",
           barWidth: 12,
-          data: FII_SEGMENTS.map((s) => ({
+          data: rows.map((s) => ({
             value: s.value,
             itemStyle: { color: s.value >= 0 ? t.green : t.red },
             label: { show: true, position: s.value >= 0 ? "right" : "left", formatter: signedCr(s.value), color: t.fg, fontFamily: t.mono, fontSize: 11 },
@@ -82,9 +87,9 @@ export function FiiSegmentsCard() {
         },
       ],
     }
-  }, [])
+  }, [rows])
   return (
-    <Card className="min-h-0" title={isLiveFeed() ? "FII futures and options today (sample)" : "FII futures and options today"} hint="₹ crore, net. Green is buying, red is selling.">
+    <Card className="min-h-0" title={real ? `FII futures and options · ${real.date}` : isLiveFeed() ? "FII futures and options today (sample)" : "FII futures and options today"} hint="₹ crore, net. Green is buying, red is selling.">
       <EChart option={segments} height="100%" className="h-full min-h-[120px] flex-1" label="FII net in index and stock futures and options" />
     </Card>
   )

@@ -4,17 +4,24 @@ import { PillTabs } from "@/components/tv/controls"
 import { num, oiShort, toneClass } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Card, signedOi } from "../common"
+import { enginePositions, useEngineVersion } from "@/data/engine"
 import { POSITIONS_BY_PARTY, type Instrument } from "../data/market"
 
 /** Long vs short open positions by participant type. */
 export function PositionsCard() {
-  const [instrument, setInstrument] = useState<Instrument>("futures")
+  useEngineVersion()
+  // NSE participant-wise index OPTIONS OI from the engine (calls and puts only:
+  // its source has no futures split, so the Futures tab is hidden on real data).
+  const real = enginePositions()
+  const [picked, setInstrument] = useState<Instrument>("futures")
+  const instrument: Instrument = real && picked === "futures" ? "calls" : picked
+  const parties = real && instrument !== "futures" ? real[instrument] : POSITIONS_BY_PARTY[instrument]
   const verbs = instrument === "futures" ? ["Long", "Short"] : ["Bought", "Sold"]
   return (
     <Card
       className="min-h-0"
-      title={isLiveFeed() ? "Long vs short positions (sample)" : "Long vs short positions"}
-      hint="Who holds which side in index contracts."
+      title={real ? `Long vs short positions · ${real.date}` : isLiveFeed() ? "Long vs short positions (sample)" : "Long vs short positions"}
+      hint={real ? "Who holds which side in index options (NSE participant data, contracts)." : "Who holds which side in index contracts."}
       actions={
         <PillTabs<Instrument>
           size="sm"
@@ -22,7 +29,7 @@ export function PositionsCard() {
           value={instrument}
           onChange={setInstrument}
           options={[
-            { value: "futures", label: "Futures" },
+            ...(real ? [] : [{ value: "futures" as Instrument, label: "Futures" }]),
             { value: "calls", label: "Calls" },
             { value: "puts", label: "Puts" },
           ]}
@@ -30,7 +37,7 @@ export function PositionsCard() {
       }
     >
       <ul className="min-h-0 flex-1 overflow-auto">
-        {POSITIONS_BY_PARTY[instrument].map((p) => {
+        {parties.map((p) => {
           const share = (p.long / (p.long + p.short)) * 100
           return (
             <li key={p.name} className="border-b border-border py-2">

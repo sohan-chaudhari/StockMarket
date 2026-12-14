@@ -499,8 +499,10 @@ def get_iv_rank(symbol):
         if flow:
             current_iv = (flow.get("iv_skew") or {}).get("atm_iv")
 
+    from src.strategies.iv_clean import clean_iv_rows
     history_rows = engine_state.engine.db.load_iv_history(symbol, days=_limit_param(default=365, max_limit=730))
-    historical_series = [float(r["atm_iv"]) for r in history_rows if r.get("atm_iv") is not None]
+    # Broken daily readings (e.g. 0.94%) are dropped first: they set the range floor.
+    historical_series = [float(r["atm_iv"]) for r in reversed(clean_iv_rows(history_rows))]
 
     if current_iv is None:
         if not historical_series:
@@ -514,6 +516,24 @@ def get_iv_rank(symbol):
     regime = detect_iv_regime(intraday_rows)
 
     return jsonify({"symbol": symbol, "history_days": len(historical_series), "iv_regime": regime, **rank})
+
+
+@analytics_bp.route("/iv-history/<symbol>", methods=["GET"])
+@auth.require_auth
+def get_iv_history(symbol):
+    """Daily ATM IV (and VIX) per session, oldest first, broken readings removed."""
+    symbol, err = _validate_symbol(symbol)
+    if err:
+        return err
+    from src.strategies.iv_clean import clean_iv_rows
+    raw = engine_state.engine.db.load_iv_history(symbol, days=_limit_param(default=365, max_limit=730)) or []
+    rows = clean_iv_rows(raw)
+    return jsonify({
+        "symbol": symbol,
+        "dropped": len(raw) - len(rows),
+        "rows": [{"date": str(r["trade_date"])[:10], "atm_iv": float(r["atm_iv"]),
+                  "vix": float(r["vix"]) if r.get("vix") is not None else None} for r in rows],
+    })
 
 
 @analytics_bp.route("/fii-dii", methods=["GET"])
@@ -1038,7 +1058,7 @@ def get_futures_oi(symbol):
         return jsonify({"error": f"Futures OI is only tracked for {sorted(FUTURES_OI_SYMBOLS)}"}), 400
 
     try:
-        hours = min(max(int(request.args.get("hours", 8)), 1), 72)
+        hours = min(max(int(request.args.get("hours", 8)), 1), 360)  # the Options page shows up to 10 sessions
     except (TypeError, ValueError):
         hours = 8
 

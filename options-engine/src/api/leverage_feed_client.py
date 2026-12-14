@@ -242,7 +242,28 @@ class LeverageFeedClient:
 
     def get_batch_market_data(self, exchange, tokens, apply_paise_conversion=False):
         with self._lock:
-            return {str(t): dict(self._md[str(t)]) for t in tokens if str(t) in self._md}
+            out = {str(t): dict(self._md[str(t)]) for t in tokens if str(t) in self._md}
+        missing = {str(t) for t in tokens} - set(out)
+        if missing and str(exchange).upper() == "NFO":
+            out.update(self._futures_quotes(missing))
+        return out
+
+    def _futures_quotes(self, tokens) -> dict:
+        """Near-month NIFTY/BANKNIFTY futures from the backend (`/api/options/futures`,
+        one paced AngelOne call per 20 s there). Only tokens that ARE those
+        contracts are answered; anything else stays missing, as before."""
+        out = {}
+        for und in ("NIFTY", "BANKNIFTY"):
+            try:
+                q = self._get("/api/options/futures", underlying=und)
+            except Exception as exc:
+                logger.debug("[LEVERAGE-FEED] futures %s: %s", und, exc)
+                continue
+            tok = str((q or {}).get("token") or "")
+            if tok in tokens and q.get("ltp"):
+                out[tok] = {"ltp": float(q["ltp"]), "oi": int(q.get("oi") or 0),
+                            "volume": int(q.get("volume") or 0), "close": q.get("prev_close")}
+        return out
 
     def get_ltp(self, exchange, token):
         token = str(token)

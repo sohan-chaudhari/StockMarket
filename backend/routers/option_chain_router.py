@@ -304,6 +304,30 @@ def get_contract_quote(
     return _run(live_svc.contract_quote, symbol=symbol)
 
 
+@router.get("/futures", summary="Near-month index futures quote (price + OI)")
+@limiter.limit("60/minute")
+def get_futures(
+    request: Request,
+    underlying: str = Query(..., max_length=16, description="NIFTY or BANKNIFTY"),
+):
+    """Near-month NIFTY/BANKNIFTY futures: LTP, open interest, volume.
+
+    One paced provider call per underlying per 20 s, shared by every caller
+    (the Options page and the options engine in feed mode).
+    """
+    import option_futures
+
+    def _q():
+        try:
+            return option_futures.futures_quote(underlying)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    return _run(_q)
+
+
 @router.get("/live-status", summary="Live provider state (no market data)")
 @limiter.limit("120/minute")
 def get_live_status(request: Request):

@@ -1,5 +1,5 @@
 import { isLiveFeed } from "@/data/live"
-import { engineIvRank, useEngineVersion } from "@/data/engine"
+import { engineIvHistory, engineIvRank, useEngineVersion } from "@/data/engine"
 import { useMemo, useState, type ReactNode } from "react"
 import { ArrowRight } from "lucide-react"
 import { PillTabs } from "@/components/tv/controls"
@@ -22,8 +22,21 @@ export function VolatilityTab({ tabs }: { tabs: ReactNode }) {
   // With the engine connected, rank and percentile are the engine's (from its N-day IV
   // history); the modelled low/high are then hidden rather than shown as if real.
   const real = engineIvRank(u.symbol)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const iv = useMemo(() => (real ? { ...model, percentile: real.percentile } : model), [model, eng])
+  // Real daily ATM IV from the engine (broken days removed): the chart, and the
+  // low/high of the range, then come from it.
+  const realHist = engineIvHistory(u.symbol)
+  const iv = useMemo(() => {
+    if (!real) return model
+    const hist = realHist && realHist.length >= 5 ? realHist.map((d) => ({ label: d.date, iv: d.iv })) : null
+    const vals = hist ? hist.map((h) => h.iv) : null
+    return {
+      ...model,
+      percentile: real.percentile,
+      ...(hist && vals ? { history: hist, low: Math.min(...vals), high: Math.max(...vals) } : {}),
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model, eng])
+  const histReal = !!real && !!realHist && realHist.length >= 5
   const span = real ? `${real.days}-day` : "52-week"
   const skew = useMemo(() => skewData(u, chain), [u, chain])
 
@@ -93,8 +106,8 @@ export function VolatilityTab({ tabs }: { tabs: ReactNode }) {
         <div className="flex min-h-0 flex-1 flex-col gap-4 @4xl:flex-row">
           <Card
             className="min-h-0 flex-1"
-            title={isLiveFeed() ? "IV history (sample)" : "IV history"}
-            hint={range === "today" ? "How option prices moved through today's session." : "Shaded: bottom and top 35% of the 1-year range, labelled Cheap and Expensive."}
+            title={isLiveFeed() && (!histReal || range === "today") ? "IV history (sample)" : "IV history"}
+            hint={range === "today" ? "How option prices moved through today's session." : `Shaded: bottom and top 35% of the ${span} range, labelled Cheap and Expensive.`}
             actions={<Legend className="mt-0" items={[{ color: "muted", label: "Dashed: today's close" }]} />}
           >
             <EChart option={history} height="100%" className="h-full min-h-[240px] flex-1" label="At-the-money implied volatility over time" />
@@ -109,10 +122,10 @@ export function VolatilityTab({ tabs }: { tabs: ReactNode }) {
               </div>
               <div className="t-micro mt-2 flex justify-between font-normal">
                 <span>
-                  Cheap{!real && <> · <span className="ui-mono">{num(iv.low, 1)}%</span></>}
+                  Cheap{(!real || histReal) && <> · <span className="ui-mono">{num(iv.low, 1)}%</span></>}
                 </span>
                 <span>
-                  {!real && <><span className="ui-mono">{num(iv.high, 1)}%</span> · </>}Expensive
+                  {(!real || histReal) && <><span className="ui-mono">{num(iv.high, 1)}%</span> · </>}Expensive
                 </span>
               </div>
               <Button type="button" variant="outline" size="sm" className="t-label mt-3 !bg-transparent hover:!bg-[var(--bg-elevated)]" onClick={() => go("strategies")}>
