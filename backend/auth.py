@@ -648,7 +648,12 @@ def send_password_reset_confirmation_email(email: str, name: Optional[str] = Non
 
 # ==================== AUTH DEPENDENCIES ====================
 
-async def get_current_user(
+# A plain `def` on purpose: the body does blocking DB queries (blacklist + user).
+# As `async def` they ran ON the event loop, so every signed-in request froze the
+# whole server for its DB round trips (~0.5-1 s against the remote workspace DB,
+# 57 s once when a pooled connection had died; 2026-12-14). FastAPI runs a sync
+# dependency in its worker threads instead.
+def get_current_user(
     request: Request,
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db)

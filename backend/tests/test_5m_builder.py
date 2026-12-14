@@ -1,7 +1,11 @@
 import unittest
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
+
+# 10:00 IST as a true epoch on any host (naive .timestamp() + 19800 only meant
+# 10:00 IST on a UTC machine; on an IST machine it was 15:30, after the close).
+_IST = timezone(timedelta(hours=5, minutes=30))
 
 from aggregator import Live5mBuilder, PendingCandleManager, snap_to_nse_session, validate_ohlc, fix_ohlc, is_trading_day, is_market_hour
 
@@ -240,7 +244,7 @@ class TestLive5mBuilder(unittest.TestCase):
     @patch("aggregator.is_trading_day", return_value=True)
     def test_process_tick_creates_candle(self, mock_td, mock_mh):
         res = self.builder.process_tick("RELIANCE", 2500.0, volume=100,
-                                         tick_ts=datetime(2026, 7, 1, 10, 0, 0).timestamp() + 19800)
+                                         tick_ts=datetime(2026, 7, 1, 10, 0, 0, tzinfo=_IST).timestamp())
         self.assertIn("5m", res)
         self.assertEqual(res["5m"]["open"], 2500.0)
         self.assertEqual(res["5m"]["high"], 2500.0)
@@ -250,7 +254,7 @@ class TestLive5mBuilder(unittest.TestCase):
     @patch("aggregator.is_market_hour", return_value=True)
     @patch("aggregator.is_trading_day", return_value=True)
     def test_process_tick_updates_ohlc(self, mock_td, mock_mh):
-        ts = datetime(2026, 7, 1, 10, 0, 0).timestamp() + 19800
+        ts = datetime(2026, 7, 1, 10, 0, 0, tzinfo=_IST).timestamp()
         self.builder.process_tick("RELIANCE", 2500.0, volume=100, tick_ts=ts)
         res = self.builder.process_tick("RELIANCE", 2550.0, volume=50, tick_ts=ts + 60)
         self.assertEqual(res["5m"]["high"], 2550.0)
@@ -260,7 +264,7 @@ class TestLive5mBuilder(unittest.TestCase):
     @patch("aggregator.is_market_hour", return_value=True)
     @patch("aggregator.is_trading_day", return_value=True)
     def test_get_current_returns_snapshot(self, mock_td, mock_mh):
-        ts = datetime(2026, 7, 1, 10, 0, 0).timestamp() + 19800
+        ts = datetime(2026, 7, 1, 10, 0, 0, tzinfo=_IST).timestamp()
         self.builder.process_tick("RELIANCE", 2500.0, tick_ts=ts)
         snap = self.builder.get_current("RELIANCE")
         self.assertIsNotNone(snap)
@@ -321,7 +325,7 @@ class TestLive5mBuilder(unittest.TestCase):
     def test_fix_ohlc_ensures_valid(self):
         with patch("aggregator.is_market_hour", return_value=True), \
              patch("aggregator.is_trading_day", return_value=True):
-            ts = datetime(2026, 7, 1, 10, 0, 0).timestamp() + 19800
+            ts = datetime(2026, 7, 1, 10, 0, 0, tzinfo=_IST).timestamp()
             self.builder.process_tick("RELIANCE", 100.0, tick_ts=ts)
             # Simulate tick that violates OHLC
             self.builder.active_candles["RELIANCE"]["5m"]["high"] = 90

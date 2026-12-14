@@ -59,6 +59,16 @@ _connect_args = {
     "connect_timeout": 5,
     "options": "-c statement_timeout=30000",
     "sslmode": DB_SSLMODE,
+    # A pooled connection can die silently (the DB host is remote, ~90 ms over
+    # Tailscale): with no keepalive a query on it hung for a minute (2026-12-14,
+    # 57 s). Keepalives detect a dead peer in ~60 s when idle, and
+    # tcp_user_timeout fails a send that stays unacknowledged for 20 s. Neither
+    # limits a long-running query whose request was delivered.
+    "keepalives": 1,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+    "tcp_user_timeout": 20000,
 }
 if DB_SSLROOTCERT:
     _connect_args["sslrootcert"] = DB_SSLROOTCERT

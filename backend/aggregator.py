@@ -404,6 +404,17 @@ class Live5mBuilder:
         open_sec, close_sec, close_grace_sec = self._session_bounds(today)
         sec_of_day = tick_dt.hour * 3600 + tick_dt.minute * 60 + tick_dt.second
 
+        # A tick STAMPED at/after the close (15:30) is not a continuous-session trade:
+        # after 15:30 the feed sends the official closing value (call auction / index
+        # close from constituent closing prices). The grace window below exists for
+        # DELAYED ticks stamped before 15:30; it must not fold these post-close quotes
+        # into the 15:25 bar. 2026-12-14: NIFTY's official close 25,931.5 widened the
+        # 15:25 bar's high (traded range 25,864-25,885.85), and the upsert keeps the
+        # greater high, so no backfill could undo it. The official close reaches the
+        # daily candle through the quote reconcile instead (main.py, >= 15:35).
+        if close_sec <= sec_of_day < close_grace_sec:
+            return {}
+
         if not is_market_hour(tick_dt, open_sec, close_grace_sec):
             if sec_of_day >= close_sec:
                 with self._lock:

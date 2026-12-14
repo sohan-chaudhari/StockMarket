@@ -258,6 +258,27 @@ class SessionBoundaryTests(_Base):
         self.assertEqual(cur["close"], 101.0)
         self.assertEqual(cur["time"], ep(15, 25))
 
+    def test_post_close_quote_does_not_widen_1525_bar(self):
+        # 2026-12-14: the official close (stamped after 15:30) widened NIFTY's 15:25
+        # high. A tick stamped >= 15:30 must leave the 15:25 bar untouched.
+        late_now = datetime(2026, 10, 9, 15, 31, 0)
+        with self.clock(now=late_now):
+            self.builder.process_tick(TICKER, 100.0, tick_ts=ep(15, 26, 0), day_volume=1000)
+            self.builder.process_tick(TICKER, 101.0, tick_ts=ep(15, 29, 0), day_volume=1200)
+            out = self.builder.process_tick(TICKER, 110.0, tick_ts=ep(15, 30, 5), day_volume=1200)
+        self.assertEqual(out, {})
+        cur = self.current()["5m"]
+        self.assertEqual((cur["high"], cur["close"]), (101.0, 101.0))
+
+    def test_delayed_pre_close_tick_still_lands_in_1525(self):
+        # Stamped 15:29:58, arriving at 15:31: a real trade, still folded in.
+        late_now = datetime(2026, 10, 9, 15, 31, 0)
+        with self.clock(now=late_now):
+            self.builder.process_tick(TICKER, 100.0, tick_ts=ep(15, 26, 0), day_volume=1000)
+            self.builder.process_tick(TICKER, 102.5, tick_ts=ep(15, 29, 58), day_volume=1100)
+        cur = self.current()["5m"]
+        self.assertEqual((cur["high"], cur["close"], cur["time"]), (102.5, 102.5, ep(15, 25)))
+
 
 if __name__ == "__main__":
     unittest.main()

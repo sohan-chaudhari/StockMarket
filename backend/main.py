@@ -1099,8 +1099,17 @@ def _dump_thread_stacks(max_frames: int = 8) -> None:
         out = ["[Monitor] Thread stacks (event loop stalled):"]
         for ident, frame in _sys._current_frames().items():
             out.append(f"--- {names.get(ident, '?')} ({ident})")
-            out.extend(l.rstrip() for l in _tb.format_stack(frame)[-max_frames:])
+            # The main thread is the event loop: keep its whole stack, so a stall
+            # names the route/task that blocked it (8 frames showed only SQLAlchemy).
+            depth = 60 if ident == threading.main_thread().ident else max_frames
+            out.extend(l.rstrip() for l in _tb.format_stack(frame)[-depth:])
         print("\n".join(out), flush=True)
+        # One line naming OUR code on the event loop (the full dump is long).
+        _main = _sys._current_frames().get(threading.main_thread().ident)
+        if _main is not None:
+            _ours = [f"{fs.filename.rsplit('/', 1)[-1]}:{fs.lineno} {fs.name}"
+                     for fs in _tb.extract_stack(_main) if "/backend/" in fs.filename]
+            print("[Monitor] event loop blocked in: " + (" > ".join(_ours) or "(no backend frame)"), flush=True)
     except Exception as e:
         print(f"[Monitor] stack dump failed: {e}")
 
@@ -12446,10 +12455,17 @@ async def startup():
             db_fc = SessionLocal()
             try:
                 cutoff = database.get_ist_now() - timedelta(days=45)
-                rows = db_fc.execute(sa_text(
-                    "SELECT DISTINCT ticker FROM stock_metadata WHERE ticker NOT IN "
-                    "(SELECT DISTINCT ticker FROM candles WHERE timeframe='5m' AND timestamp >= :cutoff)",
-                ), {"cutoff": cutoff}).fetchall()
+
+                # In a worker thread: this scan takes up to a minute against the
+                # remote DB and, run inline, froze every request for that long
+                # (2026-12-14: 59 s event-loop stall on each restart).
+                def _scan():
+                    return db_fc.execute(sa_text(
+                        "SELECT DISTINCT ticker FROM stock_metadata WHERE ticker NOT IN "
+                        "(SELECT DISTINCT ticker FROM candles WHERE timeframe='5m' AND timestamp >= :cutoff)",
+                    ), {"cutoff": cutoff}).fetchall()
+
+                rows = await asyncio.to_thread(_scan)
                 stale = [r[0] for r in rows]
                 for t in stale:
                     yf_downloader._mark_failed(t, YFErrorClass.NOT_FOUND)

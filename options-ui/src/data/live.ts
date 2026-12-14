@@ -422,6 +422,10 @@ function toCandles(rows: any[]): LiveCandle[] {
   for (const r of rows ?? []) {
     const t = n(r?.time), o = n(r?.open), h = n(r?.high), l = n(r?.low), c = n(r?.close)
     if (t === null || !(o! > 0 && h! > 0 && l! > 0 && c! > 0)) continue
+    // Session bars only (09:15-15:25 starts), like the engine's workspace reader: the
+    // store also holds stray post-close rows (e.g. a 15:35 bar at the official close),
+    // which are not 5m trading bars and drew a false last candle.
+    if (!inSession(t)) continue
     out.push({ time: t, open: o!, high: h!, low: l!, close: c! })
   }
   return out

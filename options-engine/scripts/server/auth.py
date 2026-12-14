@@ -303,6 +303,31 @@ def _cleanup_login_attempts():
         import logging
         logging.getLogger(__name__).error(f"Login attempts cleanup failed: {e}")
 
+# "Not revoked" answers are remembered briefly: every request otherwise paid a
+# blacklist query (2 round trips; ~0.2-0.4 s against the remote options DB). A
+# token revoked meanwhile is refused at most _JTI_CLEAR_TTL seconds later.
+_JTI_CLEAR_TTL = 30.0
+_jti_clear: dict = {}
+_jti_lock = __import__("threading").Lock()
+
+
+def _jti_recently_clear(jti) -> bool:
+    import time as _t
+    with _jti_lock:
+        until = _jti_clear.get(jti)
+        return until is not None and until > _t.monotonic()
+
+
+def _remember_jti_clear(jti) -> None:
+    import time as _t
+    now = _t.monotonic()
+    with _jti_lock:
+        if len(_jti_clear) > 5000:
+            for k in [k for k, v in _jti_clear.items() if v <= now]:
+                _jti_clear.pop(k, None)
+        _jti_clear[jti] = now + _JTI_CLEAR_TTL
+
+
 def require_auth(f):
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -313,11 +338,13 @@ def require_auth(f):
             if token.startswith("Bearer "):
                 token = token[7:]
             data = decode_jwt_token(token)
-            with get_db() as conn:
-                cur = conn.cursor(cursor_factory=RealDictCursor)
-                cur.execute("SELECT 1 FROM token_blacklist WHERE token_jti = %s", (data["jti"],))
-                if cur.fetchone():
-                    return jsonify({"error": "Token has been revoked"}), 401
+            if not _jti_recently_clear(data["jti"]):
+                with get_db() as conn:
+                    cur = conn.cursor(cursor_factory=RealDictCursor)
+                    cur.execute("SELECT 1 FROM token_blacklist WHERE token_jti = %s", (data["jti"],))
+                    if cur.fetchone():
+                        return jsonify({"error": "Token has been revoked"}), 401
+                _remember_jti_clear(data["jti"])
             request.current_user = data
         except jwt.ExpiredSignatureError:
             return jsonify({"error": "Token has expired"}), 401

@@ -20,7 +20,8 @@ from aggregator import Live5mBuilder
 
 
 def _ist_epoch(y, mo, d, h, mi):
-    return datetime(y, mo, d, h, mi, 0).timestamp() + 19800  # +05:30
+    # True IST epoch on any host (naive .timestamp() + 19800 assumed a UTC machine).
+    return datetime(y, mo, d, h, mi, 0, tzinfo=timezone(timedelta(hours=5, minutes=30))).timestamp()
 
 
 class TestCandleVolumeDelta(unittest.TestCase):
