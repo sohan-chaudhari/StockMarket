@@ -1,3 +1,5 @@
+import { isLiveFeed } from "@/data/live"
+import { closeOptionPosition, setOptionLimits } from "@/data/portfolio"
 import { useState } from "react"
 import { toast } from "sonner"
 import { FilterSelect } from "@/components/tv/controls"
@@ -33,6 +35,17 @@ export function PositionsTab({ view, onNewOrder }: { view: "positions" | "orders
 
   const save = (row: OrderRow, v: Levels) => {
     const text = `Stop-loss ${v.sl ? `₹${num(v.sl)}` : "none"}, target ${v.tp ? `₹${num(v.tp)}` : "none"}.`
+    if (isLiveFeed() && row.status === "open") {
+      // Our portfolio's TP/SL engine watches these (server-side, every 2 s).
+      setOptionLimits(row.id, v.sl ?? null, v.tp ?? null)
+        .then(() => {
+          addEvent(row.id, { kind: "stop", title: "You changed stop-loss and target", detail: text })
+          toast.success("Stop-loss and target saved", { description: row.contract })
+        })
+        .catch((e: Error) => toast.error("Not saved", { description: e.message }))
+      setDialog(null)
+      return null
+    }
     if (row.status === "open") {
       setPositions((prev) => prev.map((p) => (p.id === row.id ? { ...p, sl: v.sl, tp: v.tp } : p)))
       addEvent(row.id, { kind: "stop", title: "You changed stop-loss and target", detail: text })
@@ -60,6 +73,14 @@ export function PositionsTab({ view, onNewOrder }: { view: "positions" | "orders
   }
 
   const confirm = (row: OrderRow) => {
+    if (isLiveFeed() && row.status === "open") {
+      // Closed by our backend at its own live price for the contract.
+      closeOptionPosition(row.id)
+        .then((r) => toast.success("Position closed", { description: `${row.contract} · P&L ₹${num(Number(r?.realized_pnl) || 0)}` }))
+        .catch((e: Error) => toast.error("Not closed", { description: e.message }))
+      setDialog(null)
+      return
+    }
     if (row.status === "open") {
       const p = positions.find((x) => x.id === row.id)
       if (p) {

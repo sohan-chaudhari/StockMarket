@@ -1,3 +1,5 @@
+import { isLiveFeed } from "@/data/live"
+import { contractSymbol, placeOptionOrder, portfolioSignedIn } from "@/data/portfolio"
 import { useState } from "react"
 import { toast } from "sonner"
 import { ChevronDown } from "lucide-react"
@@ -137,20 +139,34 @@ function Trade({ signal }: { signal: Signal }) {
   const open = signal.outcome === "open"
   const contract = `${u.symbol} ${signal.expiryLabel} ${signal.strike} ${type}`
   const posId = `today-${signal.id}`
-  const added = positions.some((p) => p.id === posId)
   // Priced and added on the call's own expiry, whatever the page's expiry is.
   const signalExpiry = EXPIRIES.find((e) => e.label.endsWith(` ${signal.expiryLabel}`))
+  const live = isLiveFeed()
+  const liveSymbol = contractSymbol(u.symbol, (signalExpiry ?? expiry).id, signal.strike, type)
+  const added = live ? positions.some((p) => (p as { symbol?: string }).symbol === liveSymbol) : positions.some((p) => p.id === posId)
   const inBuilder = (legs as BuilderLeg[]).some(
     (l) => l.side === "BUY" && l.type === type && l.strike === signal.strike && (l.expiryId ?? expiry.id) === signalExpiry?.id
   )
   const order = { contract, lots: 1, lotSize: u.lotSize, price: signal.now, sl: stop.premium, tp: target.premium }
-  const blocked =
-    u.symbol !== "NIFTY"
+  const blocked = live
+    ? portfolioSignedIn() !== true
+      ? "Sign in to paper trade. Trades go into your LEVERAGE portfolio."
+      : null
+    : u.symbol !== "NIFTY"
       ? "Paper trading runs on NIFTY only for now."
       : orderError({ ...order, positions, closed, maxPositions: config.max_concurrent_orders })
 
   const paperTrade = () => {
     if (blocked) return
+    if (live) {
+      // 1 lot into our portfolio, filled by the backend at its own live price.
+      placeOptionOrder({ underlying: u.symbol, expiryIso: (signalExpiry ?? expiry).id, strike: signal.strike, type, side: "BUY", lots: 1, lotSize: u.lotSize, sl: order.sl, tp: order.tp, previewPrice: signal.now })
+        .then(() =>
+          toast.success("Paper trade placed", { id: posId, description: `1 lot ${contract} · in your portfolio`, action: { label: "View", onClick: () => go("paper") } }),
+        )
+        .catch((e: Error) => toast.error("Not placed", { id: posId, description: e.message }))
+      return
+    }
     setPositions((prev) =>
       prev.some((p) => p.id === posId)
         ? prev

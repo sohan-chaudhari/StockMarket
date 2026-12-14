@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react"
 import type { Position } from "@/data/mock"
 import { HISTORY, NOW, SEED_META, SEED_PENDING, type PendingOrder, type PositionMeta, type TraceEvent, type Trade, type ExitReason } from "./data"
 import { DEFAULT_CONFIG, type Config } from "./settings"
+import type { ClosedOption, LivePosition } from "@/data/portfolio"
 
 export interface PaperState {
   config: Config
@@ -79,4 +80,41 @@ export function recordClose(p: Position, reason: ExitReason = "MANUAL_CLOSE") {
     }
     return { closed: [trade, ...s.closed] }
   })
+}
+
+const REASON: Record<string, ExitReason> = {
+  TP_HIT: "TARGET_HIT",
+  SL_HIT: "SL_HIT",
+  EXPIRY: "EXPIRY_DAY_AUTO_CLOSE",
+}
+
+/**
+ * Live mode: the paper store mirrors the signed-in user's REAL option trades from our
+ * portfolio (closed trades, open-position facts) and drops the sample pending orders.
+ */
+export function syncFromPortfolio(open: LivePosition[], done: ClosedOption[]) {
+  const closedTrades: Trade[] = done.map((t) => ({
+    id: t.id,
+    contract: t.contract,
+    side: t.side,
+    source: "MANUAL",
+    lots: t.lots,
+    lotSize: t.lotSize,
+    entry: t.entry,
+    exit: t.exit,
+    sl: 0,
+    tp: 0,
+    pnl: t.pnl,
+    pnlPct: t.pnlPct,
+    reason: REASON[t.reason] ?? "MANUAL_CLOSE",
+    entryAt: t.openedAt,
+    exitAt: t.closedAt,
+    trailing: false,
+    score: null,
+  }))
+  const meta: Record<string, PositionMeta> = {}
+  for (const p of open) {
+    meta[p.id] = state.meta[p.id] ?? { source: "MANUAL", openedAt: p.openedAt, trailing: false, events: [{ at: p.openedAt, kind: "fill", title: "Opened in your portfolio", detail: `${p.side === "BUY" ? "Bought" : "Sold"} ${p.lots * p.lotSize} at ₹${p.entry.toFixed(2)}.` }] }
+  }
+  setPaper(() => ({ closed: closedTrades, pending: [], meta }))
 }

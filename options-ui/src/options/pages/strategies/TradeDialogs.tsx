@@ -1,3 +1,5 @@
+import { isLiveFeed } from "@/data/live"
+import { placeOptionOrder, portfolioSignedIn } from "@/data/portfolio"
 import { useState } from "react"
 import { toast } from "sonner"
 import {
@@ -83,8 +85,12 @@ export function PaperTrade({ legs, analysis }: { legs: BuilderLeg[]; analysis: A
   // Same money and duplicate checks as a single order; the open-position limit is an auto-trade rule, so a multi-leg trade is not cut off by it.
   const available = account(positions, closed).available
   const held = legs.map((l) => `${u.symbol} ${shortExpiry(expiryOf(l, expiry))} ${l.strike} ${l.type}`).find((c) => positions.some((p) => p.contract === c))
-  const blocked =
-    u.symbol !== "NIFTY"
+  const live = isLiveFeed()
+  const blocked = live
+    ? portfolioSignedIn() !== true
+      ? "Sign in to paper trade. Trades go into your LEVERAGE portfolio."
+      : null
+    : u.symbol !== "NIFTY"
       ? "Paper trading is NIFTY only for now."
       : held
         ? `You already hold ${held}. Close it first.`
@@ -93,6 +99,27 @@ export function PaperTrade({ legs, analysis }: { legs: BuilderLeg[]; analysis: A
           : null
 
   const place = () => {
+    if (live) {
+      // Each leg goes into our portfolio as its own position, one after another, filled
+      // by the backend at its own live price. A failed leg is reported; the others stand.
+      void (async () => {
+        let ok = 0
+        const failed: string[] = []
+        for (const l of legs) {
+          const exp = expiryOf(l, expiry)
+          const name = `${u.symbol} ${shortExpiry(exp)} ${l.strike} ${l.type}`
+          try {
+            await placeOptionOrder({ underlying: u.symbol, expiryIso: exp.id, strike: l.strike, type: l.type, side: l.side, lots: l.lots, lotSize: u.lotSize, previewPrice: l.price })
+            ok++
+          } catch (e) {
+            failed.push(`${name}: ${(e as Error).message}`)
+          }
+        }
+        if (ok) toast.success("Paper trade placed", { description: `${ok} position${ok > 1 ? "s" : ""} on ${u.symbol} · in your portfolio`, action: { label: "View", onClick: () => go("paper") } })
+        if (failed.length) toast.error(`${failed.length} leg${failed.length > 1 ? "s" : ""} not placed`, { description: failed.join(" · ") })
+      })()
+      return
+    }
     const added: Position[] = legs.map((l) => {
       const exp = expiryOf(l, expiry)
       const buy = l.side === "BUY"

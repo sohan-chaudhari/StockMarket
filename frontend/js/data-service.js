@@ -1144,7 +1144,21 @@
     /* ---- positions ---- */
     function mapPos(p) {
       return { id: String(p.id), symbol: upSym(p.ticker), name: p.stock_name || p.ticker, side: p.position_type, qty: p.quantity, entry: p.entry_price,
-               sl: p.stop_loss, tp: p.take_profit, time: fmtWhen(p.created_at), invested: p.total_investment, tpEdits: p.tp_edit_count || 0, slEdits: p.sl_edit_count || 0 };
+               sl: p.stop_loss, tp: p.take_profit, time: fmtWhen(p.created_at), invested: p.total_investment, tpEdits: p.tp_edit_count || 0, slEdits: p.sl_edit_count || 0,
+               // Index option contracts (bought/sold on the Options page): priced by the server via /api/portfolio/option-marks.
+               isOption: p.instrument === 'OPTION', mark: Number(p.current_price) || null };
+    }
+    var optMarks = {};                                                  // option contract -> current premium (server-side price)
+    var optTimer = null;
+    function pollOptionMarks() {
+      if (!posList.some(function (p) { return p.isOption; })) { if (optTimer) { clearInterval(optTimer); optTimer = null; } return; }
+      if (!optTimer) optTimer = setInterval(function () { if (document.visibilityState !== 'hidden') loadOptionMarks(); }, 10000);
+      loadOptionMarks();
+    }
+    function loadOptionMarks() {
+      return API.get('/api/portfolio/option-marks', null, { retries: 0 }).then(function (m) {
+        if (m && typeof m === 'object') Object.keys(m).forEach(function (k) { var v = Number(m[k]); if (v > 0) optMarks[upSym(k)] = v; });
+      }, function (e) { log('option marks failed', e); });
     }
     function mapHist(h) {
       return { id: 'h' + h.id, symbol: upSym(h.ticker), side: h.position_type, qty: h.quantity, entry: h.entry_price, exit: h.closing_price,
@@ -1154,8 +1168,8 @@
     D.getHistory = function () { return histList; };
     D.getSummary = function () { return summary; };
     D.getPositionPnl = function (pos) {
-      var inst = D.findInstrument(pos.symbol);
-      var cmp = inst && inst.price > 0 ? inst.price : pos.entry;
+      var inst = pos.isOption ? null : D.findInstrument(pos.symbol);
+      var cmp = pos.isOption ? (optMarks[pos.symbol] || pos.mark || pos.entry) : (inst && inst.price > 0 ? inst.price : pos.entry);
       var diff = pos.side === 'SHORT' ? (pos.entry - cmp) : (cmp - pos.entry);
       return { cmp: cmp, pnl: diff * pos.qty, pct: pos.entry > 0 ? (diff / pos.entry) * 100 : 0 };
     };
@@ -1220,7 +1234,8 @@
       if (refreshing) return refreshing;
       var jobs = [API.get('/api/portfolio/open-positions', null, { retries: 1 }).then(function (r) {
         posList.length = 0; (r || []).forEach(function (p) { posList.push(mapPos(p)); });
-        return warmSymbols(posList.map(function (p) { return p.symbol; }), 'positions');
+        pollOptionMarks();
+        return warmSymbols(posList.filter(function (p) { return !p.isOption; }).map(function (p) { return p.symbol; }), 'positions');
       }), loadPending()];
       if (full) {
         jobs.push(API.get('/api/portfolio/closed-positions', { page: 1, limit: 50 }, { retries: 1 }).then(function (r) {

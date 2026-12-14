@@ -1,4 +1,6 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { isLiveFeed } from "@/data/live"
+import { portfolioClosed, portfolioPositions, portfolioSignedIn, usePortfolioVersion } from "@/data/portfolio"
 import { Plus } from "lucide-react"
 import { PillTabs } from "@/components/tv/controls"
 import { Signal } from "@/components/tv/layout"
@@ -12,7 +14,7 @@ import { account } from "./derive"
 import { NewOrderSheet } from "./NewOrderSheet"
 import { PerformanceTab } from "./PerformanceTab"
 import { PositionsTab } from "./PositionsTab"
-import { usePaper } from "./store"
+import { syncFromPortfolio, usePaper } from "./store"
 
 type Tab = "positions" | "orders" | "performance" | "auto"
 
@@ -29,6 +31,11 @@ const toneText = { up: "ui-text-green", down: "ui-text-red" } as const
 export function PaperPage() {
   const { tab, go, positions } = useOptions()
   const state = usePaper()
+  // Live: show the signed-in user's real option trades from our portfolio.
+  const pv = usePortfolioVersion()
+  useEffect(() => {
+    if (isLiveFeed() && portfolioSignedIn()) syncFromPortfolio(portfolioPositions(), portfolioClosed())
+  }, [pv])
   const [ordering, setOrdering] = useState(false)
   const active: Tab = TABS.some((t) => t.value === tab) ? (tab as Tab) : "positions"
   const a = account(positions, state.closed)

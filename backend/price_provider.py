@@ -87,6 +87,13 @@ class PriceProvider:
         result: Dict[str, PriceSnapshot] = {}
         pending = [t for t in dict.fromkeys(tickers) if t]
 
+        # Tier 0: option contracts (paper trading from the Options page). Priced
+        # from the live option chain / one paced contract quote; a derivative
+        # never falls through to the equity tiers below.
+        pending = self._resolve_tier_option(result, pending)
+        if not pending:
+            return result
+
         # Tier 1: live tick cache (in-memory, single lock snapshot)
         pending = self._resolve_tier_live(result, pending)
         if not pending:
@@ -112,6 +119,22 @@ class PriceProvider:
         """Resolve a single ticker, following the same four-tier pipeline."""
         rows = self.get_prices([ticker])
         return rows.get(ticker)
+
+    def _resolve_tier_option(self, result, pending):
+        try:
+            import instrument_class
+            derivs = [t for t in pending if instrument_class.is_derivative(t)]
+        except Exception:
+            return pending
+        if not derivs:
+            return pending
+        import option_pricing
+        for t in derivs:
+            got = option_pricing.price(t)
+            if got is not None:
+                result[t] = PriceSnapshot(ticker=t, price=got[0], source=PriceSource.LIVE_TICK, timestamp=got[1])
+        return [t for t in pending if t not in set(derivs)]
+
 
     def _resolve_tier_live(self, result, pending):
         if self._angel is None or not pending:

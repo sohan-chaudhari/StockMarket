@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { EXPIRIES, POSITIONS, UNDERLYINGS, buildChain, readMarket, type StrategyLeg } from "@/data/mock"
-import { feed, liveChain, setActive, startLive, useLiveVersion } from "@/data/live"
+import { feed, isLiveFeed, liveChain, setActive, startLive, useLiveVersion } from "@/data/live"
 import { engineIvRank, engineVix, startEngine, useEngineVersion } from "@/data/engine"
+import { portfolioPositions, portfolioSignedIn, startPortfolio, usePortfolioVersion } from "@/data/portfolio"
 import { OptionsContext, type OptionsContextValue, type PageId, type SheetId } from "./context"
 
 const PAGE_IDS: PageId[] = ["today", "chain", "insights", "strategies", "paper"]
@@ -18,7 +19,14 @@ export function OptionsProvider({ children }: { children: ReactNode }) {
   const [symbol, setSymbolRaw] = useState("NIFTY")
   const [expiryId, setExpiryRaw] = useState(EXPIRIES[0].id)
   const [legs, setLegs] = useState<StrategyLeg[]>([])
-  const [positions, setPositions] = useState(POSITIONS)
+  const [samplePositions, setPositions] = useState(POSITIONS)
+  // With live data, paper positions are the signed-in user's REAL paper positions from
+  // our portfolio (option contracts only); the sample positions are demo mode only.
+  const pv = usePortfolioVersion()
+  useEffect(() => startPortfolio(), [])
+  const feedState = feed().state
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const positions = useMemo(() => (isLiveFeed() ? (portfolioSignedIn() ? portfolioPositions() : []) : samplePositions), [samplePositions, pv, feedState])
   const [route, setRoute] = useState(parseHash)
   const [sheet, setSheet] = useState<SheetId>(null)
   const [sheetTab, setSheetTab] = useState("chain")

@@ -2020,6 +2020,33 @@ from trade_service import TradingService
 
 import math
 
+def _validate_option_order(order) -> Optional[str]:
+    """Rules for an OPTION contract order; returns its display name, or None for
+    anything that is not an option. Raises 400 on a broken rule.
+
+    Options trade only while the market is open (no after-market queue: a stale
+    after-hours premium must not become a fill), in whole lots, and never in an
+    expired contract. The fill price itself stays server-side (option_pricing).
+    """
+    import instrument_class
+    import option_pricing
+    c = option_pricing.contract(order.ticker)
+    if c is None:
+        if instrument_class.is_derivative(order.ticker):
+            raise HTTPException(status_code=400, detail=f"{order.ticker} is not a tradable index option here.")
+        return None
+    from exchange_calendar import nse_calendar
+    _now = database.get_ist_now()
+    if c.expiry < _now.date():
+        raise HTTPException(status_code=400, detail=f"{c.symbol} has expired.")
+    if not nse_calendar.is_market_open(_now):
+        raise HTTPException(status_code=400, detail="Options can be traded only while the market is open (09:15-15:30 IST).")
+    lot = int(c.lot_size or 0)
+    if lot > 0 and order.quantity % lot != 0:
+        raise HTTPException(status_code=400, detail=f"Quantity must be whole lots of {lot} for {c.underlying}.")
+    return option_pricing.describe(order.ticker)
+
+
 @app.post("/api/trade/place-order", dependencies=[Depends(validate_csrf)])
 
 def place_order(
@@ -2037,6 +2064,9 @@ def place_order(
     # A LIMIT order has its own path (fill now if already marketable, otherwise reserve funds
     # and wait for the price). MARKET -- the default -- continues below exactly as it always did.
     _order_type = (order.order_type or "MARKET").strip().upper()
+    # Option contracts (Options page paper trading) go through the SAME position /
+    # balance / TP-SL machinery; only their own rules are checked here.
+    _option_name = _validate_option_order(order)
     if _order_type == "LIMIT":
         return _place_limit_order(order, current_user, db)
     if _order_type != "MARKET":
@@ -2047,6 +2077,9 @@ def place_order(
     stock_meta = db.query(models.StockMetadata).filter(models.StockMetadata.ticker == order.ticker).first()
 
     stock_name = stock_meta.name if stock_meta else order.ticker
+
+    if _option_name:
+        stock_name = _option_name
 
     # --- Idempotency ------------------------------------------------------
     # A client-generated client_order_id identifies ONE submission attempt
@@ -2515,6 +2548,8 @@ def get_closed_positions(
             # and EVERY closed position — including real TP/SL executions — fell
             # through to "Manual Close". Additive field: nothing else changes.
             "exit_reason": pos.exit_reason,
+            "instrument": "OPTION" if _option_lot(pos.ticker) else "EQUITY",
+            "lot_size": _option_lot(pos.ticker),
             "created_at": pos.created_at.isoformat(),
             "closed_at": pos.closed_at.isoformat() if pos.closed_at else None,
             "tp_edit_count": pos.tp_edit_count,
@@ -6232,6 +6267,33 @@ async def get_fii_dii():
 
 # ==================== PORTFOLIO ENDPOINTS ====================
 
+def _option_lot(ticker):
+    """Lot size of an index option contract ticker, or None (not an option)."""
+    try:
+        import option_pricing
+        c = option_pricing.contract(ticker)
+        return int(c.lot_size) if c is not None and c.lot_size else None
+    except Exception:
+        return None
+
+
+def _option_marks(tickers) -> dict:
+    """Current premium for the OPTION contracts among `tickers` (stock prices come
+    from CurrentDayCandle, which options do not have). Server-side only."""
+    out = {}
+    try:
+        import instrument_class
+        import option_pricing
+        for t in tickers:
+            if instrument_class.is_derivative(t):
+                got = option_pricing.price(t)
+                if got is not None:
+                    out[t] = got[0]
+    except Exception as e:
+        print(f"[Portfolio] option mark error: {e}")
+    return out
+
+
 @app.get("/api/portfolio/open-positions")
 def get_open_positions(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     from database import get_ist_now
@@ -6243,6 +6305,8 @@ def get_open_positions(db: Session = Depends(get_db), current_user: models.User 
     # BUG-09 FIX: Fetch live prices from CurrentDayCandle (today only) instead of hardcoding entry_price
     live_prices = {}
     tickers = list(set(p.ticker for p in positions))
+    import instrument_class as _ic
+    option_tickers = {t for t in tickers if _ic.is_derivative(t)}
     if tickers:
         try:
             today = get_ist_now().date()
@@ -6254,6 +6318,7 @@ def get_open_positions(db: Session = Depends(get_db), current_user: models.User 
                 live_prices[c.ticker] = c.current_price
         except Exception as e:
             print(f"[Portfolio] Live price fetch error: {e}")
+        live_prices.update(_option_marks(tickers))
 
     # DB-06: one batched query for every position's TP/SL orders instead of
     # one query per position in the loop below.
@@ -6281,9 +6346,24 @@ def get_open_positions(db: Session = Depends(get_db), current_user: models.User 
             "tp_edit_count": pos.tp_edit_count,
             "sl_edit_count": pos.sl_edit_count,
             "take_profit": orders["TP"].trigger_price if orders.get("TP") else None,
-            "stop_loss": orders["SL"].trigger_price if orders.get("SL") else None
+            "stop_loss": orders["SL"].trigger_price if orders.get("SL") else None,
+            # "OPTION" for an index option contract (Options page paper trading),
+            # "EQUITY" otherwise; option prices come from /api/portfolio/option-marks.
+            "instrument": "OPTION" if pos.ticker in option_tickers else "EQUITY",
+            "lot_size": _option_lot(pos.ticker) if pos.ticker in option_tickers else None,
         })
     return result
+
+
+@app.get("/api/portfolio/option-marks")
+@limiter.limit("30/minute")
+def get_option_marks(request: Request, db: Session = Depends(get_db),
+                     current_user: models.User = Depends(auth.get_current_user)):
+    """Current premium of each OPTION contract the user holds open: {ticker: price}.
+    Polled by the portfolio page (the equity live feed never carries derivatives)."""
+    rows = db.query(models.Position.ticker).filter(
+        models.Position.user_id == current_user.user_id, models.Position.status == "OPEN").distinct().all()
+    return _option_marks([r[0] for r in rows])
 
 @app.get("/api/portfolio/history")
 def get_portfolio_history(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
@@ -6351,6 +6431,7 @@ def get_portfolio_summary(db: Session = Depends(get_db), current_user: models.Us
             models.CurrentDayCandle.trading_date == today
         ).all()
         live_px = {c.ticker: c.current_price for c in intraday_candles_5min}
+        live_px.update(_option_marks(open_tickers))
         for p in open_positions_rows:
             cp = live_px.get(p.ticker, p.entry_price)
             if p.position_type == "LONG":

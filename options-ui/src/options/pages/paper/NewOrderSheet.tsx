@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { EXPIRIES, UNDERLYINGS, buildChain, type OptType } from "@/data/mock"
-import { expiryFor, liveChain } from "@/data/live"
+import { expiryFor, isLiveFeed, liveChain } from "@/data/live"
+import { placeOptionOrder, portfolioBalance, portfolioSignedIn } from "@/data/portfolio"
 import { inr, num } from "@/lib/format"
 import { useOptions } from "@/options/context"
 import { orderError } from "@/options/shared/orders"
@@ -24,7 +25,11 @@ export function NewOrderSheet({ open, onOpenChange }: { open: boolean; onOpenCha
       <SheetContent className="z-[100] gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[440px]">
         <SheetHeader className="border-b border-border">
           <SheetTitle className="t-h2">New paper order</SheetTitle>
-          <SheetDescription>Practice money only. Market is closed, so prices are the last traded ones.</SheetDescription>
+          <SheetDescription>
+            {isLiveFeed()
+              ? "Practice money only. Goes into your LEVERAGE portfolio and fills at the live price (09:15–15:30 IST)."
+              : "Practice money only. Market is closed, so prices are the last traded ones."}
+          </SheetDescription>
         </SheetHeader>
         <OrderForm onDone={() => onOpenChange(false)} />
       </SheetContent>
@@ -56,8 +61,11 @@ function OrderForm({ onDone }: { onDone: () => void }) {
   const suggested = (pct: number) => (price ? (price * (1 + pct / 100)).toFixed(2) : "")
   const sl = typedSl ?? suggested(-state.config.default_sl_pct)
   const tp = typedTp ?? suggested(state.config.default_tp_pct)
-  const cost = price && Number(lots) > 0 ? price * Number(lots) * NIFTY_LOT : null
-  const available = account(positions, state.closed).available
+  // Live: the real NIFTY lot size and the real cash of the site paper account.
+  const live = isLiveFeed()
+  const lot = live ? NIFTY.lotSize : NIFTY_LOT
+  const cost = price && Number(lots) > 0 ? price * Number(lots) * lot : null
+  const available = live ? (portfolioBalance() ?? 0) : account(positions, state.closed).available
 
   /** A different contract has a different price, so typed prices no longer apply. */
   const resetPrices = () => {
@@ -83,6 +91,20 @@ function OrderForm({ onDone }: { onDone: () => void }) {
     const t = Number(tp)
     const contract = `NIFTY ${exp.label.split(", ")[1]} ${row.strike} ${type}`
     const fills = kind === "MARKET" || l >= ltp
+    if (live) {
+      // Into OUR paper portfolio: the backend checks lots, balance and market hours and
+      // fills at its own price for the contract (the shown price is a preview).
+      if (portfolioSignedIn() !== true) return setError("Sign in to trade. Option trades go into your LEVERAGE paper portfolio.")
+      if (!(n >= 1)) return setError("Enter at least 1 lot.")
+      setError("")
+      placeOptionOrder({ underlying: "NIFTY", expiryIso: exp.id, strike: row.strike, type, side: "BUY", lots: n, lotSize: lot, sl: s, tp: t, limit: kind === "LIMIT" ? l : null, previewPrice: ltp })
+        .then((r) => {
+          toast.success(r?.is_pending ? "Limit order placed" : "Order filled", { description: `${contract} · in your portfolio` })
+          onDone()
+        })
+        .catch((err: Error) => setError(err.message))
+      return
+    }
     const problem = orderError({ contract, lots: n, lotSize: NIFTY_LOT, price: fills ? ltp : l, sl: s, tp: t, positions, closed: state.closed, maxPositions: state.config.max_concurrent_orders })
     if (problem) return setError(problem)
 
@@ -163,7 +185,7 @@ function OrderForm({ onDone }: { onDone: () => void }) {
           }, "e.g. 24700")}
           <label className="flex min-w-0 flex-col gap-1.5" htmlFor="order-lots">
             <span className="t-micro">
-              Lots (<Term k="Lot size">{`1 = ${NIFTY_LOT}`}</Term>)
+              Lots (<Term k="Lot size">{`1 = ${lot}`}</Term>)
             </span>
             <Input id="order-lots" className="ui-mono" type="number" min={1} max={50} value={lots} onChange={(e) => setLots(e.target.value)} />
           </label>

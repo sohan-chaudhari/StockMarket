@@ -89,7 +89,7 @@
   <script src="js/config.js?v=20261212-1123"></script>
   <script src="js/api.js?v=20261212-1123"></script>
   <script src="js/mock-data.js?v=20261212-1123"></script>
-  <script src="js/data-service.js?v=20261212-1123"></script>
+  <script src="js/data-service.js?v=20261214-2345"></script>
   <script src="js/live-feed.js?v=20261212-1123"></script>
   <script src="js/ui-components.js?v=20261212-1123"></script>
   <script>
@@ -136,7 +136,10 @@
           ? '<div class="ui-table-wrap" style="border:none;"><table class="ui-table"><thead><tr><th>Symbol</th><th>Side</th><th class="is-num">Qty</th><th class="is-num">Entry</th><th class="is-num">CMP</th><th class="is-num">SL / TP</th><th class="is-num">P&amp;L</th><th style="text-align:right;">Action</th></tr></thead><tbody>' +
             pos.map(function (p) {
               var i = D.getPositionPnl(p), ok = i.pnl >= 0;
-              return '<tr><td><a href="overview.html?ticker=' + p.symbol + '"><strong>' + p.symbol + '</strong></a></td>' +
+              var symCell = p.isOption                                    // an option contract opens the Options page, a stock its overview
+                ? '<a href="options.html#/paper"><strong>' + String(p.name).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }) + '</strong></a> <span class="ui-badge">OPT</span>'
+                : '<a href="overview.html?ticker=' + p.symbol + '"><strong>' + p.symbol + '</strong></a>';
+              return '<tr><td>' + symCell + '</td>' +
                 '<td><span class="ui-badge ' + (p.side === 'LONG' ? 'ui-badge--green' : 'ui-badge--red') + '">' + p.side + '</span></td>' +
                 '<td class="is-num">' + p.qty + '</td><td class="is-num">₹' + UI.fmtNum(p.entry) + '</td><td class="is-num">₹' + UI.fmtNum(i.cmp) + '</td>' +
                 '<td class="is-num" style="font-size:11px;">' + UI.fmtNum(p.sl, 0) + ' / ' + UI.fmtNum(p.tp, 0) + '</td>' +

@@ -223,6 +223,8 @@ class TradingService:
                 position.exit_reason = "TP_HIT"
             elif close_type == "SL_EXECUTED":
                 position.exit_reason = "SL_HIT"
+            elif close_type == "EXPIRY":                 # option contract settled at expiry
+                position.exit_reason = "EXPIRY"
             else:
                 position.exit_reason = "MANUAL_CLOSE"
             position.closed_at = get_ist_now()

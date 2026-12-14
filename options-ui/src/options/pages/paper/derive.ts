@@ -1,3 +1,5 @@
+import { isLiveFeed } from "@/data/live"
+import { portfolioBalance } from "@/data/portfolio"
 import { EXPIRIES, UNDERLYINGS, blackScholes, positionPnl, smileIv, type OptType, type Position } from "@/data/mock"
 import { istDay, START_CAPITAL, TODAY, type Trade } from "./data"
 
@@ -31,14 +33,19 @@ export function account(positions: Position[], closed: Trade[]) {
   const realised = closed.reduce((a, t) => a + t.pnl, 0)
   const unrealised = positions.reduce((a, p) => a + positionPnl(p).pnl, 0)
   const blocked = positions.reduce((a, p) => a + blockedBy(p), 0)
-  const today = closed.filter((t) => istDay(t.exitAt) === TODAY).reduce((a, t) => a + t.pnl, 0)
+  // Live: the site paper account. Its balance already excludes the money in open
+  // trades (charged when a trade opens), and "today" is the real IST date.
+  const cash = isLiveFeed() ? portfolioBalance() : null
+  const day = cash !== null ? istDay(Date.now()) : TODAY
+  const today = closed.filter((t) => istDay(t.exitAt) === day).reduce((a, t) => a + t.pnl, 0)
   const wins = closed.filter((t) => t.pnl > 0).length
+  const cost = positions.reduce((a, p) => a + p.entry * p.lots * p.lotSize, 0)
   return {
     realised,
     unrealised,
     blocked,
-    available: START_CAPITAL + realised - blocked,
-    equity: START_CAPITAL + realised + unrealised,
+    available: cash !== null ? cash : START_CAPITAL + realised - blocked,
+    equity: cash !== null ? cash + cost + unrealised : START_CAPITAL + realised + unrealised,
     today,
     startOfDay: START_CAPITAL + realised - today,
     wins,

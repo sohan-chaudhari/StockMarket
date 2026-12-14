@@ -117,6 +117,9 @@ class PriceMonitorService:
             # ── Market-hours guard ─────────────────────────────────────────────
             if not self._is_market_open():
                 return  # Never fire TP/SL outside 09:15–15:30 IST
+            # Option positions are settled at expiry (no option stays open past it).
+            await self._settle_expiring_options(db)
+
 
             # 1. Get all pending TP/SL orders
             pending_orders = db.query(models.Order).filter(
@@ -153,6 +156,43 @@ class PriceMonitorService:
             db.rollback()
         finally:
             db.close()
+
+    async def _settle_expiring_options(self, db: Session):
+        """Close OPEN option positions on their expiry day from 15:29 IST (and any
+        left from an earlier expiry) at the server's current premium, close_type
+        "EXPIRY". A paper option must not outlive its contract. Runs inside market
+        hours only (close_position refuses otherwise)."""
+        now = database.get_ist_now()
+        if (now.hour, now.minute) < (15, 29):
+            due_today = False
+        else:
+            due_today = True
+        try:
+            import instrument_class
+            import option_pricing
+            rows = db.query(models.Position).filter(models.Position.status == "OPEN").all()
+            due = []
+            for p in rows:
+                if not instrument_class.is_derivative(p.ticker):
+                    continue
+                exp = option_pricing.expiry_of(p.ticker)
+                if exp is None:
+                    continue
+                if exp < now.date() or (exp == now.date() and due_today):
+                    due.append(p)
+            if not due:
+                return
+            prices = await self.get_current_prices(db, list({p.ticker for p in due}))
+            for p in due:
+                px = prices.get(p.ticker)
+                if px is None:
+                    print(f"[Engine] option expiry: no price for {p.ticker} (position {p.id}); will retry")
+                    continue
+                pos, msg = TradingService.close_position(db, p.user_id, p.id, px, close_type="EXPIRY")
+                print(f"[Engine] option expiry: position {p.id} {p.ticker} closed at {px}: {msg}")
+        except Exception as e:
+            print(f"[Engine] option expiry settle error: {e}")
+            db.rollback()
 
     async def _expire_limit_orders(self, db: Session):
         """End every LIMIT_ENTRY order whose session is over: the reserve goes back
@@ -214,7 +254,10 @@ class PriceMonitorService:
         if not tickers:
             return {}
         provider = self._get_provider()
-        snapshots = provider.get_prices(tickers)
+        # In a worker thread: the pipeline runs blocking DB reads and, for option
+        # contracts, may make one paced AngelOne quote call. Inline, either would
+        # stall the event loop (every request) for its duration.
+        snapshots = await asyncio.to_thread(provider.get_prices, tickers)
         return {tkr: snap.price for tkr, snap in snapshots.items()}
 
     def get_price(self, ticker: str) -> Optional[float]:
