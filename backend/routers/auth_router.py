@@ -3,6 +3,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from typing import Optional
 from datetime import datetime, timedelta
+import secrets
 import time
 import threading
 
@@ -72,6 +73,95 @@ _OTP_WINDOW = 300  # 5 minutes
 @router.get("/me", response_model=schemas.UserResponse)
 async def get_profile(current_user: models.User = Depends(auth.get_current_user)):
     return current_user
+
+
+async def _csrf(request: Request):
+    """Same double-submit check as main.validate_csrf (kept local: main.py imports this module)."""
+    cookie = request.cookies.get("csrf_token", "")
+    header = request.headers.get("x-csrf-token", "")
+    if not cookie or not header:
+        raise HTTPException(status_code=403, detail="CSRF token missing")
+    if not secrets.compare_digest(cookie.encode(), header.encode()):
+        raise HTTPException(status_code=403, detail="CSRF token mismatch")
+    return True
+
+
+@router.patch("/me", response_model=schemas.UserResponse, dependencies=[Depends(_csrf)])
+def update_profile(
+    req: schemas.UserProfileUpdate,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Update the authenticated user's profile display name."""
+    name = (req.full_name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Full name cannot be empty.")
+    current_user.full_name = name
+    db.commit()
+    db.refresh(current_user)
+    return current_user
+
+
+@router.post("/change-password", response_model=schemas.MessageResponse, dependencies=[Depends(_csrf)])
+@limiter.limit("10/hour")
+def change_password(
+    request: Request,
+    req: schemas.ChangePasswordRequest,
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Verify the current password and update to a new strong password."""
+    if not auth.verify_password(req.current_password, current_user.password_hash):
+        raise HTTPException(status_code=401, detail="Current password is incorrect.")
+    if req.current_password == req.new_password:
+        raise HTTPException(status_code=400, detail="New password must be different from your current password.")
+    is_valid, msg = auth.validate_password(req.new_password)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=msg)
+    current_user.password_hash = auth.get_password_hash(req.new_password)
+    db.commit()
+    return {"message": "Password updated successfully."}
+
+
+@router.post("/delete-account", response_model=schemas.MessageResponse, dependencies=[Depends(_csrf)])
+def delete_account(
+    req: schemas.DeleteAccountRequest,
+    request: Request,
+    response: Response,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+    current_user: models.User = Depends(auth.get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Permanently delete the authenticated user's account and revoke the active session."""
+    if not req.password or not auth.verify_password(req.password, current_user.password_hash):
+        raise HTTPException(status_code=401, detail="Incorrect password. Account was not deleted.")
+
+    uid = current_user.user_id
+
+    # Blacklist active JWT so any bearer/cookie copy cannot be replayed
+    for candidate in auth.iter_request_tokens(request, credentials):
+        payload = auth.decode_token(candidate)
+        jti = payload.get("jti") if payload else None
+        if jti:
+            auth.blacklist_token(db, jti)
+        break
+
+    # Explicitly remove child records (handles both Postgres FK constraints like UserChartSettings and SQLite)
+    folder_ids = [r[0] for r in db.query(models.WatchlistFolder.id).filter(models.WatchlistFolder.user_id == uid).all()]
+    if folder_ids:
+        db.query(models.WatchlistFolderItem).filter(models.WatchlistFolderItem.folder_id.in_(folder_ids)).delete(synchronize_session=False)
+    db.query(models.WatchlistFolder).filter(models.WatchlistFolder.user_id == uid).delete(synchronize_session=False)
+    db.query(models.UserWatchlist).filter(models.UserWatchlist.user_id == uid).delete(synchronize_session=False)
+    db.query(models.UserChartSettings).filter(models.UserChartSettings.user_id == uid).delete(synchronize_session=False)
+    db.query(models.VerificationToken).filter(models.VerificationToken.user_id == uid).delete(synchronize_session=False)
+    db.query(models.Order).filter(models.Order.user_id == uid).delete(synchronize_session=False)
+    db.query(models.Transaction).filter(models.Transaction.user_id == uid).delete(synchronize_session=False)
+    db.query(models.Position).filter(models.Position.user_id == uid).delete(synchronize_session=False)
+    db.query(models.User).filter(models.User.user_id == uid).delete(synchronize_session=False)
+    db.commit()
+
+    auth.clear_auth_cookie(response)
+    return {"message": "Account deleted permanently."}
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/hour")

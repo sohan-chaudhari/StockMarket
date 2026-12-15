@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261212-1123" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261212-1123" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1123" />
-  <link rel="stylesheet" href="css/layout.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261213-0939" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261213-0939" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261213-0939" />
+  <link rel="stylesheet" href="css/layout.css?v=20261213-0939" />
 </head>
 <body>
   <div id="app-shell-top"></div>
@@ -21,7 +21,7 @@
       <div class="prof-page-head">
         <div>
           <h1>Profile &amp; Account</h1>
-          <p class="prof-page-sub">Manage your account identity, password security, and active trading session.</p>
+          <p class="prof-page-sub">Your details, sign-in security and trading account.</p>
         </div>
         <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="profTopSignOutBtn" hidden>
           <svg data-icon="log-out" data-size="14"></svg>
@@ -29,22 +29,22 @@
         </button>
       </div>
 
-      <!-- Signed-out fallback state (mock mode or unauthenticated view) -->
+      <!-- Signed-out state -->
       <section class="ui-card prof-guest-card" id="profGuestCard" hidden>
         <div class="prof-avatar" style="width:52px;height:52px;">
           <svg data-icon="user" data-size="22"></svg>
         </div>
         <h2 class="ui-card-title" style="font-size:17px;">You are not signed in</h2>
-        <p class="ui-card-desc" style="max-width:340px;">Sign in to view your profile details, update your password, or manage your account session.</p>
+        <p class="ui-card-desc" style="max-width:340px;">Sign in to see your profile, change your password or manage your account.</p>
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;justify-content:center;">
           <button type="button" class="ui-btn ui-btn--primary" id="profGuestSignInBtn">Sign In</button>
           <a class="ui-btn ui-btn--outline" href="index.html">Back to Dashboard</a>
         </div>
       </section>
 
-      <!-- Signed-in Workspace -->
+      <!-- Signed-in -->
       <div id="profAuthedContent" hidden>
-        <section class="prof-hero" aria-label="Account Overview">
+        <section class="prof-hero" aria-label="Account overview">
           <div class="prof-identity">
             <div class="prof-avatar" id="profAvatar">--</div>
             <div class="prof-id-meta">
@@ -62,169 +62,144 @@
               </div>
             </div>
           </div>
-
           <div class="prof-stats">
             <div class="prof-stat">
-              <div class="prof-stat-label">Available Margin</div>
+              <div class="prof-stat-label">Available margin</div>
               <div class="prof-stat-val" id="profStatBalance">₹—</div>
             </div>
             <div class="prof-stat">
-              <div class="prof-stat-label">Open Positions</div>
+              <div class="prof-stat-label">Open positions</div>
               <div class="prof-stat-val" id="profStatPositions">0</div>
             </div>
             <div class="prof-stat">
-              <div class="prof-stat-label">Watchlist Symbols</div>
+              <div class="prof-stat-label">Watchlist symbols</div>
               <div class="prof-stat-val" id="profStatWatchlist">0</div>
             </div>
           </div>
         </section>
 
         <div class="prof-grid">
-          <!-- Left Column: Account Details & Session / Danger Zone -->
-          <div class="prof-col">
-            <section class="ui-card">
-              <div class="ui-card-header">
-                <div>
-                  <h2 class="ui-card-title">Personal Details</h2>
-                  <p class="ui-card-desc">Update the display name shown across your header and account.</p>
-                </div>
-                <span style="color:var(--text-muted);"><svg data-icon="pencil" data-size="16"></svg></span>
+          <section class="ui-card">
+            <div class="ui-card-header">
+              <div>
+                <h2 class="ui-card-title">Personal details</h2>
+                <p class="ui-card-desc">The name shown in the header and on your account.</p>
               </div>
-              <div class="ui-card-content">
-                <form class="prof-form" id="profDetailsForm" novalidate>
-                  <div class="prof-field">
-                    <label class="prof-label" for="profFullName">Full Name</label>
-                    <input class="ui-input" id="profFullName" type="text" maxlength="255" autocomplete="name" placeholder="Enter your full name" required />
-                  </div>
-                  <div class="prof-field">
-                    <label class="prof-label" for="profEmail">Email Address</label>
-                    <input class="ui-input" id="profEmail" type="email" readonly disabled />
-                    <span class="prof-help">Your email address is used for sign-in, verification, and password recovery.</span>
-                  </div>
-                  <div class="prof-msg" id="profDetailsMsg" role="status" aria-live="polite"></div>
-                  <div style="display:flex;justify-content:flex-end;">
-                    <button type="submit" class="ui-btn ui-btn--primary" id="profSaveNameBtn">Save Changes</button>
-                  </div>
-                </form>
-              </div>
-            </section>
-
-            <section class="ui-card prof-danger-card">
-              <div class="ui-card-header">
-                <div>
-                  <h2 class="ui-card-title">Session &amp; Account Control</h2>
-                  <p class="ui-card-desc">End your session or permanently remove your LEVERAGE account.</p>
+            </div>
+            <div class="ui-card-content">
+              <form class="prof-form" id="profDetailsForm" novalidate>
+                <div class="prof-field">
+                  <label class="prof-label" for="profFullName">Full name</label>
+                  <input class="ui-input" id="profFullName" type="text" maxlength="255" autocomplete="name" placeholder="Enter your full name" required />
                 </div>
-                <span style="color:var(--market-red);"><svg data-icon="shield-alert" data-size="16"></svg></span>
-              </div>
-              <div class="ui-card-content" style="display:flex;flex-direction:column;gap:14px;">
-                <div class="prof-action-row">
-                  <div class="prof-action-copy">
-                    <h4>Sign Out of Workspace</h4>
-                    <p>Clears your active session cookie on this browser. Saved positions and watchlists stay intact.</p>
-                  </div>
-                  <button type="button" class="ui-btn ui-btn--outline" id="profSignOutBtn">
-                    <svg data-icon="log-out" data-size="14"></svg>
-                    <span>Sign Out</span>
-                  </button>
+                <div class="prof-field">
+                  <label class="prof-label" for="profEmail">Email address</label>
+                  <input class="ui-input" id="profEmail" type="email" readonly disabled />
+                  <span class="prof-help">Used for sign-in, verification and password recovery. It cannot be changed here.</span>
                 </div>
+                <div class="prof-msg" id="profDetailsMsg" role="status" aria-live="polite"></div>
+                <div class="prof-form-foot">
+                  <button type="submit" class="ui-btn ui-btn--primary" id="profSaveNameBtn">Save changes</button>
+                </div>
+              </form>
+            </div>
+          </section>
 
-                <hr class="ui-separator" />
+          <section class="ui-card">
+            <div class="ui-card-header">
+              <div>
+                <h2 class="ui-card-title">Security</h2>
+                <p class="ui-card-desc">Keep your account protected.</p>
+              </div>
+            </div>
+            <div class="prof-rows">
+              <div class="prof-row">
+                <span class="prof-row-ic"><svg data-icon="key-round" data-size="16"></svg></span>
+                <div class="prof-row-copy">
+                  <h4>Password</h4>
+                  <p>Use a long, unique password. You will need your current one to change it.</p>
+                </div>
+                <button type="button" class="ui-btn ui-btn--outline ui-btn--sm" id="profOpenPwBtn">Change password</button>
+              </div>
 
-                <div class="prof-danger-zone">
-                  <div class="prof-action-row">
-                    <div class="prof-action-copy">
-                      <h4 style="color:var(--market-red);">Delete Account Permanently</h4>
-                      <p>Erases your profile, paper trading history, open positions, orders, and watchlists permanently.</p>
+              <!-- Advanced: closed by default, so account deletion is never one click away -->
+              <details class="prof-adv" id="profAdvanced">
+                <summary>
+                  <span class="prof-row-ic"><svg data-icon="sliders-horizontal" data-size="16"></svg></span>
+                  <span class="prof-row-copy"><h4>Advanced account settings</h4><p>Permanent actions for this account.</p></span>
+                  <span class="prof-adv-chev"><svg data-icon="chevron-down" data-size="16"></svg></span>
+                </summary>
+                <div class="prof-adv-body">
+                  <div class="prof-row prof-row--danger">
+                    <div class="prof-row-copy">
+                      <h4>Delete account</h4>
+                      <p>Permanently erases your profile, positions, orders, trade history and watchlists. This cannot be undone and asks for your password first.</p>
                     </div>
-                    <button type="button" class="ui-btn ui-btn--destructive" id="profOpenDeleteBtn">
-                      <svg data-icon="trash-2" data-size="14"></svg>
-                      <span>Delete Account</span>
-                    </button>
+                    <button type="button" class="ui-btn ui-btn--outline ui-btn--sm prof-btn-danger" id="profOpenDeleteBtn">Delete account…</button>
                   </div>
                 </div>
-              </div>
-            </section>
-          </div>
-
-          <!-- Right Column: Security & Password -->
-          <div class="prof-col">
-            <section class="ui-card">
-              <div class="ui-card-header">
-                <div>
-                  <h2 class="ui-card-title">Password &amp; Security</h2>
-                  <p class="ui-card-desc">Keep your account protected with a strong password.</p>
-                </div>
-                <span style="color:var(--text-muted);"><svg data-icon="key-round" data-size="16"></svg></span>
-              </div>
-              <div class="ui-card-content" style="display:flex;flex-direction:column;gap:14px;">
-                <form class="prof-form" id="profPasswordForm" novalidate>
-                  <div class="prof-field">
-                    <label class="prof-label" for="profCurrentPw">Current Password</label>
-                    <div class="prof-input-group">
-                      <input class="ui-input" id="profCurrentPw" type="password" autocomplete="current-password" placeholder="Enter current password" required />
-                      <button type="button" class="prof-eye-btn" data-toggle-pw="profCurrentPw" aria-label="Show password">
-                        <svg data-icon="eye" data-size="15"></svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="prof-field">
-                    <label class="prof-label" for="profNewPw">New Password</label>
-                    <div class="prof-input-group">
-                      <input class="ui-input" id="profNewPw" type="password" autocomplete="new-password" placeholder="Minimum 12 characters" required />
-                      <button type="button" class="prof-eye-btn" data-toggle-pw="profNewPw" aria-label="Show password">
-                        <svg data-icon="eye" data-size="15"></svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="prof-field">
-                    <label class="prof-label" for="profConfirmPw">Confirm New Password</label>
-                    <div class="prof-input-group">
-                      <input class="ui-input" id="profConfirmPw" type="password" autocomplete="new-password" placeholder="Re-enter new password" required />
-                      <button type="button" class="prof-eye-btn" data-toggle-pw="profConfirmPw" aria-label="Show password">
-                        <svg data-icon="eye" data-size="15"></svg>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="prof-pw-rules" id="profPwRules" aria-label="Password strength requirements">
-                    <span class="prof-pw-rule" data-rule="len"><svg data-icon="check" data-size="12"></svg>12+ characters</span>
-                    <span class="prof-pw-rule" data-rule="upper"><svg data-icon="check" data-size="12"></svg>Uppercase letter</span>
-                    <span class="prof-pw-rule" data-rule="lower"><svg data-icon="check" data-size="12"></svg>Lowercase letter</span>
-                    <span class="prof-pw-rule" data-rule="num"><svg data-icon="check" data-size="12"></svg>One number (0–9)</span>
-                    <span class="prof-pw-rule" data-rule="sym"><svg data-icon="check" data-size="12"></svg>Special character</span>
-                  </div>
-
-                  <div class="prof-msg" id="profPwMsg" role="status" aria-live="polite"></div>
-
-                  <div style="display:flex;justify-content:flex-end;">
-                    <button type="submit" class="ui-btn ui-btn--primary" id="profUpdatePwBtn">Update Password</button>
-                  </div>
-                </form>
-
-                <hr class="ui-separator" />
-
-                <div class="prof-action-row">
-                  <div class="prof-action-copy">
-                    <h4>Forgot Current Password?</h4>
-                    <p>Send a one-time password reset link to your registered email address.</p>
-                  </div>
-                  <button type="button" class="ui-btn ui-btn--secondary ui-btn--sm" id="profResetEmailBtn">
-                    <svg data-icon="mail" data-size="14"></svg>
-                    <span>Send Reset Link</span>
-                  </button>
-                </div>
-              </div>
-            </section>
-          </div>
+              </details>
+            </div>
+          </section>
         </div>
       </div>
     </div>
   </main>
 
-  <!-- Delete Account Confirmation Modal -->
+  <!-- Change password (a dialog: the form is not on the page until it is asked for) -->
+  <div class="ui-dialog-backdrop" id="changePwBackdrop" data-open="false">
+    <div class="ui-dialog" role="dialog" aria-modal="true" aria-labelledby="chPwTitle" style="max-width:460px;">
+      <div class="ui-dialog-header">
+        <div>
+          <h3 class="ui-dialog-title" id="chPwTitle">Change password</h3>
+          <p class="ui-dialog-desc">Enter your current password, then choose a new one.</p>
+        </div>
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" id="chPwCloseBtn" aria-label="Close">
+          <svg data-icon="x" data-size="16"></svg>
+        </button>
+      </div>
+      <form class="prof-form" id="profPasswordForm" novalidate>
+        <div class="prof-field">
+          <label class="prof-label" for="profCurrentPw">Current password</label>
+          <div class="prof-input-group">
+            <input class="ui-input" id="profCurrentPw" type="password" autocomplete="current-password" placeholder="Current password" required />
+            <button type="button" class="prof-eye-btn" data-toggle-pw="profCurrentPw" aria-label="Show password"><svg data-icon="eye" data-size="15"></svg></button>
+          </div>
+        </div>
+        <div class="prof-field">
+          <label class="prof-label" for="profNewPw">New password</label>
+          <div class="prof-input-group">
+            <input class="ui-input" id="profNewPw" type="password" autocomplete="new-password" placeholder="At least 12 characters" required />
+            <button type="button" class="prof-eye-btn" data-toggle-pw="profNewPw" aria-label="Show password"><svg data-icon="eye" data-size="15"></svg></button>
+          </div>
+        </div>
+        <div class="prof-field">
+          <label class="prof-label" for="profConfirmPw">Confirm new password</label>
+          <div class="prof-input-group">
+            <input class="ui-input" id="profConfirmPw" type="password" autocomplete="new-password" placeholder="Re-enter the new password" required />
+            <button type="button" class="prof-eye-btn" data-toggle-pw="profConfirmPw" aria-label="Show password"><svg data-icon="eye" data-size="15"></svg></button>
+          </div>
+        </div>
+        <div class="prof-pw-rules" id="profPwRules" aria-label="Password requirements">
+          <span class="prof-pw-rule" data-rule="len"><svg data-icon="check" data-size="12"></svg>12+ characters</span>
+          <span class="prof-pw-rule" data-rule="upper"><svg data-icon="check" data-size="12"></svg>Uppercase letter</span>
+          <span class="prof-pw-rule" data-rule="lower"><svg data-icon="check" data-size="12"></svg>Lowercase letter</span>
+          <span class="prof-pw-rule" data-rule="num"><svg data-icon="check" data-size="12"></svg>A number (0–9)</span>
+          <span class="prof-pw-rule" data-rule="sym"><svg data-icon="check" data-size="12"></svg>A special character</span>
+        </div>
+        <div class="prof-msg" id="profPwMsg" role="status" aria-live="polite"></div>
+        <div class="ui-dialog-footer prof-dlg-foot">
+          <button type="button" class="prof-linkbtn" id="profResetEmailBtn">Forgot it? Email me a reset link</button>
+          <span class="prof-dlg-actions">
+            <button type="button" class="ui-btn ui-btn--ghost" id="chPwCancelBtn">Cancel</button>
+            <button type="submit" class="ui-btn ui-btn--primary" id="profUpdatePwBtn">Update password</button>
+          </span>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete account confirmation (the last of three steps: Advanced settings, Delete account…, then this) -->
   <div class="ui-dialog-backdrop" id="deleteAccountBackdrop" data-open="false">
     <div class="ui-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delAccTitle" aria-describedby="delAccDesc" style="max-width:440px;">
       <div class="ui-dialog-header">
@@ -262,13 +237,13 @@
 
   <div id="app-shell-footer"></div>
 
-  <script src="js/icons.js?v=20261212-1123"></script>
-  <script src="js/config.js?v=20261212-1123"></script>
-  <script src="js/api.js?v=20261212-1123"></script>
-  <script src="js/mock-data.js?v=20261212-1123"></script>
+  <script src="js/icons.js?v=20261213-0939"></script>
+  <script src="js/config.js?v=20261213-0939"></script>
+  <script src="js/api.js?v=20261213-0939"></script>
+  <script src="js/mock-data.js?v=20261213-0939"></script>
   <script src="js/data-service.js?v=20261214-2345"></script>
-  <script src="js/live-feed.js?v=20261212-1123"></script>
-  <script src="js/ui-components.js?v=20261212-1123"></script>
+  <script src="js/live-feed.js?v=20261213-0939"></script>
+  <script src="js/ui-components.js?v=20261213-0939"></script>
   <script>
     window.LEVERAGE_DATA.run(function () {
       var D = window.LEVERAGE_DATA;
@@ -449,9 +424,7 @@
         btn.disabled = true;
         btn.textContent = 'Updating...';
         D.auth.changePassword(cur, next).then(function () {
-          $('profPasswordForm').reset();
-          updatePasswordChecklist('');
-          setMsg(msg, 'Password updated successfully.', 'ok');
+          closePwModal();
           UI.toast('Password changed', 'Your account password has been updated.', 'success');
         }).catch(function (err) {
           setMsg(msg, D.auth.errorText(err, 'Unable to update password.'), 'err');
@@ -484,8 +457,25 @@
           window.location.href = 'index.html';
         });
       }
-      $('profSignOutBtn').addEventListener('click', doSignOut);
       $('profTopSignOutBtn').addEventListener('click', doSignOut);
+
+      /* Change password lives in a dialog */
+      function openPwModal() {
+        $('profPasswordForm').reset();
+        updatePasswordChecklist('');
+        setMsg($('profPwMsg'), '');
+        UI.openDialog('changePwBackdrop');
+        setTimeout(function () { $('profCurrentPw').focus(); }, 40);
+      }
+      function closePwModal() {
+        UI.closeDialog('changePwBackdrop');
+        $('profPasswordForm').reset();                         // never leave typed passwords sitting in the page
+        updatePasswordChecklist('');
+      }
+      $('profOpenPwBtn').addEventListener('click', openPwModal);
+      $('chPwCloseBtn').addEventListener('click', closePwModal);
+      $('chPwCancelBtn').addEventListener('click', closePwModal);
+      $('changePwBackdrop').addEventListener('click', function (e) { if (e.target === this) closePwModal(); });
 
       // Delete Account Modal logic
       function syncDeleteBtnState() {

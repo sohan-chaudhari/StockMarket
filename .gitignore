@@ -55,6 +55,7 @@ tools/
 
 # Python virtual environments (leverage-dev/.venv is created locally; see .venv-requirements.lock.txt)
 .venv/
+.venv-*/
 venv/
 
 # Runtime state and scratch files the backend / tools write locally
@@ -76,3 +77,6 @@ node_modules/
 Thumbs.db
 *.log
 .pytest_cache/
+
+# runtime logs (start_all.py)
+logs/

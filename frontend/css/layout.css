@@ -2160,7 +2160,31 @@ main.page-shell.lv-entering > div:not(.bento-wrapper) {
 /* ==========================================================
    PROFILE & ACCOUNT PAGE
    ========================================================== */
-.prof-wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.prof-wrap { display: flex; flex-direction: column; gap: 16px; }   /* full width, like every other page */
+#profAuthedContent { display: flex; flex-direction: column; gap: 16px; }
+#profAuthedContent[hidden], #profGuestCard[hidden] { display: none; }
+.prof-form-foot { display: flex; justify-content: flex-end; }
+.prof-rows { display: flex; flex-direction: column; }
+.prof-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--border-default); }
+.prof-row-ic { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-elevated); color: var(--text-secondary); flex: none; }
+.prof-row-copy { flex: 1; min-width: 0; }
+.prof-row-copy h4 { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.prof-row-copy p { margin: 3px 0 0; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.prof-adv { border-top: 1px solid var(--border-default); }
+.prof-adv > summary { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; list-style: none; }
+.prof-adv > summary::-webkit-details-marker { display: none; }
+.prof-adv > summary:hover { background: var(--bg-elevated); }
+.prof-adv-chev { color: var(--text-muted); transition: transform .18s ease; display: grid; }
+.prof-adv[open] .prof-adv-chev { transform: rotate(180deg); }
+.prof-adv-body { padding: 0 0 6px; }
+.prof-row--danger { border-top: 1px solid var(--border-default); background: rgba(242, 54, 69, 0.04); }
+.prof-btn-danger { color: var(--market-red); border-color: var(--market-red-border, rgba(242,54,69,.45)); }
+.prof-btn-danger:hover { background: rgba(242, 54, 69, 0.12); }
+.prof-dlg-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.prof-dlg-actions { display: inline-flex; gap: 8px; }
+.prof-linkbtn { background: none; border: 0; padding: 0; color: var(--text-secondary); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.prof-linkbtn:hover { color: var(--text-primary); }
+.prof-linkbtn:disabled { opacity: .6; cursor: default; }
 .prof-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .prof-page-head h1 { font-size: 22px; font-weight: 700; margin: 0; }
 .prof-page-sub { font-size: 13px; color: var(--text-secondary); margin: 4px 0 0; }
@@ -2295,4 +2319,18 @@ main.page-shell.lv-entering > div:not(.bento-wrapper) {
   .prof-pw-rules { grid-template-columns: minmax(0, 1fr); }
   .prof-action-row { align-items: flex-start; }
   .prof-action-row .ui-btn { width: 100%; }
+}
+
+/* === Option Chain sheet: the Options app's chain panel (frame), wide like on the Options page, on every page === */
+.ui-sheet[data-panel="option-chain"] .ui-sheet-body { padding: 0; gap: 0; overflow: hidden; min-height: 0; }
+.ui-sheet[data-panel="option-chain"] .ui-sheet-footer { display: none; }
+.oc-sheet-frame { flex: 1; display: block; width: 100%; min-height: 0; border: 0; background: var(--bg-canvas); }
+@media (min-width: 768px) {
+  .ui-sheet[data-panel="option-chain"],
+  .bento-wrapper .ui-sheet[data-panel="option-chain"],
+  body[data-rail-watchlist] .bento-wrapper > .ui-sheet[data-panel="option-chain"],
+  body[data-rail-watchlist] .bento-wrapper[data-side="open"] > .ui-sheet[data-panel="option-chain"] {
+    left: auto;
+    width: min(1080px, max(640px, 62vw), calc(100vw - var(--rail-w) - 16px));
+  }
 }

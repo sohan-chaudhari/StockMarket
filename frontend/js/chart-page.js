@@ -134,13 +134,27 @@
     global.bigCandleSeries = candle;
     global.currentTicker = symbol;
 
+    /* The price and change beside the name are the DAY quote (live price vs previous close) on every timeframe, as on
+       TradingView / the broker. They used to be the last candle vs the one before it, so 5m showed the last 5 minutes'
+       move (TATACAP +0.27% while the day was -0.32%) and the 15:25 bar's close instead of the 15:30 auction close.
+       Falls back to that candle-over-candle figure only while no quote is loaded. The OHLC/Vol values follow the
+       candle under the cursor as before. */
+    function dayQuote() {
+      var inst = D.findInstrument(symbol);
+      return inst && String(inst.symbol || '').toUpperCase() === String(symbol || '').toUpperCase()
+        && inst.price > 0 && inst.prevClose > 0 ? inst : null;
+    }
     function legend(c) {
       c = c || candles[candles.length - 1];
       if (!c) return;
-      var prev = candles.length > 1 ? candles[Math.max(0, candles.indexOf(c) - 1)] : c;
-      var chg = c.close - (prev.close || c.open), pct = prev.close ? chg / prev.close * 100 : 0;
+      var q = dayQuote(), chg, pct;
+      if (q) { chg = q.price - q.prevClose; pct = chg / q.prevClose * 100; }
+      else {
+        var last = candles[candles.length - 1], prev = candles.length > 1 ? candles[candles.length - 2] : last;
+        chg = last.close - (prev.close || last.open); pct = prev.close ? chg / prev.close * 100 : 0;
+      }
       var up = c.close >= c.open;
-      var lp = document.getElementById('chart-price'); if (lp) lp.textContent = '₹' + UI.fmtNum(candles[candles.length - 1].close);
+      var lp = document.getElementById('chart-price'); if (lp) lp.textContent = '₹' + UI.fmtNum(q ? q.price : candles[candles.length - 1].close);
       document.getElementById('ohlc-open').textContent = UI.fmtNum(c.open);
       document.getElementById('ohlc-high').textContent = UI.fmtNum(c.high);
       document.getElementById('ohlc-low').textContent = UI.fmtNum(c.low);

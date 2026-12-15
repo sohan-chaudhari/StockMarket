@@ -108,6 +108,16 @@ class ResetPasswordRequest(BaseModel):
 class ResendVerificationRequest(BaseModel):
     email: EmailStr
 
+class UserProfileUpdate(BaseModel):
+    full_name: str = Field(..., min_length=1, max_length=255)
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+class DeleteAccountRequest(BaseModel):
+    password: str
+
 class MessageResponse(BaseModel):
     message: str
 

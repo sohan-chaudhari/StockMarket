@@ -558,7 +558,7 @@
     var closeBtn = sheet.querySelector('[data-sheet-close]');
     var activePanel = null;
 
-    function openSheet(panel) {
+    function openSheet(panel, opts) {
       activePanel = panel;
       sheet.setAttribute('data-panel', panel);
       sheet.setAttribute('data-open', 'true');
@@ -566,6 +566,7 @@
       triggers.forEach(function (t) {
         t.setAttribute('aria-expanded', t.getAttribute('data-sheet-trigger') === panel ? 'true' : 'false');
       });
+      if (panel === 'option-chain') { renderOptionChainSheet(sheet, opts); return; }   // one Option Chain on every page
       if (options && options.onPanelChange) options.onPanelChange(panel, sheet);
     }
 
@@ -592,7 +593,27 @@
       if (e.key === 'Escape' && sheet.getAttribute('data-open') === 'true') closeSheet();
     });
 
-    return { open: openSheet, close: closeSheet };
+    var ctrl = { open: openSheet, close: closeSheet };
+    global.LEVERAGE_SHEET = ctrl;   // the Options app (in a frame) opens this sheet for its chain / calendar panels
+    return ctrl;
+  }
+
+  /* === Option Chain sheet: the Options app's own chain panel (options/, built from ../options-ui) ===
+     Shown in a frame so it looks and works the same here, on the Options page and on every other page.
+     Sample data only: the Options app makes no backend calls. opts.tab picks the panel tab
+     (chain, build, find, drafts, ...). */
+  function renderOptionChainSheet(sheet, opts) {
+    var title = sheet.querySelector('.ui-sheet-title');
+    var desc = sheet.querySelector('.ui-sheet-desc');
+    var body = sheet.querySelector('.ui-sheet-body');
+    var foot = sheet.querySelector('.ui-sheet-footer');
+    var tab = opts && opts.tab ? String(opts.tab).replace(/[^a-z0-9_-]/gi, '') : '';
+    if (title) title.textContent = 'Options';
+    if (desc) desc.textContent = 'Option chain · Strategy builder · Screener';
+    if (foot) foot.innerHTML = '';
+    if (!body) return;
+    body.innerHTML = '<iframe class="oc-sheet-frame" title="Option chain" src="options/index.html?panel=chain' +
+      (tab ? '#/chain/' + tab : '') + '"></iframe>';
   }
 
   /* === Wheel guard for pinned panels ===

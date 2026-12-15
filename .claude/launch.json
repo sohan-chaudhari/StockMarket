@@ -3,16 +3,36 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "C:\\Users\\sohan\\Desktop\\leverage-dev\\.venv\\Scripts\\python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "C:\\Users\\sohan\\Desktop\\leverage-dev\\backend"],
+      "runtimeExecutable": "/home/sohan/Desktop/leverage-dev/.venv/bin/python",
+      "runtimeArgs": ["-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "/home/sohan/Desktop/leverage-dev/backend"],
       "port": 8000,
       "autoPort": false
     },
     {
       "name": "frontend",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["C:\\Users\\sohan\\Desktop\\leverage-dev\\.claude\\serve_nocache.py", "5510", "C:\\Users\\sohan\\Desktop\\leverage-dev\\frontend"],
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["/home/sohan/Desktop/leverage-dev/.claude/serve_nocache.py", "5510", "/home/sohan/Desktop/leverage-dev/frontend"],
       "port": 5510
+    },
+    {
+      "name": "news",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /home/sohan/Desktop/leverage-dev/news-sentiment/backend && exec /home/sohan/Desktop/leverage-dev/.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8003"],
+      "port": 8003,
+      "autoPort": false
+    },
+    {
+      "name": "options-engine",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /home/sohan/Desktop/leverage-dev/options-engine && set -a && . ./.env && set +a && test \"$WEEKEND_MODE\" = 1 && exec .venv/bin/python run_server.py"],
+      "port": 5001,
+      "autoPort": false
+    },
+    {
+      "name": "pgadmin",
+      "runtimeExecutable": "/home/sohan/pgadmin4/bin/python",
+      "runtimeArgs": ["/home/sohan/pgadmin4/lib/python3.14/site-packages/pgadmin4/pgAdmin4.py"],
+      "port": 5050
     }
   ]
 }

@@ -3,126 +3,115 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LEVERAGE — Options Analytics &amp; Option Chain</title>
+  <title>LEVERAGE — Options</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/tokens.css?v=20261212-1123" />
-  <link rel="stylesheet" href="css/typeset.css?v=20261212-1123" />
-  <link rel="stylesheet" href="css/ui-components.css?v=20261212-1123" />
-  <link rel="stylesheet" href="css/layout.css?v=20261212-1123" />
+  <link rel="stylesheet" href="css/tokens.css?v=20261213-0939" />
+  <link rel="stylesheet" href="css/typeset.css?v=20261213-0939" />
+  <link rel="stylesheet" href="css/ui-components.css?v=20261213-0939" />
+  <link rel="stylesheet" href="css/layout.css?v=20261213-0939" />
+  <style>
+    /* The Options app fills the space under the site header / ticker / nav, left of the tool strip and above
+       the P&L bar, and never scrolls the page. It is a separate React build (source: ../options-ui,
+       output: options/) shown in a frame, so its Tailwind reset and its own layout variables cannot change
+       the site's chrome, and ours cannot change it. Synthetic data only: it makes no backend calls.
+       Tool strip, slide-over sheet (Calendar / Alerts / Paper Trade / Option Chain) and P&L bar are the
+       site's own, the same as on the Dashboard. */
+    html, body { overflow: hidden; }
+    #optionsFrame { display: block; width: 100%; border: 0; background: var(--bg-canvas, #000); }
+    @media (min-width: 768px) { #optionsFrame { width: calc(100% - var(--rail-w)); } }
+    /* the sheet docks against the tool strip, from the frame's top edge down to the P&L bar */
+    body.oc-page .oc-host > .ui-sheet {
+      position: fixed; top: var(--oc-top, var(--panel-top)); bottom: var(--pnl-bar-h); left: auto; right: var(--rail-w);
+      z-index: 67; border-radius: 0; border-width: 0 0 0 1px; box-shadow: none;
+    }
+    body.oc-page .oc-host > .ui-sheet:not([data-panel="option-chain"]) { width: min(340px, calc(100vw - var(--rail-w))); }
+    @media (max-width: 767px) { body.oc-page .oc-host > .ui-sheet { right: 0; width: 100vw; } }
+  </style>
 </head>
-<body>
+<body class="rail-md has-side-rail oc-page">
   <div id="app-shell-top"></div>
 
-  <main class="page-shell">
-    <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:14px;flex-wrap:wrap;">
-      <div>
-        <h1 style="font-size:22px;font-weight:700;">Options Analytics &amp; Option Chain</h1>
-        <p class="ui-text-secondary" style="margin:4px 0 0;font-size:13px;">Greeks, Open Interest buildup, PCR &amp; Strategy Signals</p>
-      </div>
-      <div style="display:flex;gap:10px;align-items:center;">
-        <select class="ui-select ui-select--sm" style="width:auto;" id="optUnderlying">
-          <option value="NIFTY">NIFTY (Weekly 12 Dec)</option>
-          <option value="BANKNIFTY">BANKNIFTY (Weekly 18 Dec)</option>
-          <option value="FINNIFTY">FINNIFTY (Weekly 10 Dec)</option>
-        </select>
-      </div>
-    </div>
+  <iframe id="optionsFrame" title="Options" src="about:blank"></iframe>
 
-    <!-- KPI Strip -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px;">
-      <div class="ui-card" style="padding:12px 14px;"><span style="font-size:11px;color:var(--text-muted);">Spot Price</span><strong class="ui-mono" id="optSpot" style="font-size:20px;margin-top:4px;">--</strong></div>
-      <div class="ui-card" style="padding:12px 14px;" data-tooltip="Put-Call Ratio > 1 signals bullish support"><span style="font-size:11px;color:var(--text-muted);">OI PCR</span><strong class="ui-mono ui-text-green" style="font-size:20px;margin-top:4px;">1.18</strong></div>
-      <div class="ui-card" style="padding:12px 14px;" data-tooltip="Strike where option buyers face maximum loss"><span style="font-size:11px;color:var(--text-muted);">Max Pain</span><strong class="ui-mono" style="font-size:20px;margin-top:4px;">24,700</strong></div>
-      <div class="ui-card" style="padding:12px 14px;" data-tooltip="Implied Volatility percentile over 1 year"><span style="font-size:11px;color:var(--text-muted);">India VIX / IV Rank</span><strong class="ui-mono" style="font-size:20px;margin-top:4px;">13.4 / 34%</strong></div>
-    </div>
-
-    <!-- Strategy Signals -->
-    <section class="ui-card" style="margin-bottom:14px;">
-      <div class="ui-card-header"><div><h3 class="ui-card-title">Institutional Strategy Signals</h3><p class="ui-card-desc">Multi-leg setups ranked by Probability of Profit (PoP)</p></div></div>
-      <div class="ui-card-content" id="optStrategyGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;"></div>
-    </section>
-
-    <!-- Option Chain Table -->
-    <section class="ui-card">
-      <div class="ui-card-header">
-        <div><h3 class="ui-card-title">Live Option Chain (Calls vs Puts)</h3><p class="ui-card-desc">ATM strike highlighted in Brand Blue</p></div>
-        <span class="ui-badge ui-badge--default">Greeks Enabled</span>
-      </div>
-      <div class="ui-card-content" style="padding:0;">
-        <div class="ui-table-wrap ui-scroll" style="max-height:480px;border:none;">
-          <table class="ui-table">
-            <thead>
-              <tr>
-                <th class="is-num">CE OI (L)</th>
-                <th class="is-num">CE IV%</th>
-                <th class="is-num">CE Delta</th>
-                <th class="is-num">CE LTP</th>
-                <th style="text-align:center;">STRIKE</th>
-                <th class="is-num">PE LTP</th>
-                <th class="is-num">PE Delta</th>
-                <th class="is-num">PE IV%</th>
-                <th class="is-num">PE OI (L)</th>
-              </tr>
-            </thead>
-            <tbody id="optChainBody"></tbody>
-          </table>
+  <div class="bento-wrapper oc-host">
+    <!-- Slide-over sheet for the strip tools (Calendar, Alerts, Paper Trade, Option Chain) -->
+    <aside class="ui-sheet" id="rightActionSheet" data-open="false" data-panel="trade" aria-hidden="true">
+      <div class="ui-sheet-header">
+        <div>
+          <h3 class="ui-sheet-title" id="sheetTitle">Paper Trade</h3>
+          <p class="ui-sheet-desc" id="sheetDesc">Search any ticker &amp; execute instantly</p>
         </div>
+        <button type="button" class="ui-btn ui-btn--ghost ui-btn--icon-sm" data-sheet-close aria-label="Close">
+          <svg data-icon="x" data-size="16"></svg>
+        </button>
       </div>
-    </section>
-  </main>
+      <div class="ui-sheet-body ui-scroll" id="sheetBody"></div>
+      <div class="ui-sheet-footer" id="sheetFooter"></div>
+    </aside>
 
-  <div id="app-shell-footer"></div>
+    <!-- RIGHT TOOL STRIP: buttons are built by ui-components.js (Calendar, Alerts / Paper Trade, Option Chain) -->
+    <aside class="ui-rail" aria-label="Quick tools"></aside>
+  </div>
 
-  <script src="js/icons.js?v=20261212-1123"></script>
-  <script src="js/config.js?v=20261212-1123"></script>
-  <script src="js/api.js?v=20261212-1123"></script>
-  <script src="js/mock-data.js?v=20261212-1123"></script>
+  <script src="js/icons.js?v=20261213-0939"></script>
+  <script src="js/config.js?v=20261213-0939"></script>
+  <script src="js/api.js?v=20261213-0939"></script>
+  <script src="js/mock-data.js?v=20261213-0939"></script>
   <script src="js/data-service.js?v=20261214-2345"></script>
-  <script src="js/live-feed.js?v=20261212-1123"></script>
-  <script src="js/ui-components.js?v=20261212-1123"></script>
+  <script src="js/live-feed.js?v=20261213-0939"></script>
+  <script src="js/ui-components.js?v=20261213-0939"></script>
+  <script src="js/tool-panels.js?v=20261213-0939"></script>
   <script>
-    window.LEVERAGE_DATA.run(function () {
-      var D = window.LEVERAGE_DATA, UI = window.LEVERAGE_UI;
-      UI.initShell({
-        activeNav: 'options',
-        showBack: true,
-        breadcrumbs: [{ label: 'Home', href: 'index.html' }, { label: 'Options Analytics' }]
+    (function () {
+      var frame = document.getElementById('optionsFrame');
+
+      /* Inner pages are addressed by hash (#/today, #/chain, #/insights, #/strategies, #/paper):
+         options.html#/chain opens the chain, and the address bar follows the frame. */
+      frame.src = 'options/index.html' + (location.hash || '');
+      frame.addEventListener('load', function () {
+        var win = frame.contentWindow;
+        try {
+          win.addEventListener('hashchange', function () {
+            if (location.hash !== win.location.hash) history.replaceState(null, '', win.location.hash || location.pathname);
+          });
+        } catch (e) { /* same origin, so this should not happen */ }
+      });
+      window.addEventListener('hashchange', function () {
+        try { if (frame.contentWindow.location.hash !== location.hash) frame.contentWindow.location.hash = location.hash; } catch (e) {}
       });
 
-      document.getElementById('optStrategyGrid').innerHTML = D.OPTIONS_SIGNALS.map(function (o) {
-        return '<div style="padding:12px;border:1px solid var(--border-default);border-radius:var(--radius-sm);background:var(--bg-muted);">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;"><strong>' + o.underlying + ' &bull; ' + o.strategy + '</strong><span class="ui-badge ui-badge--green">' + o.pop + '% PoP</span></div>' +
-          '<div style="font-size:12px;color:var(--text-secondary);margin:6px 0;">' + o.legs + '</div>' +
-          '<div class="ui-mono" style="font-size:11px;color:var(--text-muted);display:flex;justify-content:space-between;"><span>Max Profit: <strong class="ui-text-green">₹' + o.maxProfit + '</strong></span><span>R:R ' + o.rr + '</span></div>' +
-        '</div>';
-      }).join('');
-
-      function renderChain() {
-        var sym = document.getElementById('optUnderlying').value;
-        var spot = D.findInstrument(sym).price;
-        document.getElementById('optSpot').textContent = UI.fmtNum(spot);
-        document.getElementById('optChainBody').innerHTML = D.OPTION_CHAIN.map(function (r) {
-          var atm = Math.abs(r.strike - 24685) < 40;
-          return '<tr style="' + (atm ? 'background:var(--brand-soft);' : '') + '">' +
-            '<td class="is-num">' + (r.ceOI / 100000).toFixed(2) + '</td>' +
-            '<td class="is-num">' + r.ceIV + '</td>' +
-            '<td class="is-num">' + r.ceDelta.toFixed(2) + '</td>' +
-            '<td class="is-num ui-text-green" style="font-weight:700;">' + r.ceLTP.toFixed(2) + '</td>' +
-            '<td style="text-align:center;font-weight:700;" class="ui-mono">' + r.strike + (atm ? ' ★' : '') + '</td>' +
-            '<td class="is-num ui-text-red" style="font-weight:700;">' + r.peLTP.toFixed(2) + '</td>' +
-            '<td class="is-num">' + r.peDelta.toFixed(2) + '</td>' +
-            '<td class="is-num">' + r.peIV + '</td>' +
-            '<td class="is-num">' + (r.peOI / 100000).toFixed(2) + '</td>' +
-          '</tr>';
-        }).join('');
+      /* frame height = everything between the site nav and the P&L bar */
+      function fit() {
+        var top = frame.getBoundingClientRect().top;
+        var bar = parseFloat(getComputedStyle(document.body).getPropertyValue('--pnl-bar-h')) || 0;
+        frame.style.height = Math.max(320, window.innerHeight - top - bar) + 'px';
+        document.documentElement.style.setProperty('--oc-top', Math.round(top) + 'px');
       }
-      document.getElementById('optUnderlying').addEventListener('change', renderChain);
-      renderChain();
-      D.onTick(renderChain);
-    });
+      window.addEventListener('resize', fit);
+      fit();
+
+      window.LEVERAGE_DATA.run(function () {
+        var UI = window.LEVERAGE_UI;
+        UI.initShell({ activeNav: 'options', showQuickActions: true });   // docked Trade / Chain in the P&L bar where the strip is hidden
+
+        var tradeSym = null;   // like the Dashboard: the Trade panel starts empty, the user searches for a stock
+        UI.initRightSheet({
+          onPanelChange: function (panel) {   // Option Chain is drawn by ui-components.js itself (the Options app's chain panel)
+            window.LEVERAGE_TOOLS.render(panel, {
+              titleEl: document.getElementById('sheetTitle'), descEl: document.getElementById('sheetDesc'),
+              bodyEl: document.getElementById('sheetBody'), footEl: document.getElementById('sheetFooter'),
+              trade: { symbol: tradeSym, searchable: true, onSymbol: function (sym) { tradeSym = sym; } }
+            });
+          }
+        });
+        fit();
+        var top = document.getElementById('app-shell-top');
+        if (top && window.ResizeObserver) new ResizeObserver(fit).observe(top);
+      });
+    })();
   </script>
 </body>
 </html>

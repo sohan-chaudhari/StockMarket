@@ -1,0 +1,1 @@
+import{Fn as e,In as t}from"./index-CPJ1pXcH.js";var n=t(e(),1),r=new Map;function i(e,t){let[i,a]=(0,n.useState)(()=>r.has(e)?r.get(e):t instanceof Function?t():t);return r.set(e,i),[i,a]}export{i as t};
